@@ -6,7 +6,7 @@ A local relay between coding agents and an Obsidian vault. Three surfaces share 
 - HTTP + SSE bridge on `127.0.0.1:4040`
 - MCP stdio server (Claude Code, and anything else that speaks MCP)
 
-Each project lives at `My Projects/<name>/` inside the vault, with `00-PRD.md`, `01-Dashboard.md`, and `02-Handoff.md`.
+Each project lives at `My Projects/<name>/` inside the vault, with `00-PRD.md`, `01-Dashboard.md`, `02-Handoff.md`, and optional `03-Timeline.md` (screenshots). `My Projects/` is also a local git repo so a bad automated write can be rolled back with `git checkout`.
 
 ## Install
 
@@ -28,11 +28,23 @@ Rebuild the menubar app later with:
 ```bash
 narada list
 narada init "Subsume" "Ship the chrome extension"
+narada adopt ~/Documents/Projects/Subsume Subsume
 narada context Subsume
+narada search "backup pricing decision"
+narada snapshot Subsume --image ~/Desktop/gate.png --caption "First-inscription gate"
 narada progress Subsume --status in_progress --agent "Grok" --summary "…"
 narada handoff Subsume --to "Claude Code" --from "Grok" --summary "…" --next-steps "…"
 narada archive Subsume
 narada doctor
+```
+
+`narada adopt` installs a post-commit hook so every commit is logged to the dashboard without the agent remembering. `narada search` uses [QMD](https://github.com/tobi/qmd) when it is on your PATH, otherwise `grep`. Optional QMD setup:
+
+```bash
+bun install -g https://github.com/tobi/qmd
+# if `qmd` says it is not built: cd into the package and `bun run build`
+qmd collection add ~/Library/Mobile\ Documents/iCloud~md~obsidian/Documents/My\ Projects
+qmd update
 ```
 
 ## MCP
@@ -45,6 +57,8 @@ narada doctor
   "command": "/Users/YOU/.config/narada/run.sh"
 }
 ```
+
+Keep QMD as its own MCP server (`qmd_search`) — Narada writes current state; QMD searches history.
 
 ## Tests
 

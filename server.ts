@@ -5,6 +5,7 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import {
+  addSnapshot,
   adoptProject,
   archiveProject,
   createHandoff,
@@ -13,6 +14,7 @@ import {
   initProject,
   listProjects,
   logProgress,
+  searchVault,
 } from "./lib/vault.ts";
 
 const server = new Server(
@@ -145,6 +147,34 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             projectName: { type: "string", description: "Narada project name to track commits under" },
           },
           required: ["repoPath", "projectName"],
+        },
+      },
+      {
+        name: "search_vault",
+        description:
+          "Search historical project notes in the Obsidian vault (QMD if installed, otherwise grep). Use this for decisions and archived handoffs, not just current status.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            query: { type: "string" },
+          },
+          required: ["query"],
+        },
+      },
+      {
+        name: "add_snapshot",
+        description:
+          "Copy a local screenshot into the project vault and append it to 03-Timeline.md so the PM can see UI changes.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            projectName: { type: "string" },
+            caption: { type: "string" },
+            imagePath: { type: "string", description: "Absolute path to a local image file" },
+            imageBase64: { type: "string", description: "Base64-encoded image if no path is available" },
+            agentName: { type: "string" },
+          },
+          required: ["projectName", "caption"],
         },
       },
     ],
@@ -296,6 +326,28 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             text: `Adopted "${projectName}" at ${result.repoPath} (${result.hookManager} hooks). Installed: ${result.hooksInstalled.join(", ")}. Agent files: ${result.agentFiles.map((f) => `${f.file} (${f.action})`).join(", ") || "none"}.`,
           },
         ],
+      };
+    }
+
+    if (name === "search_vault") {
+      const { query } = args as { query: string };
+      const result = searchVault(query);
+      return {
+        content: [{ type: "text", text: `engine=${result.engine}\n\n${result.output}` }],
+      };
+    }
+
+    if (name === "add_snapshot") {
+      const { projectName, caption, imagePath, imageBase64, agentName } = args as {
+        projectName: string;
+        caption: string;
+        imagePath?: string;
+        imageBase64?: string;
+        agentName?: string;
+      };
+      const result = addSnapshot({ projectName, caption, imagePath, imageBase64, agentName });
+      return {
+        content: [{ type: "text", text: `Saved snapshot to ${result.relative} and updated ${result.timeline}` }],
       };
     }
 

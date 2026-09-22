@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import {
   DEFAULT_VAULT_PATH,
+  addSnapshot,
   adoptProject,
   archiveProject,
   createHandoff,
@@ -11,6 +12,8 @@ import {
   initProject,
   listProjects,
   logProgress,
+  reindexQmd,
+  searchVault,
 } from "./lib/vault.ts";
 
 const textEncoder = new TextEncoder();
@@ -43,6 +46,7 @@ setInterval(() => {
 }, 30000);
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+let lastQmdReindex = 0;
 const changedProjects = new Set<string>();
 
 function setupWatcher() {
@@ -67,6 +71,13 @@ function setupWatcher() {
         const list = Array.from(changedProjects);
         changedProjects.clear();
         broadcastSSE("projects_changed", { projects: list, timestamp: Date.now() });
+        const now = Date.now();
+        if (now - lastQmdReindex > 30_000) {
+          lastQmdReindex = now;
+          try {
+            reindexQmd();
+          } catch {}
+        }
       }, 250);
     });
 
@@ -171,6 +182,9 @@ const server = Bun.serve({
           "/api/handoff (POST)",
           "/api/init (POST)",
           "/api/archive (POST)",
+          "/api/search?q= (GET)",
+          "/api/snapshot (POST)",
+          "/api/adopt (POST)",
         ],
       });
     }
@@ -264,6 +278,39 @@ const server = Bun.serve({
         const { repoPath, projectName } = body;
         if (!repoPath || !projectName) return json({ error: "Missing 'repoPath' or 'projectName'" }, 400);
         const result = adoptProject({ repoPath, projectName });
+        return json({ success: true, ...result });
+      }
+
+      if (pathname === "/api/search" && req.method === "GET") {
+        const q = url.searchParams.get("q") || url.searchParams.get("query");
+        if (!q) return json({ error: "Missing 'q' query parameter" }, 400);
+        return json(searchVault(q));
+      }
+
+      if (pathname === "/api/snapshot" && req.method === "POST") {
+        const contentType = req.headers.get("content-type") || "";
+        if (contentType.includes("multipart/form-data")) {
+          const form = await req.formData();
+          const projectName = String(form.get("projectName") || "");
+          const caption = String(form.get("caption") || "");
+          const agentName = form.get("agentName") ? String(form.get("agentName")) : undefined;
+          const file = form.get("image");
+          if (!projectName || !caption) return json({ error: "Missing projectName or caption" }, 400);
+          if (!(file instanceof File)) return json({ error: "Missing image file field" }, 400);
+          const buf = Buffer.from(await file.arrayBuffer());
+          const result = addSnapshot({
+            projectName,
+            caption,
+            agentName,
+            imageBase64: buf.toString("base64"),
+          });
+          return json({ success: true, ...result });
+        }
+        const body = await req.json();
+        const { projectName, caption, agentName, imageBase64, imagePath } = body;
+        if (!projectName || !caption) return json({ error: "Missing projectName or caption" }, 400);
+        if (!imageBase64 && !imagePath) return json({ error: "Missing imageBase64 or imagePath" }, 400);
+        const result = addSnapshot({ projectName, caption, agentName, imageBase64, imagePath });
         return json({ success: true, ...result });
       }
     } catch (err: any) {

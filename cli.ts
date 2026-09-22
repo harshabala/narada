@@ -4,6 +4,7 @@ import * as path from "node:path";
 import {
   DEFAULT_VAULT_PATH,
   PROJECTS_DIR_NAME,
+  addSnapshot,
   adoptProject,
   archiveProject,
   createHandoff,
@@ -14,6 +15,7 @@ import {
   listProjects,
   logProgress,
   runDoctor,
+  searchVault,
 } from "./lib/vault.ts";
 
 function parseFlags(rawArgs: string[]): { positional: string[]; flags: Record<string, string> } {
@@ -62,6 +64,8 @@ Commands:
                                                             Archive and issue structured handoff
   narada archive <name>                                     Move a project to My Projects/.archive
   narada adopt <repo-path> <project-name>                   Install a git hook that auto-logs commits
+  narada search <query>                                     Search project history (QMD if installed, else grep)
+  narada snapshot <name> --image <path> --caption <text>    Append a screenshot to 03-Timeline.md
   narada doctor                                             Check vault, bun, and :4040 bind
 `);
 }
@@ -188,6 +192,37 @@ function handleAdopt(rawArgs: string[]): void {
   for (const f of result.agentFiles) console.log(`  ${f.action}: ${f.file}`);
 }
 
+function handleSearch(rawArgs: string[]): void {
+  const query = rawArgs.slice(1).join(" ").trim();
+  if (!query) {
+    console.error("Usage: narada search <query>");
+    process.exit(1);
+  }
+  const result = searchVault(query);
+  console.log(`Narada search (${result.engine})\n`);
+  console.log(result.output);
+}
+
+function handleSnapshot(rawArgs: string[]): void {
+  const { positional, flags } = parseFlags(rawArgs.slice(1));
+  const projectName = positional[0];
+  const image = flags["image"];
+  const caption = flags["caption"] || positional.slice(1).join(" ");
+  if (!projectName || !image || !caption) {
+    console.error("Usage: narada snapshot <project-name> --image <path> --caption <text> [--agent <name>]");
+    process.exit(1);
+  }
+  const result = addSnapshot({
+    projectName,
+    imagePath: image,
+    caption,
+    agentName: flags["agent"],
+  });
+  console.log(`Snapshot saved for "${projectName}".`);
+  console.log(`Image:    ${result.image}`);
+  console.log(`Timeline: ${result.timeline}`);
+}
+
 async function handleDoctor(): Promise<void> {
   const root = import.meta.dir;
   const result = await runDoctor({
@@ -227,13 +262,18 @@ async function main() {
       handleArchive(rawArgs);
     } else if (command === "adopt") {
       handleAdopt(rawArgs);
+    } else if (command === "search") {
+      handleSearch(rawArgs);
+    } else if (command === "snapshot") {
+      handleSnapshot(rawArgs);
     } else if (command === "doctor") {
       await handleDoctor();
     } else {
       printHelp();
     }
   } catch (err: any) {
-    console.error(`Error: ${err.message || err}`);
+    console.error(`narada: ${err.message || err}`);
+    console.error("Try `narada --help` for commands, or `narada doctor` if the bridge looks down.");
     process.exit(1);
   }
 }

@@ -1,10 +1,13 @@
 import { expect, test, describe, beforeEach, afterEach } from "bun:test";
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
+  addSnapshot,
   adoptProject,
   assertLocalhostBind,
+  searchVault,
   atomicWriteFileSync,
   canonicalizeAgent,
   formatTimestamp,
@@ -227,5 +230,91 @@ describe("adoptProject", () => {
     expect(claude).toContain("Project tracking (Narada)");
     expect(fs.existsSync(path.join(repo, "GEMINI.md"))).toBe(false);
     expect(result.agentFiles.some((f) => f.file.endsWith("GEMINI.md"))).toBe(false);
+  });
+});
+
+describe("vault git recovery", () => {
+  let vault: string;
+  beforeEach(() => {
+    vault = tmpRoot();
+  });
+  afterEach(() => {
+    fs.rmSync(vault, { recursive: true, force: true });
+  });
+
+  test("atomic writes create a recoverable git history", () => {
+    initProject({ projectName: "Gitty", goal: "keep a recovery log", vaultPath: vault });
+    const projectsDir = path.join(vault, "My Projects");
+    expect(fs.existsSync(path.join(projectsDir, ".git"))).toBe(true);
+    const dash = path.join(projectsDir, "Gitty", "01-Dashboard.md");
+    const original = fs.readFileSync(dash, "utf-8");
+    atomicWriteFileSync(dash, "CORRUPTED FRONTMATTER\n");
+    expect(fs.readFileSync(dash, "utf-8")).toContain("CORRUPTED");
+    const checkout = spawnSync("git", ["checkout", "HEAD~1", "--", "Gitty/01-Dashboard.md"], {
+      cwd: projectsDir,
+      encoding: "utf-8",
+      env: {
+        ...process.env,
+        GIT_DIR: path.join(projectsDir, ".git"),
+        GIT_WORK_TREE: projectsDir,
+      },
+    });
+    expect(checkout.status).toBe(0);
+    expect(fs.readFileSync(dash, "utf-8")).toBe(original);
+  });
+});
+
+describe("searchVault", () => {
+  let vault: string;
+  beforeEach(() => {
+    vault = tmpRoot();
+    initProject({ projectName: "SearchMe", goal: "backup pricing decision lives here", vaultPath: vault });
+  });
+  afterEach(() => {
+    fs.rmSync(vault, { recursive: true, force: true });
+  });
+
+  test("falls back to grep when qmd is missing or empty", () => {
+    const result = searchVault("backup pricing decision", vault);
+    expect(result.engine === "grep" || result.engine === "qmd").toBe(true);
+    expect(result.output.toLowerCase()).toContain("backup pricing");
+  });
+
+  test("rejects empty queries", () => {
+    expect(() => searchVault("  ", vault)).toThrow(/empty/);
+  });
+});
+
+describe("addSnapshot", () => {
+  let vault: string;
+  beforeEach(() => {
+    vault = tmpRoot();
+    initProject({ projectName: "Pix", goal: "visual history", vaultPath: vault });
+  });
+  afterEach(() => {
+    fs.rmSync(vault, { recursive: true, force: true });
+  });
+
+  test("writes a resized png and a timeline embed", () => {
+    const src = path.join(vault, "src.png");
+    fs.writeFileSync(
+      src,
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+        "base64",
+      ),
+    );
+    const result = addSnapshot({
+      projectName: "Pix",
+      imagePath: src,
+      caption: "menubar popover after polish",
+      agentName: "Grok",
+      vaultPath: vault,
+    });
+    expect(fs.existsSync(result.image)).toBe(true);
+    const timeline = fs.readFileSync(result.timeline, "utf-8");
+    expect(timeline).toContain("menubar popover after polish");
+    expect(timeline).toContain("](screenshots/");
+    expect(timeline).toContain("Grok");
   });
 });
