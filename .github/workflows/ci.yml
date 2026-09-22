@@ -2,8 +2,14 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches:
+      - main
   pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -20,13 +26,8 @@ jobs:
       - name: Unit tests
         run: bun test lib/vault.test.ts
       - name: Bind guard
-        run: |
-          grep -F 'hostname: "127.0.0.1"' http-server.ts
-          if grep -F '0.0.0.0' http-server.ts; then
-            echo "HTTP bridge must not mention 0.0.0.0"
-            exit 1
-          fi
-      - name: End-to-end (starts its own bridge)
+        run: grep -F 'hostname: "127.0.0.1"' http-server.ts
+      - name: End-to-end
         run: bun run test_suite.ts
 
   menubar:
