@@ -49,6 +49,10 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
   <true/>
   <key>NSSupportsAutomaticTermination</key>
   <false/>
+  <key>NSUserNotificationUsageDescription</key>
+  <string>Narada notifies you when a project is blocked or a handoff goes stale.</string>
+  <key>NSUserNotificationsUsageDescription</key>
+  <string>Narada notifies you when a project is blocked or a handoff goes stale.</string>
 </dict>
 </plist>
 PLIST

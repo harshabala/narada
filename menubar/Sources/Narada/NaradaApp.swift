@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import ServiceManagement
 import SwiftUI
+import UserNotifications
 
 // Narada menubar hub: relay between coding agents and an Obsidian vault.
 // Visual world: warm ink on parchment-dark surfaces, cinnabar for live/action.
@@ -153,8 +154,11 @@ final class ProjectStore: ObservableObject {
     @Published var launchesAtLogin = LoginLaunch.isEnabled
     @Published var loginItemError: String?
     @Published var lastError: String?
+    @Published var notifyOnAttention: Bool = UserDefaults.standard.object(forKey: "narada.notifyOnAttention") as? Bool ?? true
 
     private var bridgeProcess: Process?
+    private var notifiedAttention: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "narada.notifiedAttention") ?? [])
+    private var attentionSeeded = false
     private var adoptedBridgePid: Int32?
     private var timer: Timer?
     private let bridgePort = 4040
@@ -355,6 +359,64 @@ final class ProjectStore: ObservableObject {
             if a.status.rank != b.status.rank { return a.status.rank < b.status.rank }
             return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
+        notifyAttentionTransitions(projects)
+    }
+
+    func setNotifyOnAttention(_ on: Bool) {
+        notifyOnAttention = on
+        UserDefaults.standard.set(on, forKey: "narada.notifyOnAttention")
+        if on {
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        }
+    }
+
+    private func attentionKeys(in items: [ProjectItem]) -> Set<String> {
+        var keys = Set<String>()
+        for item in items {
+            if item.status == .blocked { keys.insert("blocked:\(item.id)") }
+            if item.staleHandoff { keys.insert("stale:\(item.id)") }
+        }
+        return keys
+    }
+
+    private func notifyAttentionTransitions(_ items: [ProjectItem]) {
+        let current = attentionKeys(in: items)
+        if !attentionSeeded {
+            notifiedAttention = current
+            attentionSeeded = true
+            UserDefaults.standard.set(Array(notifiedAttention), forKey: "narada.notifiedAttention")
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+            return
+        }
+        guard notifyOnAttention else {
+            notifiedAttention = current
+            UserDefaults.standard.set(Array(notifiedAttention), forKey: "narada.notifiedAttention")
+            return
+        }
+        let fresh = current.subtracting(notifiedAttention)
+        for key in fresh {
+            let parts = key.split(separator: ":", maxSplits: 1)
+            let kind = parts.first.map(String.init) ?? "blocked"
+            let name = parts.count > 1 ? String(parts[1]) : "A project"
+            let title = kind == "stale" ? "\(name) handoff is stale" : "\(name) is blocked"
+            let body = items.first(where: { $0.id == name })?.activeFocus ?? "Open Narada for the next step."
+            fireAttentionNotification(title: title, body: body)
+        }
+        notifiedAttention = current
+        UserDefaults.standard.set(Array(notifiedAttention), forKey: "narada.notifiedAttention")
+    }
+
+    private func fireAttentionNotification(title: String, body: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        let request = UNNotificationRequest(
+            identifier: "narada-\(UUID().uuidString)",
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
     }
 
     var visibleProjects: [ProjectItem] {
@@ -931,6 +993,17 @@ struct FooterBar: View {
             }
             .toggleStyle(.checkbox)
             .help("Off by default. Turn on if you want the bridge waiting before any agent starts.")
+
+            Toggle(isOn: Binding(
+                get: { store.notifyOnAttention },
+                set: { store.setNotifyOnAttention($0) }
+            )) {
+                Text("Notify when blocked or stale")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            .toggleStyle(.checkbox)
+            .help("One notification per state change. Default on.")
 
             if let error = store.loginItemError {
                 Text(error)
