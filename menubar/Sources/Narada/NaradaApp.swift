@@ -152,21 +152,42 @@ final class ProjectStore: ObservableObject {
     @Published var hoveredProjectId: String?
     @Published var launchesAtLogin = LoginLaunch.isEnabled
     @Published var loginItemError: String?
+    @Published var lastError: String?
 
     private var bridgeProcess: Process?
+    private var adoptedBridgePid: Int32?
     private var timer: Timer?
+    private let bridgePort = 4040
 
     init() {
-        startBridge()
         refresh()
+        Task { await startBridge() }
         timer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+            Task { @MainActor in
+                self?.refresh()
+                await self?.syncBridgeStatus()
+            }
         }
     }
 
-    func startBridge() {
-        guard !isBridgeRunning else { return }
-        guard FileManager.default.fileExists(atPath: NaradaPaths.httpServer) else { return }
+    func startBridge() async {
+        lastError = nil
+        if await isHealthy() {
+            adoptedBridgePid = Self.listeningPid(port: bridgePort)
+            isBridgeRunning = true
+            return
+        }
+
+        guard FileManager.default.fileExists(atPath: NaradaPaths.httpServer) else {
+            lastError = "http-server.ts is missing"
+            isBridgeRunning = false
+            return
+        }
+        guard FileManager.default.isExecutableFile(atPath: NaradaPaths.bun) else {
+            lastError = "bun not found at \(NaradaPaths.bun)"
+            isBridgeRunning = false
+            return
+        }
 
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: NaradaPaths.bun)
@@ -175,26 +196,121 @@ final class ProjectStore: ObservableObject {
         env["OBSIDIAN_VAULT_PATH"] = NaradaPaths.vault
         env["NARADA_ROOT"] = NaradaPaths.repoRoot
         proc.environment = env
-        proc.terminationHandler = { [weak self] _ in
-            Task { @MainActor in self?.isBridgeRunning = false }
+        proc.standardInput = FileHandle.nullDevice
+        if let log = Self.bridgeLogHandle() {
+            proc.standardOutput = log
+            proc.standardError = log
+        }
+        proc.terminationHandler = { [weak self] finished in
+            Task { @MainActor in
+                guard let self else { return }
+                if self.bridgeProcess === finished {
+                    self.bridgeProcess = nil
+                }
+                self.isBridgeRunning = await self.isHealthy()
+                if !self.isBridgeRunning {
+                    self.lastError = "Bridge exited. Check ~/Library/Logs/Narada-bridge.log"
+                }
+            }
         }
         do {
             try proc.run()
             bridgeProcess = proc
-            isBridgeRunning = true
+            adoptedBridgePid = nil
+            for _ in 0..<15 {
+                try await Task.sleep(nanoseconds: 100_000_000)
+                if await isHealthy() {
+                    isBridgeRunning = true
+                    lastError = nil
+                    return
+                }
+                if !proc.isRunning { break }
+            }
+            isBridgeRunning = false
+            lastError = "Bridge did not stay up on :\(bridgePort). Another process may already own the port."
         } catch {
             isBridgeRunning = false
+            lastError = error.localizedDescription
         }
     }
 
     func stopBridge() {
-        if let proc = bridgeProcess, proc.isRunning { proc.terminate() }
+        if let proc = bridgeProcess, proc.isRunning {
+            proc.terminate()
+        }
         bridgeProcess = nil
+        if let pid = adoptedBridgePid {
+            kill(pid, SIGTERM)
+        }
+        adoptedBridgePid = nil
+        if let leftover = Self.listeningPid(port: bridgePort) {
+            kill(leftover, SIGTERM)
+        }
         isBridgeRunning = false
+        lastError = nil
     }
 
     func toggleBridge() {
-        if isBridgeRunning { stopBridge() } else { startBridge() }
+        if isBridgeRunning {
+            stopBridge()
+        } else {
+            Task { await startBridge() }
+        }
+    }
+
+    func syncBridgeStatus() async {
+        let healthy = await isHealthy()
+        if healthy {
+            isBridgeRunning = true
+            if adoptedBridgePid == nil, bridgeProcess == nil {
+                adoptedBridgePid = Self.listeningPid(port: bridgePort)
+            }
+        } else if bridgeProcess?.isRunning != true {
+            isBridgeRunning = false
+        }
+    }
+
+    private func isHealthy() async -> Bool {
+        guard let url = URL(string: "http://127.0.0.1:\(bridgePort)/health") else { return false }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 0.4
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { return false }
+            guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+            return obj["name"] as? String == "narada-bridge" && obj["status"] as? String == "active"
+        } catch {
+            return false
+        }
+    }
+
+    private static func listeningPid(port: Int) -> Int32? {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
+        proc.arguments = ["-nP", "-t", "-iTCP:\(port)", "-sTCP:LISTEN"]
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = FileHandle.nullDevice
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+        } catch {
+            return nil
+        }
+        let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        return text.split(whereSeparator: \.isNewline)
+            .compactMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            .first
+    }
+
+    private static func bridgeLogHandle() -> FileHandle? {
+        let path = NSHomeDirectory() + "/Library/Logs/Narada-bridge.log"
+        if !FileManager.default.fileExists(atPath: path) {
+            FileManager.default.createFile(atPath: path, contents: nil)
+        }
+        guard let handle = FileHandle(forWritingAtPath: path) else { return nil }
+        _ = try? handle.seekToEnd()
+        return handle
     }
 
     func refresh() {
@@ -408,7 +524,7 @@ struct HubView: View {
     @ObservedObject var store: ProjectStore
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             HeaderBar(store: store)
             Divider().opacity(0.35)
             FilterBar(store: store)
@@ -443,6 +559,7 @@ struct HeaderBar: View {
     @ObservedObject var store: ProjectStore
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
         HStack(alignment: .center, spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -482,14 +599,28 @@ struct HeaderBar: View {
                 )
             }
             .buttonStyle(.plain)
-            .help(store.isBridgeRunning ? "Pause the local HTTP bridge" : "Start the local HTTP bridge")
+            .help(
+                store.lastError
+                    ?? (store.isBridgeRunning ? "Pause the local HTTP bridge" : "Start the local HTTP bridge")
+            )
 
             IconButton(systemName: "plus", help: "New project") {
                 store.isShowingNewProject = true
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.top, 14)
+        .padding(.bottom, store.lastError == nil ? 14 : 6)
+
+        if let error = store.lastError {
+            Text(error)
+                .font(.system(size: 11))
+                .foregroundStyle(NaradaTheme.blocked)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
+        }
+        }
     }
 }
 
@@ -865,10 +996,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var popover: NSPopover!
     var store: ProjectStore!
     private var eventMonitor: Any?
+    private var termSource: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         store = ProjectStore()
+        installTerminationTrap()
 
         let popover = NSPopover()
         popover.behavior = .transient
@@ -906,6 +1039,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             store.refresh()
             store.launchesAtLogin = LoginLaunch.isEnabled
+            Task { await store.syncBridgeStatus() }
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
         }
@@ -916,6 +1050,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let eventMonitor {
             NSEvent.removeMonitor(eventMonitor)
         }
+    }
+
+    private func installTerminationTrap() {
+        signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { [weak self] in
+            self?.store.stopBridge()
+            NSApp.terminate(nil)
+        }
+        source.resume()
+        termSource = source
     }
 }
 
