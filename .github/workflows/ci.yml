@@ -21,13 +21,11 @@ jobs:
         run: bun test lib/vault.test.ts
       - name: Bind guard
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          src = Path("http-server.ts").read_text()
-          assert 'hostname: "127.0.0.1"' in src, "HTTP bridge must bind 127.0.0.1"
-          assert '0.0.0.0' not in src
-          print("bind guard ok")
-          PY
+          grep -F 'hostname: "127.0.0.1"' http-server.ts
+          if grep -F '0.0.0.0' http-server.ts; then
+            echo "HTTP bridge must not mention 0.0.0.0"
+            exit 1
+          fi
       - name: End-to-end (starts its own bridge)
         run: bun run test_suite.ts
 
