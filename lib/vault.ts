@@ -655,6 +655,151 @@ export function archiveProject(
   return { from, to };
 }
 
+const HOOK_MARKER_START = "# >>> narada adopt >>>";
+const HOOK_MARKER_END = "# <<< narada adopt <<<";
+const AGENTS_MARKER_START = "<!-- narada:adopt:start -->";
+const AGENTS_MARKER_END = "<!-- narada:adopt:end -->";
+
+function naradaBinPath(): string {
+  return path.join(os.homedir(), ".local/bin/narada");
+}
+
+function postCommitHookBody(projectName: string): string {
+  const bin = naradaBinPath();
+  return `${HOOK_MARKER_START}
+if command -v "${bin}" >/dev/null 2>&1 || [ -x "${bin}" ]; then
+  "${bin}" progress "${projectName}" \\
+    --agent "$(git config user.name || echo unknown)" \\
+    --status in_progress \\
+    --summary "$(git log -1 --pretty=%s)" \\
+    --focus "$(git log -1 --pretty=%s)" \\
+    >/dev/null 2>&1 || echo "narada: progress log failed (bridge/binary unavailable)" >&2
+fi
+${HOOK_MARKER_END}
+`;
+}
+
+function prePushHookBody(projectName: string): string {
+  const bin = naradaBinPath();
+  return `${HOOK_MARKER_START}
+if command -v "${bin}" >/dev/null 2>&1 || [ -x "${bin}" ]; then
+  "${bin}" latest-handoff "${projectName}" 2>/dev/null | grep -q "AWAITING" && \\
+    echo "⚠️  Narada handoff for ${projectName} hasn't been updated. Consider narada handoff before pushing." >&2
+fi
+${HOOK_MARKER_END}
+`;
+}
+
+function installHookScript(hookPath: string, body: string): void {
+  let existing = "";
+  if (fs.existsSync(hookPath)) {
+    existing = fs.readFileSync(hookPath, "utf-8");
+  }
+
+  const startIdx = existing.indexOf(HOOK_MARKER_START);
+  const endIdx = existing.indexOf(HOOK_MARKER_END);
+  if (startIdx !== -1 && endIdx !== -1) {
+    const before = existing.slice(0, startIdx);
+    const after = existing.slice(endIdx + HOOK_MARKER_END.length);
+    fs.writeFileSync(hookPath, `${before}${body}${after}`, { mode: 0o755 });
+    return;
+  }
+
+  const shebang = existing.startsWith("#!") ? "" : "#!/bin/sh\n";
+  const separator = existing.length > 0 && !existing.endsWith("\n") ? "\n" : "";
+  fs.writeFileSync(hookPath, `${existing}${separator}${shebang}${body}`, { mode: 0o755 });
+  fs.chmodSync(hookPath, 0o755);
+}
+
+function agentsSnippet(projectName: string): string {
+  return `${AGENTS_MARKER_START}
+## Project tracking (Narada)
+This repo is tracked in Narada as project "${projectName}". A git hook auto-logs every commit — you don't need to call \`narada progress\` yourself for routine commits. You DO need to run \`narada handoff --to <next-agent> --summary ... --next-steps ...\` before ending any session where you're leaving work for someone else to pick up — the git hook only captures commits, not handoff context, blockers, or what to do next. Check \`narada context ${projectName}\` at the start of a session before starting work.
+${AGENTS_MARKER_END}`;
+}
+
+function writeAgentsFile(filePath: string, projectName: string): "created" | "updated" | "unchanged" {
+  const snippet = agentsSnippet(projectName);
+  if (!fs.existsSync(filePath)) {
+    return "unchanged";
+  }
+  const existing = fs.readFileSync(filePath, "utf-8");
+  const startIdx = existing.indexOf(AGENTS_MARKER_START);
+  const endIdx = existing.indexOf(AGENTS_MARKER_END);
+  if (startIdx !== -1 && endIdx !== -1) {
+    const before = existing.slice(0, startIdx);
+    const after = existing.slice(endIdx + AGENTS_MARKER_END.length);
+    const next = `${before}${snippet}${after}`;
+    if (next === existing) return "unchanged";
+    fs.writeFileSync(filePath, next);
+    return "updated";
+  }
+  const separator = existing.length > 0 && !existing.endsWith("\n") ? "\n\n" : "\n";
+  fs.writeFileSync(filePath, `${existing}${separator}${snippet}\n`);
+  return "updated";
+}
+
+export interface AdoptResult {
+  projectName: string;
+  repoPath: string;
+  hookManager: "husky" | "git-hooks";
+  hooksInstalled: string[];
+  agentFiles: { file: string; action: "created" | "updated" | "unchanged" }[];
+  projectCreated: boolean;
+}
+
+export function adoptProject(opts: {
+  repoPath: string;
+  projectName: string;
+  vaultPath?: string;
+}): AdoptResult {
+  const repoPath = path.resolve(opts.repoPath);
+  if (!fs.existsSync(path.join(repoPath, ".git"))) {
+    throw new Error(`"${repoPath}" is not a git repository (no .git directory found).`);
+  }
+
+  const init = initProject({ projectName: opts.projectName, vaultPath: opts.vaultPath });
+
+  const huskyDir = path.join(repoPath, ".husky");
+  const useHusky = fs.existsSync(huskyDir);
+  const hooksInstalled: string[] = [];
+
+  if (useHusky) {
+    installHookScript(path.join(huskyDir, "post-commit"), postCommitHookBody(opts.projectName));
+    installHookScript(path.join(huskyDir, "pre-push"), prePushHookBody(opts.projectName));
+    hooksInstalled.push(path.join(huskyDir, "post-commit"), path.join(huskyDir, "pre-push"));
+  } else {
+    const hooksDir = path.join(repoPath, ".git", "hooks");
+    fs.mkdirSync(hooksDir, { recursive: true });
+    installHookScript(path.join(hooksDir, "post-commit"), postCommitHookBody(opts.projectName));
+    installHookScript(path.join(hooksDir, "pre-push"), prePushHookBody(opts.projectName));
+    hooksInstalled.push(path.join(hooksDir, "post-commit"), path.join(hooksDir, "pre-push"));
+  }
+
+  const agentFiles: { file: string; action: "created" | "updated" | "unchanged" }[] = [];
+  for (const name of ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]) {
+    const filePath = path.join(repoPath, name);
+    if (name === "AGENTS.md" && !fs.existsSync(filePath)) {
+      fs.writeFileSync(filePath, `# ${opts.projectName}\n\n${agentsSnippet(opts.projectName)}\n`);
+      agentFiles.push({ file: filePath, action: "created" });
+      continue;
+    }
+    const action = writeAgentsFile(filePath, opts.projectName);
+    if (fs.existsSync(filePath)) {
+      agentFiles.push({ file: filePath, action });
+    }
+  }
+
+  return {
+    projectName: opts.projectName,
+    repoPath,
+    hookManager: useHusky ? "husky" : "git-hooks",
+    hooksInstalled,
+    agentFiles,
+    projectCreated: init.created,
+  };
+}
+
 export interface DoctorCheck {
   name: string;
   ok: boolean;

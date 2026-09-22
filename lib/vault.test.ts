@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
+  adoptProject,
   assertLocalhostBind,
   atomicWriteFileSync,
   canonicalizeAgent,
@@ -140,5 +141,91 @@ describe("localhost bind guard", () => {
     const httpPath = path.join(import.meta.dir, "..", "http-server.ts");
     const src = fs.readFileSync(httpPath, "utf-8");
     expect(() => assertLocalhostBind(src)).not.toThrow();
+  });
+});
+
+describe("adoptProject", () => {
+  let vault: string;
+  let repo: string;
+  beforeEach(() => {
+    vault = tmpRoot();
+    repo = fs.mkdtempSync(path.join(os.tmpdir(), "narada-repo-"));
+    fs.mkdirSync(path.join(repo, ".git"));
+  });
+  afterEach(() => {
+    fs.rmSync(vault, { recursive: true, force: true });
+    fs.rmSync(repo, { recursive: true, force: true });
+  });
+
+  test("rejects a non-git directory", () => {
+    const notGit = fs.mkdtempSync(path.join(os.tmpdir(), "narada-notgit-"));
+    expect(() => adoptProject({ repoPath: notGit, projectName: "Beta", vaultPath: vault })).toThrow(/git repository/);
+    fs.rmSync(notGit, { recursive: true, force: true });
+  });
+
+  test("creates the project, installs hooks, and writes AGENTS.md", () => {
+    const result = adoptProject({ repoPath: repo, projectName: "Beta", vaultPath: vault });
+    expect(result.hookManager).toBe("git-hooks");
+    expect(result.projectCreated).toBe(true);
+    expect(listProjects(vault)).toHaveLength(1);
+
+    const postCommit = fs.readFileSync(path.join(repo, ".git/hooks/post-commit"), "utf-8");
+    expect(postCommit).toContain("progress \"Beta\"");
+    expect(postCommit).toContain("Beta");
+    const stat = fs.statSync(path.join(repo, ".git/hooks/post-commit"));
+    expect(stat.mode & 0o111).toBeGreaterThan(0);
+
+    const prePush = fs.readFileSync(path.join(repo, ".git/hooks/pre-push"), "utf-8");
+    expect(prePush).toContain("AWAITING");
+
+    const agents = fs.readFileSync(path.join(repo, "AGENTS.md"), "utf-8");
+    expect(agents).toContain("Project tracking (Narada)");
+    expect(agents).toContain("Beta");
+  });
+
+  test("uses .husky hooks when the repo already has Husky", () => {
+    fs.mkdirSync(path.join(repo, ".husky"));
+    const result = adoptProject({ repoPath: repo, projectName: "Gamma", vaultPath: vault });
+    expect(result.hookManager).toBe("husky");
+    expect(fs.existsSync(path.join(repo, ".husky/post-commit"))).toBe(true);
+    expect(fs.existsSync(path.join(repo, ".git/hooks/post-commit"))).toBe(false);
+  });
+
+  test("is idempotent: re-running does not duplicate hook content or project", () => {
+    adoptProject({ repoPath: repo, projectName: "Delta", vaultPath: vault });
+    const second = adoptProject({ repoPath: repo, projectName: "Delta", vaultPath: vault });
+    expect(second.projectCreated).toBe(false);
+    expect(listProjects(vault)).toHaveLength(1);
+
+    const postCommit = fs.readFileSync(path.join(repo, ".git/hooks/post-commit"), "utf-8");
+    const occurrences = postCommit.split('progress "Delta"').length - 1;
+    expect(occurrences).toBe(1);
+  });
+
+  test("appends to an existing hook without clobbering prior content", () => {
+    fs.mkdirSync(path.join(repo, ".git/hooks"), { recursive: true });
+    fs.writeFileSync(path.join(repo, ".git/hooks/post-commit"), "#!/bin/sh\necho custom-hook\n", { mode: 0o755 });
+    adoptProject({ repoPath: repo, projectName: "Epsilon", vaultPath: vault });
+    const postCommit = fs.readFileSync(path.join(repo, ".git/hooks/post-commit"), "utf-8");
+    expect(postCommit).toContain("echo custom-hook");
+    expect(postCommit).toContain('progress "Epsilon"');
+  });
+
+  test("appends to an existing AGENTS.md without clobbering prior content", () => {
+    fs.writeFileSync(path.join(repo, "AGENTS.md"), "# Repo notes\n\nSome existing instructions.\n");
+    adoptProject({ repoPath: repo, projectName: "Zeta", vaultPath: vault });
+    const agents = fs.readFileSync(path.join(repo, "AGENTS.md"), "utf-8");
+    expect(agents).toContain("Some existing instructions.");
+    expect(agents).toContain("Project tracking (Narada)");
+  });
+
+  test("mirrors into CLAUDE.md and GEMINI.md only if they already exist, never overwriting", () => {
+    fs.writeFileSync(path.join(repo, "CLAUDE.md"), "Existing Claude notes.\n");
+    const result = adoptProject({ repoPath: repo, projectName: "Eta", vaultPath: vault });
+    const claude = fs.readFileSync(path.join(repo, "CLAUDE.md"), "utf-8");
+    expect(claude).toContain("Existing Claude notes.");
+    expect(claude).toContain("Project tracking (Narada)");
+    expect(fs.existsSync(path.join(repo, "GEMINI.md"))).toBe(false);
+    expect(result.agentFiles.some((f) => f.file.endsWith("GEMINI.md"))).toBe(false);
   });
 });

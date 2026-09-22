@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import {
   DEFAULT_VAULT_PATH,
+  adoptProject,
   archiveProject,
   createHandoff,
   getContext,
@@ -255,6 +256,14 @@ const server = Bun.serve({
         const { projectName } = body;
         if (!projectName) return json({ error: "Missing 'projectName'" }, 400);
         const result = archiveProject(projectName);
+        return json({ success: true, ...result });
+      }
+
+      if (pathname === "/api/adopt" && req.method === "POST") {
+        const body = await req.json();
+        const { repoPath, projectName } = body;
+        if (!repoPath || !projectName) return json({ error: "Missing 'repoPath' or 'projectName'" }, 400);
+        const result = adoptProject({ repoPath, projectName });
         return json({ success: true, ...result });
       }
     } catch (err: any) {

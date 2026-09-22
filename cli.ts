@@ -4,6 +4,7 @@ import * as path from "node:path";
 import {
   DEFAULT_VAULT_PATH,
   PROJECTS_DIR_NAME,
+  adoptProject,
   archiveProject,
   createHandoff,
   getContext,
@@ -60,6 +61,7 @@ Commands:
   narada handoff <name> --to <targetAgent> --from <agent> --summary <text> --next-steps <steps>
                                                             Archive and issue structured handoff
   narada archive <name>                                     Move a project to My Projects/.archive
+  narada adopt <repo-path> <project-name>                   Install a git hook that auto-logs commits
   narada doctor                                             Check vault, bun, and :4040 bind
 `);
 }
@@ -91,6 +93,7 @@ function handleInit(rawArgs: string[]): void {
   const result = initProject({ projectName, goal });
   console.log(`Project "${projectName}" initialized in Obsidian.`);
   console.log(`Path: ${result.path}`);
+  console.log(`Next: narada adopt <repo-path> ${projectName}`);
 }
 
 function handleContext(rawArgs: string[]): void {
@@ -169,6 +172,22 @@ function handleArchive(rawArgs: string[]): void {
   console.log(`Moved to: ${result.to}`);
 }
 
+function handleAdopt(rawArgs: string[]): void {
+  const { positional } = parseFlags(rawArgs.slice(1));
+  const repoPath = positional[0];
+  const projectName = positional[1];
+  if (!repoPath || !projectName) {
+    console.error("Usage: narada adopt <repo-path> <project-name>");
+    process.exit(1);
+  }
+  const result = adoptProject({ repoPath, projectName });
+  console.log(`Adopted "${result.projectName}" at ${result.repoPath}`);
+  console.log(`Project ${result.projectCreated ? "created" : "already existed"} in Obsidian.`);
+  console.log(`Hook manager: ${result.hookManager}`);
+  for (const hook of result.hooksInstalled) console.log(`  installed: ${hook}`);
+  for (const f of result.agentFiles) console.log(`  ${f.action}: ${f.file}`);
+}
+
 async function handleDoctor(): Promise<void> {
   const root = import.meta.dir;
   const result = await runDoctor({
@@ -206,6 +225,8 @@ async function main() {
       handleHandoff(rawArgs);
     } else if (command === "archive") {
       handleArchive(rawArgs);
+    } else if (command === "adopt") {
+      handleAdopt(rawArgs);
     } else if (command === "doctor") {
       await handleDoctor();
     } else {
