@@ -1,10 +1,14 @@
 {
-  "name": "obsidian-pm-mcp",
-  "module": "index.ts",
+  "name": "narada",
+  "module": "cli.ts",
   "type": "module",
   "private": true,
   "scripts": {
-    "test": "bun run test_suite.ts"
+    "test": "bun test lib/vault.test.ts && bun run test_suite.ts",
+    "test:unit": "bun test lib/vault.test.ts",
+    "test:e2e": "bun run test_suite.ts",
+    "bridge": "bun run http-server.ts",
+    "mcp": "bun run server.ts"
   },
   "devDependencies": {
     "@types/bun": "latest"

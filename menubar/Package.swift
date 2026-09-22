@@ -1,0 +1,20 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "Narada",
+    platforms: [.macOS(.v14)],
+    targets: [
+        .executableTarget(
+            name: "Narada",
+            path: "Sources/Narada",
+            swiftSettings: [
+                .swiftLanguageMode(.v5),
+            ],
+            linkerSettings: [
+                .linkedFramework("AppKit"),
+                .linkedFramework("ServiceManagement"),
+            ]
+        ),
+    ]
+)

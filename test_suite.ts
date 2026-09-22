@@ -1,24 +1,26 @@
 #!/usr/bin/env bun
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
+import { assertLocalhostBind, getProjectDir } from "./lib/vault.ts";
 
 const DEFAULT_VAULT_PATH =
   process.env.OBSIDIAN_VAULT_PATH ||
   path.join(os.homedir(), "Library/Mobile Documents/iCloud~md~obsidian/Documents");
 const PROJECTS_DIR = path.join(DEFAULT_VAULT_PATH, "My Projects");
-
-const CLI_PATH = path.join(__dirname, "cli.ts");
-const BRIDGE_URL = "http://127.0.0.1:4040";
+const CLI_PATH = path.join(import.meta.dir, "cli.ts");
+const BRIDGE_URL = process.env.NARADA_BRIDGE_URL || "http://127.0.0.1:4040";
+const IS_CI = process.env.CI === "true" || process.env.CI === "1";
 
 const TEST_PROJ_CLI = "test-e2e-cli-temp";
 const TEST_PROJ_HTTP = "test-e2e-http-temp";
 
 let passed = 0;
 let failed = 0;
+let bridgeChild: ReturnType<typeof spawn> | null = null;
 
-function assert(condition: boolean, testName: string, errorDetail?: any) {
+function assert(condition: boolean, testName: string, errorDetail?: unknown) {
   if (condition) {
     console.log(`  \x1b[32m✔\x1b[0m ${testName}`);
     passed++;
@@ -38,43 +40,81 @@ function runCLI(args: string[]) {
 
 function cleanupProject(projectName: string) {
   const p = path.join(PROJECTS_DIR, projectName);
-  if (fs.existsSync(p)) {
-    fs.rmSync(p, { recursive: true, force: true });
+  if (fs.existsSync(p)) fs.rmSync(p, { recursive: true, force: true });
+  const archived = path.join(PROJECTS_DIR, ".archive", projectName);
+  if (fs.existsSync(archived)) fs.rmSync(archived, { recursive: true, force: true });
+}
+
+async function ensureBridge(): Promise<void> {
+  try {
+    const res = await fetch(`${BRIDGE_URL}/health`);
+    if (res.ok) return;
+  } catch {}
+
+  const httpServer = path.join(import.meta.dir, "http-server.ts");
+  bridgeChild = spawn("bun", ["run", httpServer], {
+    env: { ...process.env, OBSIDIAN_VAULT_PATH: DEFAULT_VAULT_PATH, PORT: "4040" },
+    stdio: "ignore",
+  });
+
+  for (let i = 0; i < 40; i++) {
+    await Bun.sleep(100);
+    try {
+      const res = await fetch(`${BRIDGE_URL}/health`);
+      if (res.ok) return;
+    } catch {}
   }
 }
 
 async function runAllTests() {
   console.log("\n=======================================================");
-  console.log("  🧪 Obsidian PM End-to-End Test Suite");
+  console.log("  Narada End-to-End Test Suite");
   console.log("=======================================================\n");
 
   cleanupProject(TEST_PROJ_CLI);
   cleanupProject(TEST_PROJ_HTTP);
+  await ensureBridge();
 
-  // ----------------------------------------------------
-  // Suite 1: CLI Operations & Security
-  // ----------------------------------------------------
-  console.log("▶ 1. Testing CLI Commands & Path Security");
+  console.log("▶ 0. Bind & shared-module guards");
+  const httpSrc = fs.readFileSync(path.join(import.meta.dir, "http-server.ts"), "utf-8");
+  try {
+    assertLocalhostBind(httpSrc);
+    assert(true, "P0: http-server.ts binds Bun.serve to hostname 127.0.0.1");
+  } catch (e) {
+    assert(false, "P0: http-server.ts binds Bun.serve to hostname 127.0.0.1", e);
+  }
+  assert(
+    !/hostname:\s*["']0\.0\.0\.0["']/.test(httpSrc),
+    "P0: http-server.ts does not bind 0.0.0.0",
+  );
 
-  // 1.1 --help
+  let traversalThrew = false;
+  try {
+    getProjectDir("../../etc", DEFAULT_VAULT_PATH);
+  } catch {
+    traversalThrew = true;
+  }
+  assert(traversalThrew, "Shared vault: directory traversal is rejected");
+
+  console.log("\n▶ 1. Testing CLI Commands & Path Security");
+
   const helpRes = runCLI(["--help"]);
-  assert(helpRes.status === 0 && helpRes.stdout.includes("Obsidian PM CLI"), "CLI: --help runs cleanly");
+  assert(helpRes.status === 0 && helpRes.stdout.includes("Narada CLI"), "CLI: --help runs cleanly");
 
-  // 1.2 list
   const listRes = runCLI(["list"]);
   assert(listRes.status === 0 && listRes.stdout.includes("Projects in Obsidian"), "CLI: list command executes");
 
-  // 1.3 init
   const initRes = runCLI(["init", TEST_PROJ_CLI, "E2E Test Goal Statement"]);
-  assert(initRes.status === 0 && fs.existsSync(path.join(PROJECTS_DIR, TEST_PROJ_CLI, "00-PRD.md")), "CLI: init creates project directory & PRD");
+  assert(
+    initRes.status === 0 && fs.existsSync(path.join(PROJECTS_DIR, TEST_PROJ_CLI, "00-PRD.md")),
+    "CLI: init creates project directory & PRD",
+  );
   assert(fs.existsSync(path.join(PROJECTS_DIR, TEST_PROJ_CLI, "01-Dashboard.md")), "CLI: init creates 01-Dashboard.md");
   assert(fs.existsSync(path.join(PROJECTS_DIR, TEST_PROJ_CLI, "02-Handoff.md")), "CLI: init creates 02-Handoff.md");
 
-  // 1.4 context
   const contextRes = runCLI(["context", TEST_PROJ_CLI]);
   assert(contextRes.status === 0 && contextRes.stdout.includes("E2E Test Goal Statement"), "CLI: context outputs PRD contents");
 
-  // 1.5 progress
   const progRes = runCLI([
     "progress",
     TEST_PROJ_CLI,
@@ -90,9 +130,11 @@ async function runAllTests() {
   assert(progRes.status === 0, "CLI: progress command completes with exit code 0");
 
   const dashContent = fs.readFileSync(path.join(PROJECTS_DIR, TEST_PROJ_CLI, "01-Dashboard.md"), "utf-8");
-  assert(dashContent.includes("E2E-Agent") && dashContent.includes("Refining automated checks"), "CLI: Dashboard reflects agent, status, and active focus");
+  assert(
+    dashContent.includes("E2E-Agent") && dashContent.includes("Refining automated checks"),
+    "CLI: Dashboard reflects agent, status, and active focus",
+  );
 
-  // 1.6 handoff
   const handoffRes = runCLI([
     "handoff",
     TEST_PROJ_CLI,
@@ -108,28 +150,33 @@ async function runAllTests() {
   assert(handoffRes.status === 0, "CLI: handoff command executes cleanly");
 
   const handoffContent = fs.readFileSync(path.join(PROJECTS_DIR, TEST_PROJ_CLI, "02-Handoff.md"), "utf-8");
-  assert(handoffContent.includes("Auditor-Agent") && handoffContent.includes("Ready for code review"), "CLI: Handoff note written with intended target agent");
+  assert(
+    handoffContent.includes("Auditor-Agent") && handoffContent.includes("Ready for code review"),
+    "CLI: Handoff note written with intended target agent",
+  );
 
-  // 1.7 latest-handoff
   const latestHandoffRes = runCLI(["latest-handoff", TEST_PROJ_CLI]);
-  assert(latestHandoffRes.status === 0 && latestHandoffRes.stdout.includes("Auditor-Agent"), "CLI: latest-handoff extracts active handoff");
+  assert(
+    latestHandoffRes.status === 0 && latestHandoffRes.stdout.includes("Auditor-Agent"),
+    "CLI: latest-handoff extracts active handoff",
+  );
 
-  // 1.8 Path traversal defense
   const traversalRes = runCLI(["progress", "../../etc", "--status", "blocked"]);
   assert(traversalRes.status !== 0, "CLI Security: Directory traversal (../../etc) is rejected");
 
   console.log("\n▶ 2. Testing HTTP Bridge REST API (:4040)");
 
-  // 2.1 /health
   try {
     const healthRes = await fetch(`${BRIDGE_URL}/health`);
     const healthData = await healthRes.json();
-    assert(healthRes.status === 200 && healthData.status === "active", "HTTP: GET /health returns 200 active");
+    assert(
+      healthRes.status === 200 && healthData.status === "active" && healthData.name === "narada-bridge",
+      "HTTP: GET /health returns narada-bridge",
+    );
   } catch (e) {
     assert(false, "HTTP: GET /health is accessible", e);
   }
 
-  // 2.2 /api/init (POST)
   try {
     const initHttpRes = await fetch(`${BRIDGE_URL}/api/init`, {
       method: "POST",
@@ -142,17 +189,15 @@ async function runAllTests() {
     assert(false, "HTTP: POST /api/init", e);
   }
 
-  // 2.3 /api/projects
   try {
     const projRes = await fetch(`${BRIDGE_URL}/api/projects`);
     const projData = await projRes.json();
-    const found = projData.projects?.some((p: any) => p.name === TEST_PROJ_HTTP);
+    const found = projData.projects?.some((p: { name: string }) => p.name === TEST_PROJ_HTTP);
     assert(projRes.status === 200 && found, "HTTP: GET /api/projects lists newly created project");
   } catch (e) {
     assert(false, "HTTP: GET /api/projects", e);
   }
 
-  // 2.4 /api/context
   try {
     const ctxRes = await fetch(`${BRIDGE_URL}/api/context?project=${TEST_PROJ_HTTP}`);
     const ctxData = await ctxRes.json();
@@ -161,7 +206,6 @@ async function runAllTests() {
     assert(false, "HTTP: GET /api/context", e);
   }
 
-  // 2.5 /api/progress (POST)
   try {
     const progHttpRes = await fetch(`${BRIDGE_URL}/api/progress`, {
       method: "POST",
@@ -180,14 +224,13 @@ async function runAllTests() {
     assert(false, "HTTP: POST /api/progress", e);
   }
 
-  // 2.6 /api/handoff (POST)
   try {
     const handoffHttpRes = await fetch(`${BRIDGE_URL}/api/handoff`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         projectName: TEST_PROJ_HTTP,
-        toAgent: "Cursor-Reviewer",
+        toAgent: "Reviewer",
         fromAgent: "HTTP-Agent",
         summary: "Handoff triggered via REST API",
         nextSteps: "Run regression tests",
@@ -199,7 +242,6 @@ async function runAllTests() {
     assert(false, "HTTP: POST /api/handoff", e);
   }
 
-  // 2.7 HTTP Security Traversal Check
   try {
     const badReq = await fetch(`${BRIDGE_URL}/api/context?project=..`);
     assert(badReq.status === 400 || badReq.status === 404, "HTTP Security: Path traversal (?project=..) rejected with 400/404");
@@ -209,7 +251,6 @@ async function runAllTests() {
 
   console.log("\n▶ 3. Testing Real-time SSE Stream & File Watcher");
 
-  // 3.1 SSE Connection
   try {
     const sseResponse = await fetch(`${BRIDGE_URL}/api/events`);
     assert(sseResponse.status === 200, "SSE: Connection established with HTTP 200");
@@ -224,34 +265,44 @@ async function runAllTests() {
     assert(false, "SSE: Stream connectivity", e);
   }
 
-  console.log("\n▶ 4. Testing Menubar App Binary & Runtime Health");
+  console.log("\n▶ 4. Menubar app (skipped in CI)");
+  if (IS_CI) {
+    assert(true, "AppKit: skipped in CI");
+  } else {
+    const appPath = path.join(os.homedir(), "Applications/Narada.app");
+    const legacyPath = path.join(os.homedir(), "Applications/ObsidianPM.app");
+    const exists = fs.existsSync(appPath) || fs.existsSync(legacyPath);
+    assert(exists, "AppKit: Narada.app or legacy ObsidianPM.app exists in ~/Applications");
 
-  // 4.1 Check app bundle on disk
-  const appPath = path.join(os.homedir(), "Applications/ObsidianPM.app");
-  assert(fs.existsSync(appPath), `AppKit: ~/Applications/ObsidianPM.app bundle exists`);
+    const pgrepRes = spawnSync("pgrep", ["-fl", "Narada|ObsidianPM"], { encoding: "utf-8" });
+    assert(
+      pgrepRes.status === 0 && (pgrepRes.stdout.includes("Narada") || pgrepRes.stdout.includes("ObsidianPM")),
+      "AppKit: Narada or legacy menubar process is running",
+    );
+  }
 
-  // 4.2 Check running process
-  const pgrepRes = spawnSync("pgrep", ["-fl", "ObsidianPM"], { encoding: "utf-8" });
-  assert(pgrepRes.status === 0 && pgrepRes.stdout.includes("ObsidianPM"), "AppKit: ObsidianPM process is actively running in menubar");
-
-  // ----------------------------------------------------
-  // Teardown
-  // ----------------------------------------------------
   console.log("\n▶ 5. Teardown & Vault Sanitization");
   cleanupProject(TEST_PROJ_CLI);
   cleanupProject(TEST_PROJ_HTTP);
-  assert(!fs.existsSync(path.join(PROJECTS_DIR, TEST_PROJ_CLI)) && !fs.existsSync(path.join(PROJECTS_DIR, TEST_PROJ_HTTP)), "Teardown: All test projects cleanly scrubbed from vault");
+  assert(
+    !fs.existsSync(path.join(PROJECTS_DIR, TEST_PROJ_CLI)) &&
+      !fs.existsSync(path.join(PROJECTS_DIR, TEST_PROJ_HTTP)),
+    "Teardown: All test projects cleanly scrubbed from vault",
+  );
 
   console.log("\n=======================================================");
   console.log(`  Summary: \x1b[32m${passed} passed\x1b[0m, \x1b[${failed > 0 ? "31" : "32"}m${failed} failed\x1b[0m (${passed + failed} total)`);
   console.log("=======================================================\n");
 
-  if (failed > 0) {
-    process.exit(1);
+  if (bridgeChild) {
+    bridgeChild.kill("SIGTERM");
   }
+
+  if (failed > 0) process.exit(1);
 }
 
 runAllTests().catch((err) => {
   console.error("Fatal Test Suite Failure:", err);
+  if (bridgeChild) bridgeChild.kill("SIGTERM");
   process.exit(1);
 });
