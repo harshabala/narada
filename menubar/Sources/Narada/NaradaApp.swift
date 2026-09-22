@@ -558,32 +558,35 @@ struct ProjectCard: View {
                 Spacer(minLength: 0)
             }
 
-            HStack(spacing: 8) {
-                ActionButton(
-                    title: store.copiedFeedbackId == "context-\(project.id)" ? "Copied" : "Copy context",
-                    systemName: store.copiedFeedbackId == "context-\(project.id)" ? "checkmark" : "doc.on.doc",
-                    kind: .primary
-                ) {
-                    store.copyContext(for: project)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    ActionButton(
+                        title: store.copiedFeedbackId == "context-\(project.id)" ? "Copied" : "Copy context",
+                        systemName: store.copiedFeedbackId == "context-\(project.id)" ? "checkmark" : "doc.on.doc",
+                        kind: .primary
+                    ) {
+                        store.copyContext(for: project)
+                    }
+
+                    ActionButton(
+                        title: store.copiedFeedbackId == "handoff-\(project.id)" ? "Copied" : "Copy handoff",
+                        systemName: store.copiedFeedbackId == "handoff-\(project.id)" ? "checkmark" : "arrow.triangle.swap",
+                        kind: .secondary
+                    ) {
+                        store.copyHandoff(for: project)
+                    }
                 }
 
-                ActionButton(
-                    title: store.copiedFeedbackId == "handoff-\(project.id)" ? "Copied" : "Copy handoff",
-                    systemName: store.copiedFeedbackId == "handoff-\(project.id)" ? "checkmark" : "arrow.triangle.swap",
-                    kind: .secondary
-                ) {
-                    store.copyHandoff(for: project)
-                }
+                HStack(spacing: 8) {
+                    ActionButton(title: "Open in Obsidian", systemName: "book.closed", kind: .ghost) {
+                        store.openProjectInObsidian(project)
+                    }
+                    .help("Opens this project’s dashboard in Obsidian")
 
-                Spacer(minLength: 4)
-
-                ActionButton(title: "Obsidian", systemName: "book.closed", kind: .ghost) {
-                    store.openProjectInObsidian(project)
-                }
-                .help("Open this project’s dashboard in Obsidian")
-
-                IconButton(systemName: "archivebox", help: "Archive this project") {
-                    store.archive(project)
+                    ActionButton(title: "Archive", systemName: "archivebox", kind: .ghost) {
+                        store.archive(project)
+                    }
+                    .help("Move this project to My Projects/.archive")
                 }
             }
         }
