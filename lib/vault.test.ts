@@ -179,7 +179,8 @@ describe("adoptProject", () => {
     expect(stat.mode & 0o111).toBeGreaterThan(0);
 
     const prePush = fs.readFileSync(path.join(repo, ".git/hooks/pre-push"), "utf-8");
-    expect(prePush).toContain("AWAITING");
+    expect(prePush).toContain("ACTIVE HANDOFF");
+    expect(prePush).toContain("\ntrue\n");
 
     const agents = fs.readFileSync(path.join(repo, "AGENTS.md"), "utf-8");
     expect(agents).toContain("Project tracking (Narada)");

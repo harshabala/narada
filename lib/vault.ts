@@ -882,9 +882,11 @@ function prePushHookBody(projectName: string): string {
   const bin = naradaBinPath();
   return `${HOOK_MARKER_START}
 if command -v "${bin}" >/dev/null 2>&1 || [ -x "${bin}" ]; then
-  "${bin}" latest-handoff "${projectName}" 2>/dev/null | grep -q "AWAITING" && \\
+  if ! "${bin}" latest-handoff "${projectName}" 2>/dev/null | grep -q "ACTIVE HANDOFF"; then
     echo "⚠️  Narada handoff for ${projectName} hasn't been updated. Consider narada handoff before pushing." >&2
+  fi
 fi
+true
 ${HOOK_MARKER_END}
 `;
 }
