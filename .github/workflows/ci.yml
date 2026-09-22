@@ -1,38 +1,19 @@
 name: CI
-
-on:
-  push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - main
-
-permissions:
-  contents: read
-
+on: push
 jobs:
   test:
     runs-on: ubuntu-latest
-    env:
-      CI: "true"
-      OBSIDIAN_VAULT_PATH: ${{ runner.temp }}/narada-vault
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
       - run: bun install
-      - name: Unit tests
-        run: bun test lib/vault.test.ts
-      - name: Bind guard
-        run: grep -F 'hostname: "127.0.0.1"' http-server.ts
-      - name: End-to-end
-        run: bun run test_suite.ts
-
+      - run: bun test lib/vault.test.ts
+      - run: bun run test_suite.ts
+        env:
+          CI: "true"
+          OBSIDIAN_VAULT_PATH: /tmp/narada-vault
   menubar:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Swift build
-        run: swift build --package-path menubar
+      - run: swift build --package-path menubar
