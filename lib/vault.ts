@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -11,7 +12,9 @@ export const ARCHIVE_DIR_NAME = ".archive";
 export const PRD_FILE = "00-PRD.md";
 export const DASHBOARD_FILE = "01-Dashboard.md";
 export const HANDOFF_FILE = "02-Handoff.md";
+export const TIMELINE_FILE = "03-Timeline.md";
 export const LOCK_FILE = ".narada.lock";
+export const SNAPSHOT_MAX_EDGE = 1600;
 
 export const STALE_HANDOFF_HOURS = 48;
 
@@ -137,6 +140,70 @@ export function atomicWriteFileSync(filePath: string, content: string): void {
   const tempPath = `${filePath}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
   fs.writeFileSync(tempPath, content, "utf-8");
   fs.renameSync(tempPath, filePath);
+  vaultAutoCommitForFile(filePath);
+}
+
+function findProjectsDirFromFile(filePath: string): string | null {
+  const resolved = path.resolve(filePath);
+  const needle = `${path.sep}${PROJECTS_DIR_NAME}`;
+  const idx = resolved.lastIndexOf(needle);
+  if (idx === -1) return null;
+  const end = idx + needle.length;
+  const next = resolved[end];
+  if (next && next !== path.sep) return null;
+  return resolved.slice(0, end);
+}
+
+function gitIn(dir: string, args: string[]) {
+  return spawnSync("git", args, {
+    cwd: dir,
+    encoding: "utf-8",
+    env: {
+      ...process.env,
+      GIT_DIR: path.join(dir, ".git"),
+      GIT_WORK_TREE: dir,
+    },
+  });
+}
+
+export function ensureVaultGit(projectsDir: string): void {
+  if (process.env.NARADA_SKIP_VAULT_GIT === "1") return;
+  fs.mkdirSync(projectsDir, { recursive: true });
+  const gitDir = path.join(projectsDir, ".git");
+  if (!fs.existsSync(gitDir)) {
+    spawnSync("git", ["init"], {
+      cwd: projectsDir,
+      encoding: "utf-8",
+      env: { ...process.env, GIT_DIR: undefined, GIT_WORK_TREE: undefined },
+    });
+    gitIn(projectsDir, ["config", "user.name", "Narada"]);
+    gitIn(projectsDir, ["config", "user.email", "narada@localhost"]);
+  }
+  const ignorePath = path.join(projectsDir, ".gitignore");
+  if (!fs.existsSync(ignorePath)) {
+    fs.writeFileSync(ignorePath, ".DS_Store\n*.tmp\n.narada.lock\n");
+  }
+}
+
+export function vaultAutoCommit(projectsDir: string, message: string): void {
+  if (process.env.NARADA_SKIP_VAULT_GIT === "1") return;
+  try {
+    ensureVaultGit(projectsDir);
+    gitIn(projectsDir, ["add", "-A"]);
+    const status = gitIn(projectsDir, ["status", "--porcelain"]);
+    if (!status.stdout?.trim()) return;
+    gitIn(projectsDir, ["commit", "--no-gpg-sign", "-m", message]);
+  } catch {
+    // Recovery log must never fail the original write.
+  }
+}
+
+export function vaultAutoCommitForFile(filePath: string): void {
+  const projectsDir = findProjectsDirFromFile(filePath);
+  if (!projectsDir) return;
+  const rel = path.relative(projectsDir, filePath);
+  const project = rel.split(path.sep)[0] || path.basename(filePath);
+  vaultAutoCommit(projectsDir, `auto: ${project} ${path.basename(filePath)}`);
 }
 
 export function withFileLockSync<T>(projectDir: string, fn: () => T): T {
@@ -446,7 +513,7 @@ export function initProject(opts: {
 export function getContext(
   projectName: string,
   vaultPath: string = DEFAULT_VAULT_PATH,
-): { project: string; path: string; prd: string; dashboard: string; handoff: string } {
+): { project: string; path: string; prd: string; dashboard: string; handoff: string; timeline: string } {
   const projDir = getProjectDir(projectName, vaultPath);
   if (!fs.existsSync(projDir)) {
     throw new Error(`Project "${projectName}" does not exist.`);
@@ -461,6 +528,7 @@ export function getContext(
     prd: read(PRD_FILE),
     dashboard: read(DASHBOARD_FILE),
     handoff: read(HANDOFF_FILE),
+    timeline: read(TIMELINE_FILE),
   };
 }
 
@@ -652,7 +720,285 @@ export function archiveProject(
     throw new Error(`An archived project named "${projectName}" already exists.`);
   }
   fs.renameSync(from, to);
+  vaultAutoCommit(getProjectsDir(vaultPath), `auto: ${projectName} archive`);
   return { from, to };
+}
+
+export function searchVault(
+  query: string,
+  vaultPath: string = DEFAULT_VAULT_PATH,
+): { engine: "qmd" | "grep"; output: string } {
+  const trimmed = query.trim();
+  if (!trimmed) throw new Error("Search query cannot be empty.");
+  const projectsDir = getProjectsDir(vaultPath);
+  const qmd = spawnSync("qmd", ["search", trimmed, "--all", "--full-path"], {
+    cwd: projectsDir,
+    encoding: "utf-8",
+    env: { ...process.env, PATH: `${os.homedir()}/.bun/bin:${process.env.PATH || ""}` },
+  });
+  const qmdOut = (qmd.stdout || "").trim();
+  if (qmd.status === 0 && qmdOut && !/^no results found\.?$/i.test(qmdOut)) {
+    return { engine: "qmd", output: qmdOut };
+  }
+  const grep = spawnSync(
+    "grep",
+    ["-r", "-n", "-i", "--include=*.md", trimmed, "."],
+    { cwd: projectsDir, encoding: "utf-8" },
+  );
+  const output = (grep.stdout || "").trim();
+  return { engine: "grep", output: output || "No matches." };
+}
+
+export function reindexQmd(vaultPath: string = DEFAULT_VAULT_PATH): void {
+  const projectsDir = getProjectsDir(vaultPath);
+  const env = { ...process.env, PATH: `${os.homedir()}/.bun/bin:${process.env.PATH || ""}` };
+  spawnSync("qmd", ["collection", "add", projectsDir], { encoding: "utf-8", env, timeout: 60_000 });
+  spawnSync("qmd", ["update"], { encoding: "utf-8", env, timeout: 120_000 });
+}
+
+function slugify(text: string): string {
+  const slug = text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return slug || "snapshot";
+}
+
+function writeResizedImage(src: string, dest: string): void {
+  const sips = spawnSync("sips", ["-Z", String(SNAPSHOT_MAX_EDGE), src, "--out", dest], {
+    encoding: "utf-8",
+  });
+  if (sips.status !== 0 || !fs.existsSync(dest)) {
+    fs.copyFileSync(src, dest);
+  }
+}
+
+export function addSnapshot(opts: {
+  projectName: string;
+  caption: string;
+  agentName?: string;
+  imagePath?: string;
+  imageBase64?: string;
+  vaultPath?: string;
+}): { image: string; timeline: string; relative: string } {
+  const vaultPath = opts.vaultPath ?? DEFAULT_VAULT_PATH;
+  const projDir = getProjectDir(opts.projectName, vaultPath);
+  if (!fs.existsSync(projDir)) {
+    throw new Error(`Project "${opts.projectName}" does not exist.`);
+  }
+  if (!opts.caption?.trim()) {
+    throw new Error("Snapshot caption cannot be empty.");
+  }
+  if (!opts.imagePath && !opts.imageBase64) {
+    throw new Error("Provide --image path or imageBase64.");
+  }
+
+  return withFileLockSync(projDir, () => {
+    const shotsDir = path.join(projDir, "screenshots");
+    fs.mkdirSync(shotsDir, { recursive: true });
+    const stamp = formatTimestamp().replace(/[: ]/g, "-");
+    const filename = `${stamp}-${slugify(opts.caption)}.png`;
+    const dest = path.join(shotsDir, filename);
+
+    let source = opts.imagePath;
+    let tmp: string | null = null;
+    if (opts.imageBase64) {
+      tmp = `${dest}.src`;
+      const raw = opts.imageBase64.replace(/^data:image\/\w+;base64,/, "");
+      fs.writeFileSync(tmp, Buffer.from(raw, "base64"));
+      source = tmp;
+    }
+    if (!source || !fs.existsSync(source)) {
+      throw new Error(`Image not found: ${source ?? "(missing)"}`);
+    }
+    writeResizedImage(source, dest);
+    if (tmp) {
+      try {
+        fs.unlinkSync(tmp);
+      } catch {}
+    }
+
+    const timestamp = formatTimestamp();
+    const agent = canonicalizeAgent(opts.agentName || "PM");
+    const relative = `screenshots/${filename}`;
+    const timelinePath = path.join(projDir, TIMELINE_FILE);
+    let existing = "";
+    if (fs.existsSync(timelinePath)) {
+      existing = fs.readFileSync(timelinePath, "utf-8");
+    } else {
+      existing = `---
+type: project-timeline
+project: "${sanitizeYAML(opts.projectName)}"
+---
+
+# Visual timeline: ${opts.projectName}
+
+Newest snapshots at the top. Images live in \`screenshots/\` inside this project folder.
+
+`;
+    }
+    const entry = `## ${timestamp} — ${agent}
+
+${opts.caption.trim()}
+
+![${opts.caption.trim().replace(/]/g, "")}](${relative})
+
+`;
+    const marker = "Newest snapshots at the top. Images live in `screenshots/` inside this project folder.";
+    const next = existing.includes(marker)
+      ? existing.replace(marker, `${marker}\n\n${entry}`)
+      : `${existing.trim()}\n\n${entry}`;
+    atomicWriteFileSync(timelinePath, next);
+    return { image: dest, timeline: timelinePath, relative };
+  });
+}
+
+const HOOK_MARKER_START = "# >>> narada adopt >>>";
+const HOOK_MARKER_END = "# <<< narada adopt <<<";
+const AGENTS_MARKER_START = "<!-- narada:adopt:start -->";
+const AGENTS_MARKER_END = "<!-- narada:adopt:end -->";
+
+function naradaBinPath(): string {
+  return path.join(os.homedir(), ".local/bin/narada");
+}
+
+function postCommitHookBody(projectName: string): string {
+  const bin = naradaBinPath();
+  return `${HOOK_MARKER_START}
+if command -v "${bin}" >/dev/null 2>&1 || [ -x "${bin}" ]; then
+  "${bin}" progress "${projectName}" \\
+    --agent "$(git config user.name || echo unknown)" \\
+    --status in_progress \\
+    --summary "$(git log -1 --pretty=%s)" \\
+    --focus "$(git log -1 --pretty=%s)" \\
+    >/dev/null 2>&1 || echo "narada: progress log failed (bridge/binary unavailable)" >&2
+fi
+${HOOK_MARKER_END}
+`;
+}
+
+function prePushHookBody(projectName: string): string {
+  const bin = naradaBinPath();
+  return `${HOOK_MARKER_START}
+if command -v "${bin}" >/dev/null 2>&1 || [ -x "${bin}" ]; then
+  if ! "${bin}" latest-handoff "${projectName}" 2>/dev/null | grep -q "ACTIVE HANDOFF"; then
+    echo "⚠️  Narada handoff for ${projectName} hasn't been updated. Consider narada handoff before pushing." >&2
+  fi
+fi
+true
+${HOOK_MARKER_END}
+`;
+}
+
+function installHookScript(hookPath: string, body: string): void {
+  let existing = "";
+  if (fs.existsSync(hookPath)) {
+    existing = fs.readFileSync(hookPath, "utf-8");
+  }
+
+  const startIdx = existing.indexOf(HOOK_MARKER_START);
+  const endIdx = existing.indexOf(HOOK_MARKER_END);
+  if (startIdx !== -1 && endIdx !== -1) {
+    const before = existing.slice(0, startIdx);
+    const after = existing.slice(endIdx + HOOK_MARKER_END.length);
+    fs.writeFileSync(hookPath, `${before}${body}${after}`, { mode: 0o755 });
+    return;
+  }
+
+  const shebang = existing.startsWith("#!") ? "" : "#!/bin/sh\n";
+  const separator = existing.length > 0 && !existing.endsWith("\n") ? "\n" : "";
+  fs.writeFileSync(hookPath, `${existing}${separator}${shebang}${body}`, { mode: 0o755 });
+  fs.chmodSync(hookPath, 0o755);
+}
+
+function agentsSnippet(projectName: string): string {
+  return `${AGENTS_MARKER_START}
+## Project tracking (Narada)
+This repo is tracked in Narada as project "${projectName}". A git hook auto-logs every commit — you don't need to call \`narada progress\` yourself for routine commits. You DO need to run \`narada handoff --to <next-agent> --summary ... --next-steps ...\` before ending any session where you're leaving work for someone else to pick up — the git hook only captures commits, not handoff context, blockers, or what to do next. Check \`narada context ${projectName}\` at the start of a session before starting work. After a visible UI change, call \`narada snapshot ${projectName} --image <path> --caption "..."\` so the PM can see it in Obsidian.
+${AGENTS_MARKER_END}`;
+}
+
+function writeAgentsFile(filePath: string, projectName: string): "created" | "updated" | "unchanged" {
+  const snippet = agentsSnippet(projectName);
+  if (!fs.existsSync(filePath)) {
+    return "unchanged";
+  }
+  const existing = fs.readFileSync(filePath, "utf-8");
+  const startIdx = existing.indexOf(AGENTS_MARKER_START);
+  const endIdx = existing.indexOf(AGENTS_MARKER_END);
+  if (startIdx !== -1 && endIdx !== -1) {
+    const before = existing.slice(0, startIdx);
+    const after = existing.slice(endIdx + AGENTS_MARKER_END.length);
+    const next = `${before}${snippet}${after}`;
+    if (next === existing) return "unchanged";
+    fs.writeFileSync(filePath, next);
+    return "updated";
+  }
+  const separator = existing.length > 0 && !existing.endsWith("\n") ? "\n\n" : "\n";
+  fs.writeFileSync(filePath, `${existing}${separator}${snippet}\n`);
+  return "updated";
+}
+
+export interface AdoptResult {
+  projectName: string;
+  repoPath: string;
+  hookManager: "husky" | "git-hooks";
+  hooksInstalled: string[];
+  agentFiles: { file: string; action: "created" | "updated" | "unchanged" }[];
+  projectCreated: boolean;
+}
+
+export function adoptProject(opts: {
+  repoPath: string;
+  projectName: string;
+  vaultPath?: string;
+}): AdoptResult {
+  const repoPath = path.resolve(opts.repoPath);
+  if (!fs.existsSync(path.join(repoPath, ".git"))) {
+    throw new Error(`"${repoPath}" is not a git repository (no .git directory found).`);
+  }
+
+  const init = initProject({ projectName: opts.projectName, vaultPath: opts.vaultPath });
+
+  const huskyDir = path.join(repoPath, ".husky");
+  const useHusky = fs.existsSync(huskyDir);
+  const hooksInstalled: string[] = [];
+
+  if (useHusky) {
+    installHookScript(path.join(huskyDir, "post-commit"), postCommitHookBody(opts.projectName));
+    installHookScript(path.join(huskyDir, "pre-push"), prePushHookBody(opts.projectName));
+    hooksInstalled.push(path.join(huskyDir, "post-commit"), path.join(huskyDir, "pre-push"));
+  } else {
+    const hooksDir = path.join(repoPath, ".git", "hooks");
+    fs.mkdirSync(hooksDir, { recursive: true });
+    installHookScript(path.join(hooksDir, "post-commit"), postCommitHookBody(opts.projectName));
+    installHookScript(path.join(hooksDir, "pre-push"), prePushHookBody(opts.projectName));
+    hooksInstalled.push(path.join(hooksDir, "post-commit"), path.join(hooksDir, "pre-push"));
+  }
+
+  const agentFiles: { file: string; action: "created" | "updated" | "unchanged" }[] = [];
+  for (const name of ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]) {
+    const filePath = path.join(repoPath, name);
+    if (name === "AGENTS.md" && !fs.existsSync(filePath)) {
+      fs.writeFileSync(filePath, `# ${opts.projectName}\n\n${agentsSnippet(opts.projectName)}\n`);
+      agentFiles.push({ file: filePath, action: "created" });
+      continue;
+    }
+    const action = writeAgentsFile(filePath, opts.projectName);
+    if (fs.existsSync(filePath)) {
+      agentFiles.push({ file: filePath, action });
+    }
+  }
+
+  return {
+    projectName: opts.projectName,
+    repoPath,
+    hookManager: useHusky ? "husky" : "git-hooks",
+    hooksInstalled,
+    agentFiles,
+    projectCreated: init.created,
+  };
 }
 
 export interface DoctorCheck {

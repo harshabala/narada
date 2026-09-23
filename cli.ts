@@ -4,6 +4,8 @@ import * as path from "node:path";
 import {
   DEFAULT_VAULT_PATH,
   PROJECTS_DIR_NAME,
+  addSnapshot,
+  adoptProject,
   archiveProject,
   createHandoff,
   getContext,
@@ -13,6 +15,7 @@ import {
   listProjects,
   logProgress,
   runDoctor,
+  searchVault,
 } from "./lib/vault.ts";
 
 function parseFlags(rawArgs: string[]): { positional: string[]; flags: Record<string, string> } {
@@ -60,6 +63,9 @@ Commands:
   narada handoff <name> --to <targetAgent> --from <agent> --summary <text> --next-steps <steps>
                                                             Archive and issue structured handoff
   narada archive <name>                                     Move a project to My Projects/.archive
+  narada adopt <repo-path> <project-name>                   Install a git hook that auto-logs commits
+  narada search <query>                                     Search project history (QMD if installed, else grep)
+  narada snapshot <name> --image <path> --caption <text>    Append a screenshot to 03-Timeline.md
   narada doctor                                             Check vault, bun, and :4040 bind
 `);
 }
@@ -91,6 +97,7 @@ function handleInit(rawArgs: string[]): void {
   const result = initProject({ projectName, goal });
   console.log(`Project "${projectName}" initialized in Obsidian.`);
   console.log(`Path: ${result.path}`);
+  console.log(`Next: narada adopt <repo-path> ${projectName}`);
 }
 
 function handleContext(rawArgs: string[]): void {
@@ -169,6 +176,53 @@ function handleArchive(rawArgs: string[]): void {
   console.log(`Moved to: ${result.to}`);
 }
 
+function handleAdopt(rawArgs: string[]): void {
+  const { positional } = parseFlags(rawArgs.slice(1));
+  const repoPath = positional[0];
+  const projectName = positional[1];
+  if (!repoPath || !projectName) {
+    console.error("Usage: narada adopt <repo-path> <project-name>");
+    process.exit(1);
+  }
+  const result = adoptProject({ repoPath, projectName });
+  console.log(`Adopted "${result.projectName}" at ${result.repoPath}`);
+  console.log(`Project ${result.projectCreated ? "created" : "already existed"} in Obsidian.`);
+  console.log(`Hook manager: ${result.hookManager}`);
+  for (const hook of result.hooksInstalled) console.log(`  installed: ${hook}`);
+  for (const f of result.agentFiles) console.log(`  ${f.action}: ${f.file}`);
+}
+
+function handleSearch(rawArgs: string[]): void {
+  const query = rawArgs.slice(1).join(" ").trim();
+  if (!query) {
+    console.error("Usage: narada search <query>");
+    process.exit(1);
+  }
+  const result = searchVault(query);
+  console.log(`Narada search (${result.engine})\n`);
+  console.log(result.output);
+}
+
+function handleSnapshot(rawArgs: string[]): void {
+  const { positional, flags } = parseFlags(rawArgs.slice(1));
+  const projectName = positional[0];
+  const image = flags["image"];
+  const caption = flags["caption"] || positional.slice(1).join(" ");
+  if (!projectName || !image || !caption) {
+    console.error("Usage: narada snapshot <project-name> --image <path> --caption <text> [--agent <name>]");
+    process.exit(1);
+  }
+  const result = addSnapshot({
+    projectName,
+    imagePath: image,
+    caption,
+    agentName: flags["agent"],
+  });
+  console.log(`Snapshot saved for "${projectName}".`);
+  console.log(`Image:    ${result.image}`);
+  console.log(`Timeline: ${result.timeline}`);
+}
+
 async function handleDoctor(): Promise<void> {
   const root = import.meta.dir;
   const result = await runDoctor({
@@ -206,13 +260,20 @@ async function main() {
       handleHandoff(rawArgs);
     } else if (command === "archive") {
       handleArchive(rawArgs);
+    } else if (command === "adopt") {
+      handleAdopt(rawArgs);
+    } else if (command === "search") {
+      handleSearch(rawArgs);
+    } else if (command === "snapshot") {
+      handleSnapshot(rawArgs);
     } else if (command === "doctor") {
       await handleDoctor();
     } else {
       printHelp();
     }
   } catch (err: any) {
-    console.error(`Error: ${err.message || err}`);
+    console.error(`narada: ${err.message || err}`);
+    console.error("Try `narada --help` for commands, or `narada doctor` if the bridge looks down.");
     process.exit(1);
   }
 }
