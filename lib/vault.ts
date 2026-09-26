@@ -154,15 +154,28 @@ function findProjectsDirFromFile(filePath: string): string | null {
   return resolved.slice(0, end);
 }
 
+/**
+ * Environment for git commands run against the vault. Any GIT_* variables are
+ * dropped: when Narada is invoked from a git hook (commit, merge) in another
+ * repo, git exports GIT_INDEX_FILE (absolute inside linked worktrees), and
+ * inheriting it makes vault operations stage files into that repo's index.
+ */
+function vaultGitEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (!key.startsWith("GIT_")) env[key] = value;
+  }
+  return { ...env, ...extra };
+}
+
 function gitIn(dir: string, args: string[]) {
   return spawnSync("git", args, {
     cwd: dir,
     encoding: "utf-8",
-    env: {
-      ...process.env,
+    env: vaultGitEnv({
       GIT_DIR: path.join(dir, ".git"),
       GIT_WORK_TREE: dir,
-    },
+    }),
   });
 }
 
@@ -174,7 +187,7 @@ export function ensureVaultGit(projectsDir: string): void {
     spawnSync("git", ["init"], {
       cwd: projectsDir,
       encoding: "utf-8",
-      env: { ...process.env, GIT_DIR: undefined, GIT_WORK_TREE: undefined },
+      env: vaultGitEnv(),
     });
     gitIn(projectsDir, ["config", "user.name", "Narada"]);
     gitIn(projectsDir, ["config", "user.email", "narada@localhost"]);
@@ -867,7 +880,9 @@ function postCommitHookBody(projectName: string): string {
   const bin = naradaBinPath();
   return `${HOOK_MARKER_START}
 if command -v "${bin}" >/dev/null 2>&1 || [ -x "${bin}" ]; then
-  "${bin}" progress "${projectName}" \\
+  env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE -u GIT_PREFIX -u GIT_COMMON_DIR \\
+    -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \\
+    "${bin}" progress "${projectName}" \\
     --agent "$(git config user.name || echo unknown)" \\
     --status in_progress \\
     --summary "$(git log -1 --pretty=%s)" \\

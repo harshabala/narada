@@ -17,6 +17,7 @@ import {
   listProjects,
   logProgress,
   archiveProject,
+  vaultAutoCommit,
   withFileLockSync,
 } from "./vault.ts";
 
@@ -317,5 +318,59 @@ describe("addSnapshot", () => {
     expect(timeline).toContain("menubar popover after polish");
     expect(timeline).toContain("](screenshots/");
     expect(timeline).toContain("Grok");
+  });
+});
+
+describe("vaultAutoCommit inside a git hook environment", () => {
+  const git = (cwd: string, args: string[], env: NodeJS.ProcessEnv = process.env) =>
+    spawnSync("git", args, { cwd, encoding: "utf-8", env });
+
+  test("does not stage vault files into the calling worktree's index", () => {
+    const root = tmpRoot();
+    const bystander = path.join(root, "bystander");
+    const worktree = path.join(root, "bystander-wt");
+    const vault = path.join(root, "vault");
+    fs.mkdirSync(bystander);
+    fs.mkdirSync(vault);
+    git(bystander, ["init", "-q"]);
+    git(bystander, ["config", "user.email", "t@example.com"]);
+    git(bystander, ["config", "user.name", "t"]);
+    fs.writeFileSync(path.join(bystander, "a.txt"), "a\n");
+    git(bystander, ["add", "a.txt"]);
+    git(bystander, ["commit", "-q", "-m", "init"]);
+    git(bystander, ["worktree", "add", "-q", worktree, "-b", "wt"]);
+
+    const worktreeIndex = git(worktree, ["rev-parse", "--path-format=absolute", "--git-path", "index"]).stdout.trim();
+    fs.mkdirSync(path.join(vault, "Proj"));
+    fs.writeFileSync(path.join(vault, "Proj", "01-Dashboard.md"), "# dash\n");
+
+    const saved = { ...process.env };
+    process.env.GIT_INDEX_FILE = worktreeIndex;
+    process.env.GIT_DIR = path.join(bystander, ".git", "worktrees", "bystander-wt");
+    process.env.GIT_PREFIX = "";
+    delete process.env.NARADA_SKIP_VAULT_GIT;
+    try {
+      vaultAutoCommit(vault, "auto: Proj 01-Dashboard.md");
+    } finally {
+      for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+      Object.assign(process.env, saved);
+    }
+
+    const vaultLog = git(vault, ["log", "--oneline"]).stdout;
+    expect(vaultLog).toContain("auto: Proj 01-Dashboard.md");
+    const staged = git(worktree, ["diff", "--cached", "--name-only"]);
+    expect(staged.status).toBe(0);
+    expect(staged.stdout.trim()).toBe("");
+    expect(git(worktree, ["status", "--short"]).stdout.trim()).toBe("");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  test("installed post-commit hook strips inherited git environment", () => {
+    const repo = tmpRoot();
+    git(repo, ["init", "-q"]);
+    adoptProject({ repoPath: repo, projectName: "HookEnv", vaultPath: tmpRoot() });
+    const hook = fs.readFileSync(path.join(repo, ".git/hooks/post-commit"), "utf-8");
+    expect(hook).toContain("env -u GIT_INDEX_FILE");
+    fs.rmSync(repo, { recursive: true, force: true });
   });
 });
