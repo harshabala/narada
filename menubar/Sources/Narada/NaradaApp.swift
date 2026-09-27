@@ -1722,19 +1722,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.popover.performClose(nil)
             return nil
         }
+        
+        NSAppleEventManager.shared().setEventHandler(
+            self,
+            andSelector: #selector(handleGetURLEvent(_:withReplyEvent:)),
+            forEventClass: AEEventClass(kInternetEventClass),
+            andEventID: AEEventID(kAEGetURL)
+        )
     }
 
-    @objc func togglePopover(_ sender: AnyObject?) {
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            handleIncomingURL(url)
+        }
+    }
+
+    @objc func handleGetURLEvent(_ event: NSAppleEventDescriptor, withReplyEvent replyEvent: NSAppleEventDescriptor) {
+        if let urlString = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
+           let url = URL(string: urlString) {
+            handleIncomingURL(url)
+        }
+    }
+
+    func showPopover() {
         guard let button = statusItem.button else { return }
-        if popover.isShown {
-            popover.performClose(sender)
-        } else {
+        if !popover.isShown {
             store.refresh()
             store.launchesAtLogin = LoginLaunch.isEnabled
             Task { await store.syncBridgeStatus() }
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             if let window = popover.contentViewController?.view.window {
                 window.makeKey()
+            }
+        }
+    }
+
+    @objc func togglePopover(_ sender: AnyObject?) {
+        if popover.isShown {
+            popover.performClose(sender)
+        } else {
+            showPopover()
+        }
+    }
+
+    func handleIncomingURL(_ url: URL) {
+        guard url.scheme?.lowercased() == "narada" else { return }
+        showPopover()
+        
+        let host = url.host?.lowercased()
+        let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        
+        if host == "project" {
+            let name = path.removingPercentEncoding ?? path
+            store.refresh()
+            if let project = store.projects.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                store.copyContext(for: project)
+            } else {
+                store.lastError = "Project '\(name)' not found."
+            }
+        } else if host == "handoff" {
+            let name = path.removingPercentEncoding ?? path
+            store.refresh()
+            if let project = store.projects.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                store.copyHandoff(for: project)
+            } else {
+                store.lastError = "Project '\(name)' not found."
             }
         }
     }

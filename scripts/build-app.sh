@@ -53,6 +53,17 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
   <string>Narada notifies you when a project is blocked or a handoff goes stale.</string>
   <key>NSUserNotificationsUsageDescription</key>
   <string>Narada notifies you when a project is blocked or a handoff goes stale.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>com.harshabalakrishnan.Narada</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>narada</string>
+      </array>
+    </dict>
+  </array>
 </dict>
 </plist>
 PLIST
