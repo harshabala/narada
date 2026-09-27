@@ -111,15 +111,6 @@ enum NaradaPaths {
         if let env = ProcessInfo.processInfo.environment["NARADA_ROOT"], !env.isEmpty {
             return env
         }
-        let candidates = [
-            "\(home)/.config/narada",
-            "\(home)/.config/obsidian-pm-mcp",
-        ]
-        for candidate in candidates {
-            if FileManager.default.fileExists(atPath: "\(candidate)/http-server.ts") {
-                return candidate
-            }
-        }
         return "\(home)/.config/narada"
     }
 
@@ -772,7 +763,7 @@ private func focusLine(_ content: String) -> String {
 }
 
 private func parseTimestamp(_ stamp: String) -> Date? {
-    let parts = stamp.split(separator: " ")
+    let parts = stamp.split(whereSeparator: { $0 == " " || $0 == "T" })
     guard parts.count >= 2 else { return nil }
     let dateParts = parts[0].split(separator: "-").compactMap { Int($0) }
     let timeParts = parts[1].split(separator: ":").compactMap { Int($0) }
