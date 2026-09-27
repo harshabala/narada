@@ -1022,6 +1022,7 @@ struct HeaderBar: View {
 
 struct FilterBar: View {
     @ObservedObject var store: ProjectStore
+    @FocusState private var focusedFilter: ProjectFilter?
 
     var body: some View {
         HStack(spacing: 16) {
@@ -1049,8 +1050,16 @@ struct FilterBar: View {
                             .fill(selected ? NaradaTheme.accent : Color.clear)
                             .frame(height: 2)
                     }
+                    .padding(.horizontal, 4)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .stroke(focusedFilter == filter ? NaradaTheme.accent : Color.clear, lineWidth: 2)
+                            .padding(-4)
+                    )
                 }
                 .buttonStyle(.plain)
+                .focusable()
+                .focused($focusedFilter, equals: filter)
                 .accessibilityAddTraits(selected ? [.isSelected] : [])
             }
             Spacer(minLength: 0)
@@ -1060,12 +1069,14 @@ struct FilterBar: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
         }
+        .animation(.easeInOut(duration: 0.1), value: focusedFilter)
     }
 }
 
 struct ProjectCard: View {
     let project: ProjectItem
     @ObservedObject var store: ProjectStore
+    @FocusState private var isFocused: Bool
 
     private var hovered: Bool { store.hoveredProjectId == project.id }
     private var copiedContext: Bool { store.copiedFeedbackId == "context-\(project.id)" }
@@ -1137,6 +1148,7 @@ struct ProjectCard: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .focusable()
                     .help("Copy the live handoff")
 
                     Button(action: { store.openProjectInObsidian(project) }) {
@@ -1150,6 +1162,7 @@ struct ProjectCard: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .focusable()
                     .help("Opens this project’s dashboard in Obsidian")
 
                     Spacer(minLength: 0)
@@ -1163,7 +1176,17 @@ struct ProjectCard: View {
             .padding(.trailing, 16)
             .padding(.vertical, 16)
         }
-        .background(hovered ? NaradaTheme.accent.opacity(0.06) : Color.clear)
+        .background(hovered || isFocused ? NaradaTheme.accent.opacity(0.06) : Color.clear)
+        .overlay(
+            Rectangle()
+                .stroke(isFocused ? NaradaTheme.accent : Color.clear, lineWidth: 2)
+        )
+        .focusable()
+        .focused($isFocused)
+        .onKeyPress(.return) {
+            store.copyContext(for: project)
+            return .handled
+        }
         .onHover { hovering in
             if hovering {
                 store.hoveredProjectId = project.id
@@ -1173,11 +1196,12 @@ struct ProjectCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(project.staleHandoff ? "\(project.name), \(project.status.label), stale handoff" : "\(project.name), \(project.status.label)")
+        .animation(.easeInOut(duration: 0.1), value: isFocused)
     }
 }
 
 struct StatusBadge: View {
-    @Environment(\.colorScheme) var colorScheme
+    @Environment(\.colorScheme) private var colorScheme
     let status: ProjectStatus
     var attention: Bool = false
 
@@ -1231,11 +1255,13 @@ struct ActionButton: View {
             .frame(height: NaradaTheme.buttonHeight)
         }
         .buttonStyle(NaradaActionStyle(kind: kind))
+        .focusable()
     }
 }
 
 struct NaradaActionStyle: ButtonStyle {
     let kind: ActionKind
+    @Environment(\.isFocused) private var isFocused: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
@@ -1248,10 +1274,11 @@ struct NaradaActionStyle: ButtonStyle {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(kind == .primary ? Color.clear : Color.primary.opacity(0.12), lineWidth: 1)
+                    .stroke(isFocused ? NaradaTheme.accent : (kind == .primary ? Color.clear : Color.primary.opacity(0.12)), lineWidth: isFocused ? 2 : 1)
             )
             .scaleEffect((pressed && !reduce) ? 0.97 : 1)
             .animation(reduce ? nil : .easeOut(duration: 0.12), value: pressed)
+            .animation(.easeInOut(duration: 0.1), value: isFocused)
     }
 
     private func fill(pressed: Bool) -> Color {
@@ -1270,6 +1297,7 @@ struct IconButton: View {
     let systemName: String
     let help: String
     let action: () -> Void
+    @Environment(\.isFocused) private var isFocused: Bool
 
     var body: some View {
         Button(action: action) {
@@ -1283,12 +1311,14 @@ struct IconButton: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(Color.primary.opacity(0.10), lineWidth: 1)
+                        .stroke(isFocused ? NaradaTheme.accent : Color.primary.opacity(0.10), lineWidth: isFocused ? 2 : 1)
                 )
         }
         .buttonStyle(.plain)
+        .focusable()
         .help(help)
         .accessibilityLabel(help)
+        .animation(.easeInOut(duration: 0.1), value: isFocused)
     }
 }
 
@@ -1372,6 +1402,7 @@ struct FooterBar: View {
 
 struct NewProjectSheet: View {
     @ObservedObject var store: ProjectStore
+    @FocusState private var isNameFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -1392,6 +1423,7 @@ struct NewProjectSheet: View {
                         .foregroundStyle(.secondary)
                     TextField("Subsume", text: $store.newProjectName)
                         .textFieldStyle(.roundedBorder)
+                        .focused($isNameFocused)
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Goal")
@@ -1429,6 +1461,9 @@ struct NewProjectSheet: View {
                 }
             }
             .padding(20)
+        }
+        .onAppear {
+            isNameFocused = true
         }
     }
 }
@@ -1650,9 +1685,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             if let window = popover.contentViewController?.view.window {
                 window.makeKey()
-                if !store.isShowingNewProject {
-                    window.makeFirstResponder(nil)
-                }
             }
         }
     }
