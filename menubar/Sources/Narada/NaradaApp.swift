@@ -15,11 +15,19 @@ enum NaradaTheme {
     static let blocked = Color(hex: 0xC23B3B)
     static let review = Color(hex: 0x6B6FA8)
     static let planning = Color(hex: 0xC08A4A)
-    static let planningInk = Color(hex: 0x7A4E20)
-    static let reviewInk = Color(hex: 0x4A4E7A)
-    static let accentInk = Color(hex: 0x9B3A2E)
-    static let successInk = Color(hex: 0x2F5C4C)
-    static let blockedInk = Color(hex: 0x8F2E2E)
+    // Light mode inks (≥ 4.5:1 on #F7F1EA)
+    static let planningInk = Color(hex: 0x7A4E20)     // 6.37:1
+    static let reviewInk = Color(hex: 0x4A4E7A)       // 7.03:1
+    static let accentInk = Color(hex: 0x9B3A2E)       // 6.16:1
+    static let successInk = Color(hex: 0x2F5C4C)      // 6.79:1
+    static let blockedInk = Color(hex: 0x8F2E2E)      // 7.21:1
+    
+    // Dark mode inks (≥ 4.5:1 on #1C1814)
+    static let planningInkDark = Color(hex: 0xD4A056) // 7.53:1
+    static let reviewInkDark = Color(hex: 0x9498CC)   // 6.40:1
+    static let accentInkDark = Color(hex: 0xD95A4A)   // 4.63:1
+    static let successInkDark = Color(hex: 0x5EAA8A)  // 6.38:1
+    static let blockedInkDark = Color(hex: 0xD95D5D)  // 4.77:1
     static let parchmentDark = Color(hex: 0x1C1814)
     static let paper = Color(hex: 0xF7F1EA)
     static let darkInk = Color(hex: 0xF4EDE4)
@@ -1169,16 +1177,18 @@ struct ProjectCard: View {
 }
 
 struct StatusBadge: View {
+    @Environment(\.colorScheme) var colorScheme
     let status: ProjectStatus
     var attention: Bool = false
 
     private var ink: Color {
+        let isDark = colorScheme == .dark
         switch status {
-        case .blocked: return NaradaTheme.blockedInk
-        case .needsReview: return NaradaTheme.reviewInk
-        case .inProgress: return NaradaTheme.accentInk
-        case .completed: return NaradaTheme.successInk
-        case .planning: return NaradaTheme.planningInk
+        case .blocked: return isDark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk
+        case .needsReview: return isDark ? NaradaTheme.reviewInkDark : NaradaTheme.reviewInk
+        case .inProgress: return isDark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk
+        case .completed: return isDark ? NaradaTheme.successInkDark : NaradaTheme.successInk
+        case .planning: return isDark ? NaradaTheme.planningInkDark : NaradaTheme.planningInk
         case .unknown: return Color.secondary
         }
     }
