@@ -15,7 +15,34 @@ enum NaradaTheme {
     static let blocked = Color(hex: 0xC23B3B)
     static let review = Color(hex: 0x6B6FA8)
     static let planning = Color(hex: 0xC08A4A)
+    static let planningInk = Color(hex: 0x7A4E20)
+    static let reviewInk = Color(hex: 0x4A4E7A)
+    static let accentInk = Color(hex: 0x9B3A2E)
+    static let successInk = Color(hex: 0x2F5C4C)
+    static let blockedInk = Color(hex: 0x8F2E2E)
+    static let parchmentDark = Color(hex: 0x1C1814)
+    static let paper = Color(hex: 0xF7F1EA)
+    static let darkInk = Color(hex: 0xF4EDE4)
+    static let lightInk = Color(hex: 0x1C1814)
+    static let obsidian = Color(hex: 0x7C5CDB)
     static let popoverWidth: CGFloat = 420
+    static let popoverHeight: CGFloat = 600
+    static let buttonHeight: CGFloat = 28
+    static let iconSlot: CGFloat = 14
+    static let markCorner: CGFloat = 8
+}
+
+enum NaradaAppearance: String, CaseIterable, Identifiable {
+    case system, light, dark, parchment
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .system: return "System"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        case .parchment: return "Parchment"
+        }
+    }
 }
 
 extension Color {
@@ -103,9 +130,6 @@ enum ProjectStatus: String {
         }
     }
 
-    var needsAttention: Bool {
-        self == .blocked || self == .needsReview
-    }
 }
 
 struct ProjectItem: Identifiable, Equatable {
@@ -117,6 +141,25 @@ struct ProjectItem: Identifiable, Equatable {
     let activeFocus: String
     let handoffTarget: String?
     let staleHandoff: Bool
+
+    var attentionRank: Int {
+        if status == .blocked { return 0 }
+        if status == .needsReview { return 1 }
+        if staleHandoff { return 2 }
+        return status.rank + 3
+    }
+
+    // The canonical attention predicate used for rails, badges, and notifications
+    var needsAttention: Bool {
+        status == .blocked || status == .needsReview || staleHandoff
+    }
+
+    var railColor: Color {
+        if status == .blocked { return NaradaTheme.blocked }
+        if status == .needsReview { return NaradaTheme.review }
+        if staleHandoff { return NaradaTheme.planning }
+        return status.color
+    }
 }
 
 enum ProjectFilter: String, CaseIterable, Identifiable {
@@ -155,16 +198,28 @@ final class ProjectStore: ObservableObject {
     @Published var loginItemError: String?
     @Published var lastError: String?
     @Published var notifyOnAttention: Bool = UserDefaults.standard.object(forKey: "narada.notifyOnAttention") as? Bool ?? true
+    @Published var isShowingSettings = false
+    @Published var pendingArchive: ProjectItem?
+    @Published var appearanceMode: NaradaAppearance = {
+        if let raw = UserDefaults.standard.string(forKey: "narada.appearance"),
+           let mode = NaradaAppearance(rawValue: raw) {
+            return mode
+        }
+        return .system
+    }()
 
     private var bridgeProcess: Process?
     private var notifiedAttention: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "narada.notifiedAttention") ?? [])
     private var attentionSeeded = false
     private var adoptedBridgePid: Int32?
     private var timer: Timer?
+    private var copyGeneration = 0
+    private var filterTouched = false
     private let bridgePort = 4040
 
     init() {
         refresh()
+        applyAppearance()
         Task { await startBridge() }
         timer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -231,7 +286,7 @@ final class ProjectStore: ObservableObject {
                 if !proc.isRunning { break }
             }
             isBridgeRunning = false
-            lastError = "Bridge did not stay up on :\(bridgePort). Another process may already own the port."
+            lastError = "Bridge did not stay up. Another process may already own the local port."
         } catch {
             isBridgeRunning = false
             lastError = error.localizedDescription
@@ -247,9 +302,6 @@ final class ProjectStore: ObservableObject {
             kill(pid, SIGTERM)
         }
         adoptedBridgePid = nil
-        if let leftover = Self.listeningPid(port: bridgePort) {
-            kill(leftover, SIGTERM)
-        }
         isBridgeRunning = false
         lastError = nil
     }
@@ -355,26 +407,43 @@ final class ProjectStore: ObservableObject {
         }
 
         projects = loaded.sorted { a, b in
-            if a.staleHandoff != b.staleHandoff { return a.staleHandoff && !b.staleHandoff }
-            if a.status.rank != b.status.rank { return a.status.rank < b.status.rank }
+            if a.attentionRank != b.attentionRank { return a.attentionRank < b.attentionRank }
             return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
         notifyAttentionTransitions(projects)
+        if !filterTouched {
+            filter = attentionCount > 0 ? .attention : .active
+        }
     }
 
     func setNotifyOnAttention(_ on: Bool) {
         notifyOnAttention = on
         UserDefaults.standard.set(on, forKey: "narada.notifyOnAttention")
         if on {
-            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+            requestNotificationAuthorization()
+        }
+    }
+
+    private func requestNotificationAuthorization() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, error in
+            if let error {
+                NSLog("Narada: notification authorization request failed: \(error.localizedDescription)")
+            } else {
+                NSLog("Narada: notification authorization request completed, granted=\(granted)")
+            }
         }
     }
 
     private func attentionKeys(in items: [ProjectItem]) -> Set<String> {
         var keys = Set<String>()
-        for item in items {
-            if item.status == .blocked { keys.insert("blocked:\(item.id)") }
-            if item.staleHandoff { keys.insert("stale:\(item.id)") }
+        for item in items where item.needsAttention {
+            if item.status == .blocked {
+                keys.insert("blocked:\(item.id)")
+            } else if item.status == .needsReview {
+                keys.insert("review:\(item.id)")
+            } else if item.staleHandoff {
+                keys.insert("stale:\(item.id)")
+            }
         }
         return keys
     }
@@ -385,7 +454,7 @@ final class ProjectStore: ObservableObject {
             notifiedAttention = current
             attentionSeeded = true
             UserDefaults.standard.set(Array(notifiedAttention), forKey: "narada.notifiedAttention")
-            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+            requestNotificationAuthorization()
             return
         }
         guard notifyOnAttention else {
@@ -398,7 +467,12 @@ final class ProjectStore: ObservableObject {
             let parts = key.split(separator: ":", maxSplits: 1)
             let kind = parts.first.map(String.init) ?? "blocked"
             let name = parts.count > 1 ? String(parts[1]) : "A project"
-            let title = kind == "stale" ? "\(name) handoff is stale" : "\(name) is blocked"
+            let title: String
+            switch kind {
+            case "stale": title = "\(name) handoff is stale"
+            case "review": title = "\(name) needs review"
+            default: title = "\(name) is blocked"
+            }
             let body = items.first(where: { $0.id == name })?.activeFocus ?? "Open Narada for the next step."
             fireAttentionNotification(title: title, body: body)
         }
@@ -416,7 +490,16 @@ final class ProjectStore: ObservableObject {
             content: content,
             trigger: nil
         )
-        UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            NSLog("Narada: notification authorizationStatus=\(settings.authorizationStatus.rawValue) before firing \"\(title)\"")
+        }
+        UNUserNotificationCenter.current().add(request) { error in
+            if let error {
+                NSLog("Narada: failed to deliver notification \"\(title)\": \(error.localizedDescription)")
+            } else {
+                NSLog("Narada: notification \"\(title)\" accepted by UNUserNotificationCenter")
+            }
+        }
     }
 
     var visibleProjects: [ProjectItem] {
@@ -424,7 +507,7 @@ final class ProjectStore: ObservableObject {
         case .all:
             return projects
         case .attention:
-            return projects.filter { $0.status.needsAttention || $0.staleHandoff }
+            return projects.filter(\.needsAttention)
         case .active:
             return projects.filter { $0.status != .completed }
         case .done:
@@ -455,8 +538,15 @@ final class ProjectStore: ObservableObject {
         2. Execute the necessary technical implementation.
         3. When finished, summarize outcomes for the PM in plain English.
         """
+        if prd.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           dash.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           handoff.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            lastError = "No notes yet for \(project.name)."
+            return
+        }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(prompt, forType: .string)
+        lastError = nil
         triggerFeedback(id: "context-\(project.id)")
     }
 
@@ -482,13 +572,47 @@ final class ProjectStore: ObservableObject {
     }
 
     func archive(_ project: ProjectItem) {
-        runCLI(["archive", project.name])
+        let status = runCLI(["archive", project.name])
+        if status != 0 {
+            lastError = "Could not archive \(project.name)."
+            return
+        }
+        pendingArchive = nil
+        lastError = nil
         refresh()
     }
 
-    func createProject(name: String, goal: String) {
-        runCLI(["init", name, goal.isEmpty ? "Initialized by PM" : goal])
+    @discardableResult
+    func createProject(name: String, goal: String) -> Bool {
+        let status = runCLI(["init", name, goal.isEmpty ? "Initialized by PM" : goal])
+        if status != 0 {
+            lastError = "Could not create \(name)."
+            return false
+        }
+        lastError = nil
         refresh()
+        return true
+    }
+
+    func selectFilter(_ next: ProjectFilter) {
+        filter = next
+        filterTouched = true
+    }
+
+    func dismissLayer() -> Bool {
+        if pendingArchive != nil {
+            pendingArchive = nil
+            return true
+        }
+        if isShowingNewProject {
+            isShowingNewProject = false
+            return true
+        }
+        if isShowingSettings {
+            isShowingSettings = false
+            return true
+        }
+        return false
     }
 
     func toggleLoginItem() {
@@ -502,8 +626,10 @@ final class ProjectStore: ObservableObject {
     }
 
     private func openObsidian(file: String) {
-        let vault = NaradaPaths.vaultName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        let encodedFile = file.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&+?#=")
+        let vault = NaradaPaths.vaultName.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+        let encodedFile = file.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
         if let url = URL(string: "obsidian://open?vault=\(vault)&file=\(encodedFile)") {
             NSWorkspace.shared.open(url)
             return
@@ -511,22 +637,57 @@ final class ProjectStore: ObservableObject {
         NSWorkspace.shared.open(URL(fileURLWithPath: NaradaPaths.vault))
     }
 
-    private func runCLI(_ args: [String]) {
+    @discardableResult
+    private func runCLI(_ args: [String]) -> Int32 {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: NaradaPaths.bun)
         proc.arguments = ["run", NaradaPaths.cli] + args
         var env = ProcessInfo.processInfo.environment
         env["OBSIDIAN_VAULT_PATH"] = NaradaPaths.vault
         proc.environment = env
-        try? proc.run()
-        proc.waitUntilExit()
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            return proc.terminationStatus
+        } catch {
+            lastError = error.localizedDescription
+            return 1
+        }
     }
 
     private func triggerFeedback(id: String) {
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default)
+        copyGeneration += 1
+        let generation = copyGeneration
         copiedFeedbackId = id
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
-            if self?.copiedFeedbackId == id { self?.copiedFeedbackId = nil }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            guard let self, self.copyGeneration == generation else { return }
+            self.copiedFeedbackId = nil
+        }
+    }
+
+    var attentionCount: Int {
+        projects.filter(\.needsAttention).count
+    }
+
+    var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"
+    }
+
+    func setAppearance(_ mode: NaradaAppearance) {
+        appearanceMode = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: "narada.appearance")
+        applyAppearance()
+    }
+
+    func applyAppearance() {
+        switch appearanceMode {
+        case .system:
+            NSApp.appearance = nil
+        case .light, .parchment:
+            NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark:
+            NSApp.appearance = NSAppearance(named: .darkAqua)
         }
     }
 }
@@ -582,38 +743,207 @@ struct VisualEffect: NSViewRepresentable {
     }
 }
 
+struct VeenaSwapShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.width * 0.16, y: rect.height * 0.34))
+        p.addCurve(
+            to: CGPoint(x: rect.width * 0.84, y: rect.height * 0.66),
+            control1: CGPoint(x: rect.width * 0.38, y: rect.height * 0.02),
+            control2: CGPoint(x: rect.width * 0.62, y: rect.height * 0.98)
+        )
+        p.move(to: CGPoint(x: rect.width * 0.16, y: rect.height * 0.66))
+        p.addCurve(
+            to: CGPoint(x: rect.width * 0.84, y: rect.height * 0.34),
+            control1: CGPoint(x: rect.width * 0.38, y: rect.height * 0.98),
+            control2: CGPoint(x: rect.width * 0.62, y: rect.height * 0.02)
+        )
+        return p
+    }
+}
+
+struct VeenaMark: View {
+    var size: CGFloat = 28
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: NaradaTheme.markCorner, style: .continuous)
+                .fill(NaradaTheme.accent)
+            VeenaSwapShape()
+                .stroke(Color.white, style: StrokeStyle(lineWidth: 1.85, lineCap: .round))
+                .frame(width: size * 0.68, height: size * 0.68)
+            Circle()
+                .fill(Color.white)
+                .frame(width: 3, height: 3)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+struct ObsidianShard: View {
+    var body: some View {
+        ZStack {
+            Diamond()
+                .fill(Color.primary.opacity(0.55))
+            Diamond()
+                .fill(Color.white.opacity(0.28))
+                .scaleEffect(x: 0.42, y: 0.38)
+                .offset(x: -1.2, y: -1.6)
+        }
+        .frame(width: 10, height: 14)
+        .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
+        .accessibilityHidden(true)
+    }
+}
+
+struct Diamond: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        p.addLine(to: CGPoint(x: rect.minX, y: rect.midY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+struct KolamRule: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<3, id: \.self) { _ in
+                Circle()
+                    .fill(NaradaTheme.accent.opacity(0.75))
+                    .frame(width: 2, height: 2)
+            }
+            Rectangle()
+                .fill(Color.primary.opacity(0.10))
+                .frame(height: 1)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 2)
+        .padding(.bottom, 8)
+    }
+}
+
+func relativeStamp(_ stamp: String) -> String {
+    let parts = stamp.split(separator: " ")
+    guard parts.count >= 2 else { return stamp }
+    let dateParts = parts[0].split(separator: "-").compactMap { Int($0) }
+    let timeParts = parts[1].split(separator: ":").compactMap { Int($0) }
+    guard dateParts.count == 3, timeParts.count >= 2 else { return stamp }
+    var comps = DateComponents()
+    comps.year = dateParts[0]
+    comps.month = dateParts[1]
+    comps.day = dateParts[2]
+    comps.hour = timeParts[0]
+    comps.minute = timeParts[1]
+    guard let date = Calendar.current.date(from: comps) else { return stamp }
+    if Calendar.current.isDateInToday(date) {
+        return String(format: "%02d:%02d", timeParts[0], timeParts[1])
+    }
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.setLocalizedDateFormatFromTemplate("d MMM")
+    return formatter.string(from: date)
+}
+
+func menubarMarkImage() -> NSImage {
+    let size = NSSize(width: 18, height: 18)
+    let image = NSImage(size: size, flipped: false) { rect in
+        let inset = rect.insetBy(dx: 2, dy: 2)
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: inset.minX, y: inset.minY + inset.height * 0.28))
+        path.curve(
+            to: NSPoint(x: inset.maxX, y: inset.minY + inset.height * 0.72),
+            controlPoint1: NSPoint(x: inset.minX + inset.width * 0.32, y: inset.maxY + 1),
+            controlPoint2: NSPoint(x: inset.minX + inset.width * 0.68, y: inset.minY - 1)
+        )
+        path.move(to: NSPoint(x: inset.minX, y: inset.minY + inset.height * 0.72))
+        path.curve(
+            to: NSPoint(x: inset.maxX, y: inset.minY + inset.height * 0.28),
+            controlPoint1: NSPoint(x: inset.minX + inset.width * 0.32, y: inset.minY - 1),
+            controlPoint2: NSPoint(x: inset.minX + inset.width * 0.68, y: inset.maxY + 1)
+        )
+        path.lineCapStyle = .round
+        path.lineWidth = 1.4
+        NSColor.black.setStroke()
+        path.stroke()
+        let bindu = NSBezierPath(ovalIn: NSRect(x: rect.midX - 1.1, y: rect.midY - 1.1, width: 2.2, height: 2.2))
+        NSColor.black.setFill()
+        bindu.fill()
+        return true
+    }
+    image.isTemplate = true
+    return image
+}
+
 struct HubView: View {
     @ObservedObject var store: ProjectStore
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HeaderBar(store: store)
-            Divider().opacity(0.35)
-            FilterBar(store: store)
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 12) {
+            if let pending = store.pendingArchive {
+                ArchiveConfirmLayer(project: pending, store: store)
+            } else if store.isShowingSettings {
+                SettingsLayer(store: store)
+            } else if store.isShowingNewProject {
+                NewProjectSheet(store: store)
+            } else {
+                HeaderBar(store: store)
+                FilterBar(store: store)
+                ScrollView(.vertical, showsIndicators: false) {
                     if store.projects.isEmpty {
                         EmptyVault(store: store)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 20)
                     } else if store.visibleProjects.isEmpty {
                         EmptyFilter(filter: store.filter)
+                            .padding(.horizontal, 16)
                     } else {
-                        ForEach(store.visibleProjects) { project in
-                            ProjectCard(project: project, store: store)
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(store.visibleProjects.enumerated()), id: \.element.id) { index, project in
+                                ProjectCard(project: project, store: store)
+                                if index < store.visibleProjects.count - 1 {
+                                    Rectangle()
+                                        .fill(Color.primary.opacity(0.08))
+                                        .frame(height: 1)
+                                        .padding(.leading, 20)
+                                }
+                            }
                         }
+                        .padding(.vertical, 4)
+                        .padding(.horizontal, 10)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
+                .frame(maxHeight: 460)
+                Rectangle().fill(Color.primary.opacity(0.10)).frame(height: 1)
+                FooterBar(store: store)
             }
-            .frame(maxHeight: 460)
-            Divider().opacity(0.35)
-            FooterBar(store: store)
         }
-        .frame(width: NaradaTheme.popoverWidth)
-        .background(VisualEffect())
-        .sheet(isPresented: $store.isShowingNewProject) {
-            NewProjectSheet(store: store)
-        }
+        .frame(width: NaradaTheme.popoverWidth, height: NaradaTheme.popoverHeight)
+        .background(
+            ZStack {
+                VisualEffect()
+                parchmentFill.opacity(reduceTransparency || store.appearanceMode == .parchment ? 1 : 0.88)
+            }
+        )
+        .foregroundStyle(ink)
+    }
+
+    private var parchmentFill: Color {
+        if store.appearanceMode == .parchment { return NaradaTheme.paper }
+        return colorScheme == .dark ? NaradaTheme.parchmentDark : NaradaTheme.paper
+    }
+
+    private var ink: Color {
+        if store.appearanceMode == .parchment { return NaradaTheme.lightInk }
+        return colorScheme == .dark ? NaradaTheme.darkInk : NaradaTheme.lightInk
+    }
+
+    private var reduceTransparency: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
     }
 }
 
@@ -622,66 +952,62 @@ struct HeaderBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-        HStack(alignment: .center, spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(NaradaTheme.accent)
-                    .frame(width: 28, height: 28)
-                Image(systemName: "arrow.triangle.swap")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 16, height: 16)
-            }
-            .accessibilityHidden(true)
+            HStack(alignment: .center, spacing: 12) {
+                VeenaMark()
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Narada")
-                    .font(.system(size: 14, weight: .semibold))
-                Text("Relay for your agents")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 8)
-
-            Button(action: store.toggleBridge) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(store.isBridgeRunning ? NaradaTheme.success : NaradaTheme.planning)
-                        .frame(width: 7, height: 7)
-                    Text(store.isBridgeRunning ? "Live :4040" : "Bridge off")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Narada")
+                        .font(.system(size: 15, weight: .semibold))
+                        .tracking(-0.2)
+                    Text("Relay for your agents")
                         .font(.system(size: 11, weight: .medium))
-                        .padding(.vertical, 1)
+                        .foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(Color.primary.opacity(0.06))
+
+                Spacer(minLength: 8)
+
+                Button(action: store.toggleBridge) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(store.isBridgeRunning ? NaradaTheme.success : NaradaTheme.planning)
+                            .frame(width: 7, height: 7)
+                        Text(store.isBridgeRunning ? "Live" : "Bridge off")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: NaradaTheme.buttonHeight)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(Color.primary.opacity(0.06))
+                    )
+                }
+                .buttonStyle(.plain)
+                .help(
+                    store.lastError
+                        ?? (store.isBridgeRunning ? "Pause the local HTTP bridge" : "Start the local HTTP bridge")
                 )
-            }
-            .buttonStyle(.plain)
-            .help(
-                store.lastError
-                    ?? (store.isBridgeRunning ? "Pause the local HTTP bridge" : "Start the local HTTP bridge")
-            )
+                .accessibilityLabel(store.isBridgeRunning ? "Pause bridge" : "Start bridge")
+                .accessibilityAddTraits(store.isBridgeRunning ? [.isSelected] : [])
 
-            IconButton(systemName: "plus", help: "New project") {
-                store.isShowingNewProject = true
+                IconButton(systemName: "plus", help: "New project") {
+                    store.isShowingNewProject = true
+                }
+                IconButton(systemName: "gearshape", help: "Settings") {
+                    store.isShowingSettings = true
+                }
             }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, store.lastError == nil ? 14 : 6)
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            .padding(.bottom, store.lastError == nil ? 10 : 6)
 
-        if let error = store.lastError {
-            Text(error)
-                .font(.system(size: 11))
-                .foregroundStyle(NaradaTheme.blocked)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 10)
-        }
+            if let error = store.lastError {
+                Text(error)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(NaradaTheme.blocked)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            }
         }
     }
 }
@@ -690,28 +1016,42 @@ struct FilterBar: View {
     @ObservedObject var store: ProjectStore
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 16) {
             ForEach(ProjectFilter.allCases) { filter in
                 let selected = store.filter == filter
                 Button {
-                    store.filter = filter
+                    store.selectFilter(filter)
                 } label: {
-                    Text(filter.rawValue)
-                        .font(.system(size: 11, weight: selected ? .semibold : .medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(selected ? NaradaTheme.accent.opacity(0.16) : Color.primary.opacity(0.05))
-                        )
-                        .foregroundStyle(selected ? NaradaTheme.accent : Color.secondary)
+                    VStack(spacing: 7) {
+                        HStack(spacing: 5) {
+                            Text(filter.rawValue)
+                                .font(.system(size: 11, weight: selected ? .semibold : .medium))
+                                .tracking(0.2)
+                            if filter == .attention, store.attentionCount > 0 {
+                                Text("\(store.attentionCount)")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(Capsule().fill(NaradaTheme.accent))
+                            }
+                        }
+                        .foregroundStyle(selected ? NaradaTheme.accentInk : Color.secondary)
+                        Rectangle()
+                            .fill(selected ? NaradaTheme.accent : Color.clear)
+                            .frame(height: 2)
+                    }
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.top, 4)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
+        }
     }
 }
 
@@ -720,121 +1060,142 @@ struct ProjectCard: View {
     @ObservedObject var store: ProjectStore
 
     private var hovered: Bool { store.hoveredProjectId == project.id }
+    private var copiedContext: Bool { store.copiedFeedbackId == "context-\(project.id)" }
+    private var copiedHandoff: Bool { store.copiedFeedbackId == "handoff-\(project.id)" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(project.name)
-                        .font(.system(size: 14, weight: .semibold))
+        HStack(alignment: .top, spacing: 0) {
+            Rectangle()
+                .fill(project.needsAttention ? project.railColor : Color.clear)
+                .frame(width: 3)
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(project.name)
+                            .font(.system(size: 14, weight: .semibold))
+                            .tracking(-0.2)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Text(project.activeFocus)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    StatusBadge(status: project.status, attention: project.needsAttention)
+                }
+
+                HStack(spacing: 0) {
+                    Text(project.lastAgent)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                    Text(project.activeFocus)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text("  ·  ")
+                    Text(relativeStamp(project.lastUpdated))
+                        .monospacedDigit()
+                    if let target = project.handoffTarget, !target.isEmpty {
+                        Text("  ·  ")
+                        Text("→ \(target)")
+                            .foregroundStyle(NaradaTheme.accentInk)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    if project.staleHandoff {
+                        Text("  ·  ")
+                        Text("Stale")
+                            .foregroundStyle(NaradaTheme.planningInk)
+                            .fontWeight(.semibold)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 8)
-                StatusBadge(status: project.status)
-            }
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
 
-            HStack(spacing: 10) {
-                MetaChip(systemName: "person.crop.rectangle", text: project.lastAgent)
-                MetaChip(systemName: "clock", text: project.lastUpdated)
-                if let target = project.handoffTarget, !target.isEmpty {
-                    MetaChip(systemName: "arrow.right", text: target, tint: NaradaTheme.accent)
-                }
-                if project.staleHandoff {
-                    MetaChip(systemName: "exclamationmark.circle", text: "Stale", tint: NaradaTheme.planning)
-                }
-                Spacer(minLength: 0)
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     ActionButton(
-                        title: store.copiedFeedbackId == "context-\(project.id)" ? "Copied" : "Copy context",
-                        systemName: store.copiedFeedbackId == "context-\(project.id)" ? "checkmark" : "doc.on.doc",
+                        title: copiedContext ? "Copied" : "Copy context",
+                        systemName: copiedContext ? "checkmark" : "doc.on.doc",
                         kind: .primary
                     ) {
                         store.copyContext(for: project)
                     }
 
-                    ActionButton(
-                        title: store.copiedFeedbackId == "handoff-\(project.id)" ? "Copied" : "Copy handoff",
-                        systemName: store.copiedFeedbackId == "handoff-\(project.id)" ? "checkmark" : "arrow.triangle.swap",
-                        kind: .secondary
-                    ) {
-                        store.copyHandoff(for: project)
+                    Button(action: { store.copyHandoff(for: project) }) {
+                        Text(copiedHandoff ? "Copied" : "Handoff")
+                            .font(.system(size: 12, weight: .medium))
+                            .padding(.horizontal, 8)
+                            .frame(height: NaradaTheme.buttonHeight)
+                            .contentShape(Rectangle())
                     }
-                }
+                    .buttonStyle(.plain)
+                    .help("Copy the live handoff")
 
-                HStack(spacing: 8) {
-                    ActionButton(title: "Open in Obsidian", systemName: "book.closed", kind: .ghost) {
-                        store.openProjectInObsidian(project)
+                    Button(action: { store.openProjectInObsidian(project) }) {
+                        HStack(spacing: 6) {
+                            ObsidianShard()
+                            Text("Open")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(height: NaradaTheme.buttonHeight)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .help("Opens this project’s dashboard in Obsidian")
 
-                    ActionButton(title: "Archive", systemName: "archivebox", kind: .ghost) {
-                        store.archive(project)
+                    Spacer(minLength: 0)
+
+                    IconButton(systemName: "ellipsis", help: "Archive \(project.name)") {
+                        store.pendingArchive = project
                     }
-                    .help("Move this project to My Projects/.archive")
                 }
             }
+            .padding(.leading, 12)
+            .padding(.trailing, 16)
+            .padding(.vertical, 16)
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(hovered ? 0.92 : 0.72))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(hovered ? NaradaTheme.accent.opacity(0.45) : Color.primary.opacity(0.08), lineWidth: 1)
-        )
+        .background(hovered ? NaradaTheme.accent.opacity(0.06) : Color.clear)
         .onHover { hovering in
-            store.hoveredProjectId = hovering ? project.id : nil
+            if hovering {
+                store.hoveredProjectId = project.id
+            } else if store.hoveredProjectId == project.id {
+                store.hoveredProjectId = nil
+            }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(project.name), \(project.status.label)")
+        .accessibilityLabel(project.staleHandoff ? "\(project.name), \(project.status.label), stale handoff" : "\(project.name), \(project.status.label)")
     }
 }
 
 struct StatusBadge: View {
     let status: ProjectStatus
+    var attention: Bool = false
+
+    private var ink: Color {
+        switch status {
+        case .blocked: return NaradaTheme.blockedInk
+        case .needsReview: return NaradaTheme.reviewInk
+        case .inProgress: return NaradaTheme.accentInk
+        case .completed: return NaradaTheme.successInk
+        case .planning: return NaradaTheme.planningInk
+        case .unknown: return Color.secondary
+        }
+    }
+
     var body: some View {
         HStack(spacing: 6) {
             Circle()
                 .fill(status.color)
-                .frame(width: 6, height: 6)
+                .frame(width: attention ? 7 : 6, height: attention ? 7 : 6)
             Text(status.label)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(status.color)
-                .padding(.vertical, 1)
+                .foregroundStyle(ink)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(Capsule(style: .continuous).fill(status.color.opacity(0.14)))
+        .padding(.horizontal, attention ? 11 : 9)
+        .padding(.vertical, attention ? 6 : 4)
+        .background(Capsule(style: .continuous).fill(status.color.opacity(attention ? 0.18 : 0.12)))
         .fixedSize()
-    }
-}
-
-struct MetaChip: View {
-    let systemName: String
-    let text: String
-    var tint: Color = .secondary
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: systemName)
-                .font(.system(size: 10, weight: .semibold))
-                .frame(width: 12, height: 12)
-            Text(text)
-                .font(.system(size: 11))
-                .lineLimit(1)
-        }
-        .foregroundStyle(tint)
-        .padding(.vertical, 2)
     }
 }
 
@@ -851,38 +1212,46 @@ struct ActionButton: View {
             HStack(spacing: 7) {
                 Image(systemName: systemName)
                     .font(.system(size: 11, weight: .semibold))
-                    .frame(width: 14, height: 14)
+                    .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
+                    .padding(2)
                 Text(title)
                     .font(.system(size: 12, weight: .medium))
-                    .padding(.vertical, 1)
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 8)
-            .background(background)
-            .foregroundStyle(foreground)
-            .overlay(overlay)
+            .padding(.horizontal, 10)
+            .frame(height: NaradaTheme.buttonHeight)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NaradaActionStyle(kind: kind))
+    }
+}
+
+struct NaradaActionStyle: ButtonStyle {
+    let kind: ActionKind
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        configuration.label
+            .foregroundStyle(kind == .primary ? Color.white : Color.primary.opacity(0.9))
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(fill(pressed: pressed))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(kind == .primary ? Color.clear : Color.primary.opacity(0.12), lineWidth: 1)
+            )
+            .scaleEffect((pressed && !reduce) ? 0.97 : 1)
+            .animation(reduce ? nil : .easeOut(duration: 0.12), value: pressed)
     }
 
-    private var foreground: Color {
+    private func fill(pressed: Bool) -> Color {
         switch kind {
-        case .primary: return .white
-        case .secondary, .ghost: return Color.primary.opacity(0.9)
-        }
-    }
-
-    @ViewBuilder
-    private var background: some View {
-        RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .fill(kind == .primary ? NaradaTheme.accent : Color.primary.opacity(kind == .ghost ? 0.04 : 0.07))
-    }
-
-    @ViewBuilder
-    private var overlay: some View {
-        if kind != .primary {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .stroke(Color.primary.opacity(0.12), lineWidth: 1)
+        case .primary:
+            return pressed ? NaradaTheme.accentPressed : NaradaTheme.accent
+        case .secondary:
+            return Color.primary.opacity(0.07)
+        case .ghost:
+            return Color.primary.opacity(0.04)
         }
     }
 }
@@ -896,14 +1265,14 @@ struct IconButton: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 12, weight: .semibold))
-                .frame(width: 14, height: 14)
-                .padding(8)
+                .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
+                .padding(7)
                 .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Color.primary.opacity(0.06))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .stroke(Color.primary.opacity(0.10), lineWidth: 1)
                 )
         }
@@ -917,13 +1286,11 @@ struct EmptyVault: View {
     @ObservedObject var store: ProjectStore
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: "arrow.triangle.swap")
-                .font(.system(size: 22, weight: .medium))
-                .foregroundStyle(NaradaTheme.accent)
-                .frame(width: 28, height: 28)
-            Text("Nothing in the vault yet")
-                .font(.system(size: 14, weight: .semibold))
-            Text("Narada keeps a shared board in Obsidian so agents can pick up where the last one stopped. Create a project, then copy context into the next session.")
+            VeenaMark(size: 36)
+            Text("No projects yet")
+                .font(.system(size: 15, weight: .semibold))
+                .tracking(-0.2)
+            Text("Your vault is empty. Create a project so the next agent can pick up where you stop.")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -943,11 +1310,21 @@ struct EmptyVault: View {
 
 struct EmptyFilter: View {
     let filter: ProjectFilter
+
+    private var copy: String {
+        switch filter {
+        case .attention: return "Nothing needs attention right now."
+        case .active: return "No active projects."
+        case .all: return "The vault is empty."
+        case .done: return "No completed projects."
+        }
+    }
+
     var body: some View {
-        Text(filter == .done ? "No completed projects." : "Nothing needs attention right now.")
+        Text(copy)
             .font(.system(size: 12))
             .foregroundStyle(.secondary)
-            .padding(.vertical, 20)
+            .padding(.vertical, 28)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -956,60 +1333,26 @@ struct FooterBar: View {
     @ObservedObject var store: ProjectStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Button(action: store.openVaultInObsidian) {
-                    HStack(spacing: 7) {
-                        Image(systemName: "book.closed")
-                            .font(.system(size: 12, weight: .semibold))
-                            .frame(width: 14, height: 14)
-                        Text("Open vault in Obsidian")
-                            .font(.system(size: 12, weight: .medium))
-                            .padding(.vertical, 1)
-                    }
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 6)
+        HStack(spacing: 10) {
+            Button(action: store.openVaultInObsidian) {
+                HStack(spacing: 7) {
+                    ObsidianShard()
+                    Text("Open vault in Obsidian")
+                        .font(.system(size: 12, weight: .medium))
                 }
-                .buttonStyle(.plain)
-                .help("Opens My Projects in your Obsidian vault")
-
-                Spacer()
-
-                IconButton(systemName: "arrow.clockwise", help: "Refresh") {
-                    store.refresh()
-                }
-                IconButton(systemName: "power", help: "Quit Narada") {
-                    NSApplication.shared.terminate(nil)
-                }
+                .padding(.horizontal, 4)
+                .frame(height: NaradaTheme.buttonHeight)
             }
+            .buttonStyle(.plain)
+            .help("Opens My Projects in your Obsidian vault")
 
-            Toggle(isOn: Binding(
-                get: { store.launchesAtLogin },
-                set: { _ in store.toggleLoginItem() }
-            )) {
-                Text("Open Narada at login")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+            Spacer()
+
+            IconButton(systemName: "arrow.clockwise", help: "Refresh") {
+                store.refresh()
             }
-            .toggleStyle(.checkbox)
-            .help("Off by default. Turn on if you want the bridge waiting before any agent starts.")
-
-            Toggle(isOn: Binding(
-                get: { store.notifyOnAttention },
-                set: { store.setNotifyOnAttention($0) }
-            )) {
-                Text("Notify when blocked or stale")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-            .toggleStyle(.checkbox)
-            .help("One notification per state change. Default on.")
-
-            if let error = store.loginItemError {
-                Text(error)
-                    .font(.system(size: 10))
-                    .foregroundStyle(NaradaTheme.blocked)
-                    .fixedSize(horizontal: false, vertical: true)
+            IconButton(systemName: "power", help: "Quit Narada") {
+                NSApplication.shared.terminate(nil)
             }
         }
         .padding(.horizontal, 16)
@@ -1021,45 +1364,223 @@ struct NewProjectSheet: View {
     @ObservedObject var store: ProjectStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("New project")
-                .font(.system(size: 15, weight: .semibold))
-            Text("Creates PRD, dashboard, and handoff notes in your Obsidian vault.")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Name")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                TextField("Subsume", text: $store.newProjectName)
-                    .textFieldStyle(.roundedBorder)
+        VStack(alignment: .leading, spacing: 0) {
+            LayerHeader(title: "New project") {
+                store.isShowingNewProject = false
             }
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Goal")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                TextField("What should the next agent ship?", text: $store.newProjectGoal)
-                    .textFieldStyle(.roundedBorder)
-            }
+            KolamRule()
 
-            HStack {
-                Button("Cancel") { store.isShowingNewProject = false }
-                    .keyboardShortcut(.cancelAction)
-                Spacer()
-                Button("Create in Obsidian") {
-                    store.createProject(name: store.newProjectName, goal: store.newProjectGoal)
-                    store.newProjectName = ""
-                    store.newProjectGoal = ""
-                    store.isShowingNewProject = false
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Creates PRD, dashboard, and handoff notes in your Obsidian vault.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Name")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    TextField("Subsume", text: $store.newProjectName)
+                        .textFieldStyle(.roundedBorder)
                 }
-                .keyboardShortcut(.defaultAction)
-                .disabled(store.newProjectName.trimmingCharacters(in: .whitespaces).isEmpty)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Goal")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    TextField("What should the next agent ship?", text: $store.newProjectGoal)
+                        .textFieldStyle(.roundedBorder)
+                }
+
+                if let error = store.lastError {
+                    Text(error)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(NaradaTheme.blockedInk)
+                }
+
+                Spacer()
+
+                HStack {
+                    Button("Cancel") { store.isShowingNewProject = false }
+                        .keyboardShortcut(.cancelAction)
+                    Spacer()
+                    ActionButton(
+                        title: "Create in Obsidian",
+                        systemName: "plus",
+                        kind: .primary
+                    ) {
+                        if store.createProject(name: store.newProjectName, goal: store.newProjectGoal) {
+                            store.newProjectName = ""
+                            store.newProjectGoal = ""
+                            store.isShowingNewProject = false
+                        }
+                    }
+                    .disabled(store.newProjectName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(20)
+        }
+    }
+}
+
+struct LayerHeader: View {
+    let title: String
+    let back: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            IconButton(systemName: "chevron.left", help: "Back", action: back)
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .tracking(-0.2)
+            Spacer()
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, 10)
+    }
+}
+
+struct ArchiveConfirmLayer: View {
+    let project: ProjectItem
+    @ObservedObject var store: ProjectStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            LayerHeader(title: "Archive") {
+                store.pendingArchive = nil
+            }
+            KolamRule()
+            VStack(alignment: .leading, spacing: 14) {
+                Text(project.name)
+                    .font(.system(size: 14, weight: .semibold))
+                    .tracking(-0.2)
+                Text("Moves this project to My Projects/.archive. It leaves the hub. Restore it from that folder if you need it back.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let error = store.lastError {
+                    Text(error)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(NaradaTheme.blockedInk)
+                }
+                Spacer()
+                HStack {
+                    Button("Cancel") { store.pendingArchive = nil }
+                        .keyboardShortcut(.cancelAction)
+                    Spacer()
+                    Button("Archive") { store.archive(project) }
+                        .keyboardShortcut(.defaultAction)
+                }
+                .font(.system(size: 12, weight: .medium))
+            }
+            .padding(20)
+        }
+    }
+}
+
+struct SettingsLayer: View {
+    @ObservedObject var store: ProjectStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            LayerHeader(title: "Settings") {
+                store.isShowingSettings = false
+            }
+            KolamRule()
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 22) {
+                    settingsSection("General") {
+                        Toggle("Open Narada at login", isOn: Binding(
+                            get: { store.launchesAtLogin },
+                            set: { _ in store.toggleLoginItem() }
+                        ))
+                        .toggleStyle(.checkbox)
+                        Toggle("Notify when a project needs attention", isOn: Binding(
+                            get: { store.notifyOnAttention },
+                            set: { store.setNotifyOnAttention($0) }
+                        ))
+                        .toggleStyle(.checkbox)
+                        if let error = store.loginItemError {
+                            Text(error)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(NaradaTheme.blocked)
+                        }
+                    }
+
+                    settingsSection("Appearance") {
+                        HStack(spacing: 16) {
+                            ForEach(NaradaAppearance.allCases) { mode in
+                                let selected = store.appearanceMode == mode
+                                Button {
+                                    store.setAppearance(mode)
+                                } label: {
+                                    VStack(spacing: 6) {
+                                        Text(mode.label)
+                                            .font(.system(size: 11, weight: selected ? .semibold : .medium))
+                                            .tracking(0.2)
+                                        Rectangle()
+                                            .fill(selected ? NaradaTheme.accent : Color.clear)
+                                            .frame(height: 2)
+                                    }
+                                    .foregroundStyle(selected ? NaradaTheme.accentInk : Color.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(selected ? [.isSelected] : [])
+                            }
+                        }
+                        Text("Accent stays cinnabar.")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    settingsSection("Vault") {
+                        Text(NaradaPaths.projects)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button(action: store.openVaultInObsidian) {
+                            HStack(spacing: 7) {
+                                ObsidianShard()
+                                Text("Open vault in Obsidian")
+                                    .font(.system(size: 12, weight: .medium))
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    settingsSection("About") {
+                        Text("Narada \(store.appVersion)")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("Personal local relay. No telemetry.")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Button("Quit Narada") {
+                        NSApplication.shared.terminate(nil)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 4)
+                }
+                .font(.system(size: 12))
+                .padding(16)
             }
         }
-        .padding(20)
-        .frame(width: 360)
+    }
+
+    private func settingsSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title.uppercased())
+                .font(.system(size: 11, weight: .semibold))
+                .tracking(0.4)
+                .foregroundStyle(.secondary)
+            content()
+        }
     }
 }
 
@@ -1078,22 +1599,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let popover = NSPopover()
         popover.behavior = .transient
-        popover.animates = true
-        popover.contentSize = NSSize(width: NaradaTheme.popoverWidth, height: 560)
+        popover.animates = false
+        popover.contentSize = NSSize(width: NaradaTheme.popoverWidth, height: NaradaTheme.popoverHeight)
         popover.contentViewController = NSHostingController(rootView: HubView(store: store))
         self.popover = popover
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
-            let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
-            if let img = NSImage(systemSymbolName: "arrow.triangle.swap", accessibilityDescription: "Narada")?
-                .withSymbolConfiguration(config)
-            {
-                img.isTemplate = true
-                button.image = img
-            } else {
-                button.title = "Narada"
-            }
+            let img = menubarMarkImage()
+            img.accessibilityDescription = "Narada"
+            button.image = img
             button.action = #selector(togglePopover(_:))
             button.target = self
         }
@@ -1102,6 +1617,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if self?.popover.isShown == true {
                 self?.popover.performClose(nil)
             }
+        }
+
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.popover.isShown, event.keyCode == 53 else { return event }
+            if self.store.dismissLayer() {
+                return nil
+            }
+            self.popover.performClose(nil)
+            return nil
         }
     }
 
@@ -1114,7 +1638,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             store.launchesAtLogin = LoginLaunch.isEnabled
             Task { await store.syncBridgeStatus() }
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
+            if let window = popover.contentViewController?.view.window {
+                window.makeKey()
+                if !store.isShowingNewProject {
+                    window.makeFirstResponder(nil)
+                }
+            }
         }
     }
 

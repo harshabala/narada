@@ -97,9 +97,6 @@ function json(data: unknown, status = 200, extra: Record<string, string> = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
       "Content-Type": "application/json",
       ...extra,
     },
@@ -122,14 +119,11 @@ const server = Bun.serve({
     const url = new URL(req.url);
     const pathname = url.pathname;
     const headers = {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
       "Content-Type": "application/json",
     };
 
     if (req.method === "OPTIONS") {
-      return new Response(null, { headers });
+      return new Response(null, { status: 204, headers });
     }
 
     if (pathname === "/api/events" && req.method === "GET") {
@@ -161,7 +155,6 @@ const server = Bun.serve({
           "Content-Type": "text/event-stream",
           "Cache-Control": "no-cache",
           Connection: "keep-alive",
-          "Access-Control-Allow-Origin": "*",
         },
       });
     }
