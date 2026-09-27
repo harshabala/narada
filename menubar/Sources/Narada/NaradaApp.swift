@@ -1704,7 +1704,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let img = menubarMarkImage()
             img.accessibilityDescription = "Narada"
             button.image = img
-            button.action = #selector(togglePopover(_:))
+            button.action = #selector(handleStatusItemClick(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             button.target = self
         }
 
@@ -1749,6 +1750,113 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             showPopover()
         }
+    }
+
+    @objc func handleStatusItemClick(_ sender: NSStatusBarButton) {
+        guard let event = NSApp.currentEvent else {
+            togglePopover(sender)
+            return
+        }
+        if event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
+            showContextMenu()
+        } else {
+            togglePopover(sender)
+        }
+    }
+
+    func showContextMenu() {
+        store.refresh()
+        
+        let menu = NSMenu()
+        
+        let activeProject = store.projects.first { $0.status != .completed } ?? store.projects.first
+        
+        if let project = activeProject {
+            let contextItem = NSMenuItem(title: "Copy Context — \(project.name)", action: #selector(copyContextAction(_:)), keyEquivalent: "")
+            contextItem.target = self
+            contextItem.representedObject = project
+            menu.addItem(contextItem)
+            
+            let handoffItem = NSMenuItem(title: "Copy Handoff — \(project.name)", action: #selector(copyHandoffAction(_:)), keyEquivalent: "")
+            handoffItem.target = self
+            handoffItem.representedObject = project
+            menu.addItem(handoffItem)
+            
+            menu.addItem(NSMenuItem.separator())
+        }
+        
+        let otherProjects = store.projects.filter { $0.id != activeProject?.id && $0.status != .completed }.prefix(3)
+        if !otherProjects.isEmpty {
+            for project in otherProjects {
+                let projectItem = NSMenuItem(title: project.name, action: nil, keyEquivalent: "")
+                let submenu = NSMenu()
+                
+                let pContext = NSMenuItem(title: "Copy Context", action: #selector(copyContextAction(_:)), keyEquivalent: "")
+                pContext.target = self
+                pContext.representedObject = project
+                submenu.addItem(pContext)
+                
+                let pHandoff = NSMenuItem(title: "Copy Handoff", action: #selector(copyHandoffAction(_:)), keyEquivalent: "")
+                pHandoff.target = self
+                pHandoff.representedObject = project
+                submenu.addItem(pHandoff)
+                
+                let pObsidian = NSMenuItem(title: "Open in Obsidian", action: #selector(openProjectInObsidianAction(_:)), keyEquivalent: "")
+                pObsidian.target = self
+                pObsidian.representedObject = project
+                submenu.addItem(pObsidian)
+                
+                projectItem.submenu = submenu
+                menu.addItem(projectItem)
+            }
+            menu.addItem(NSMenuItem.separator())
+        }
+        
+        let openVault = NSMenuItem(title: "Open Vault in Obsidian", action: #selector(openVaultAction), keyEquivalent: "")
+        openVault.target = self
+        menu.addItem(openVault)
+        
+        let openNarada = NSMenuItem(title: "Open Narada", action: #selector(openNaradaAction), keyEquivalent: "")
+        openNarada.target = self
+        menu.addItem(openNarada)
+        
+        menu.addItem(NSMenuItem.separator())
+        
+        let quitItem = NSMenuItem(title: "Quit Narada", action: #selector(quitNaradaAction), keyEquivalent: "")
+        quitItem.target = self
+        menu.addItem(quitItem)
+        
+        statusItem.popUpMenu(menu)
+    }
+
+    @objc func copyContextAction(_ sender: NSMenuItem) {
+        if let project = sender.representedObject as? ProjectItem {
+            store.copyContext(for: project)
+        }
+    }
+
+    @objc func copyHandoffAction(_ sender: NSMenuItem) {
+        if let project = sender.representedObject as? ProjectItem {
+            store.copyHandoff(for: project)
+        }
+    }
+
+    @objc func openProjectInObsidianAction(_ sender: NSMenuItem) {
+        if let project = sender.representedObject as? ProjectItem {
+            store.openProjectInObsidian(project)
+        }
+    }
+
+    @objc func openVaultAction() {
+        store.openVaultInObsidian()
+    }
+
+    @objc func openNaradaAction() {
+        showPopover()
+    }
+
+    @objc func quitNaradaAction() {
+        NSApplication.shared.terminate(nil)
     }
 
     func handleIncomingURL(_ url: URL) {
