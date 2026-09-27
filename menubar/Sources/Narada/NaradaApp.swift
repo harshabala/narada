@@ -735,38 +735,69 @@ private func readFile(_ path: String) -> String {
     (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
 }
 
+private let fieldRegexes: [String: NSRegularExpression] = {
+    var dict = [String: NSRegularExpression]()
+    let keys = ["status", "last_updated", "last_agent", "to_agent"]
+    for key in keys {
+        if let regex = try? NSRegularExpression(pattern: "\(key):\\s*\"?([^\\n\\r\"]+)\"?") {
+            dict[key] = regex
+        }
+    }
+    return dict
+}()
+
 private func field(_ content: String, _ key: String) -> String? {
-    guard let regex = try? NSRegularExpression(pattern: "\(key):\\s*\"?([^\\n\\r\"]+)\"?") else { return nil }
+    let regex: NSRegularExpression
+    if let cached = fieldRegexes[key] {
+        regex = cached
+    } else if let dynamicRegex = try? NSRegularExpression(pattern: "\(key):\\s*\"?([^\\n\\r\"]+)\"?") {
+        regex = dynamicRegex
+    } else {
+        return nil
+    }
     let range = NSRange(content.startIndex..<content.endIndex, in: content)
     guard let match = regex.firstMatch(in: content, range: range),
           let swiftRange = Range(match.range(at: 1), in: content) else { return nil }
     return String(content[swiftRange]).trimmingCharacters(in: .whitespaces)
 }
 
+private let focusLineRegex = try? NSRegularExpression(pattern: "## 🎯 Active Focus\\n([^\\n\\r]+)")
+
 private func focusLine(_ content: String) -> String {
-    guard let regex = try? NSRegularExpression(pattern: "## 🎯 Active Focus\\n([^\\n\\r]+)") else { return "" }
+    guard let regex = focusLineRegex else { return "" }
     let range = NSRange(content.startIndex..<content.endIndex, in: content)
     guard let match = regex.firstMatch(in: content, range: range),
           let swiftRange = Range(match.range(at: 1), in: content) else { return "" }
     return String(content[swiftRange]).trimmingCharacters(in: .whitespaces)
 }
 
-private func isStale(_ stamp: String, status: ProjectStatus) -> Bool {
-    if status == .completed { return false }
+private func parseTimestamp(_ stamp: String) -> Date? {
     let parts = stamp.split(separator: " ")
-    guard parts.count >= 2 else { return false }
+    guard parts.count >= 2 else { return nil }
     let dateParts = parts[0].split(separator: "-").compactMap { Int($0) }
     let timeParts = parts[1].split(separator: ":").compactMap { Int($0) }
-    guard dateParts.count == 3, timeParts.count >= 2 else { return false }
+    guard dateParts.count == 3, timeParts.count >= 2 else { return nil }
     var comps = DateComponents()
     comps.year = dateParts[0]
     comps.month = dateParts[1]
     comps.day = dateParts[2]
     comps.hour = timeParts[0]
     comps.minute = timeParts[1]
-    guard let date = Calendar.current.date(from: comps) else { return false }
+    return Calendar.current.date(from: comps)
+}
+
+private func isStale(_ stamp: String, status: ProjectStatus) -> Bool {
+    if status == .completed { return false }
+    guard let date = parseTimestamp(stamp) else { return false }
     return Date().timeIntervalSince(date) >= 48 * 3600
 }
+
+private let relativeDateFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.setLocalizedDateFormatFromTemplate("d MMM")
+    return formatter
+}()
 
 struct VisualEffect: NSViewRepresentable {
     var material: NSVisualEffectView.Material = .popover
@@ -866,25 +897,13 @@ struct KolamRule: View {
 }
 
 func relativeStamp(_ stamp: String) -> String {
+    guard let date = parseTimestamp(stamp) else { return stamp }
     let parts = stamp.split(separator: " ")
-    guard parts.count >= 2 else { return stamp }
-    let dateParts = parts[0].split(separator: "-").compactMap { Int($0) }
     let timeParts = parts[1].split(separator: ":").compactMap { Int($0) }
-    guard dateParts.count == 3, timeParts.count >= 2 else { return stamp }
-    var comps = DateComponents()
-    comps.year = dateParts[0]
-    comps.month = dateParts[1]
-    comps.day = dateParts[2]
-    comps.hour = timeParts[0]
-    comps.minute = timeParts[1]
-    guard let date = Calendar.current.date(from: comps) else { return stamp }
     if Calendar.current.isDateInToday(date) {
         return String(format: "%02d:%02d", timeParts[0], timeParts[1])
     }
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.setLocalizedDateFormatFromTemplate("d MMM")
-    return formatter.string(from: date)
+    return relativeDateFormatter.string(from: date)
 }
 
 func menubarMarkImage() -> NSImage {
