@@ -1077,6 +1077,8 @@ struct ProjectCard: View {
     let project: ProjectItem
     @ObservedObject var store: ProjectStore
     @FocusState private var isFocused: Bool
+    @FocusState private var isHandoffFocused: Bool
+    @FocusState private var isOpenFocused: Bool
 
     private var hovered: Bool { store.hoveredProjectId == project.id }
     private var copiedContext: Bool { store.copiedFeedbackId == "context-\(project.id)" }
@@ -1146,9 +1148,14 @@ struct ProjectCard: View {
                             .padding(.horizontal, 8)
                             .frame(height: NaradaTheme.buttonHeight)
                             .contentShape(Rectangle())
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .stroke(isHandoffFocused ? NaradaTheme.accent : Color.clear, lineWidth: 2)
+                            )
                     }
                     .buttonStyle(.plain)
                     .focusable()
+                    .focused($isHandoffFocused)
                     .help("Copy the live handoff")
 
                     Button(action: { store.openProjectInObsidian(project) }) {
@@ -1160,9 +1167,14 @@ struct ProjectCard: View {
                         .padding(.horizontal, 8)
                         .frame(height: NaradaTheme.buttonHeight)
                         .contentShape(Rectangle())
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(isOpenFocused ? NaradaTheme.accent : Color.clear, lineWidth: 2)
+                        )
                     }
                     .buttonStyle(.plain)
                     .focusable()
+                    .focused($isOpenFocused)
                     .help("Opens this project’s dashboard in Obsidian")
 
                     Spacer(minLength: 0)
@@ -1184,6 +1196,7 @@ struct ProjectCard: View {
         .focusable()
         .focused($isFocused)
         .onKeyPress(.return) {
+            guard isFocused else { return .ignored }
             store.copyContext(for: project)
             return .handled
         }
@@ -1274,7 +1287,7 @@ struct NaradaActionStyle: ButtonStyle {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(isFocused ? NaradaTheme.accent : (kind == .primary ? Color.clear : Color.primary.opacity(0.12)), lineWidth: isFocused ? 2 : 1)
+                    .stroke(isFocused ? (kind == .primary ? Color.white : NaradaTheme.accent) : (kind == .primary ? Color.clear : Color.primary.opacity(0.12)), lineWidth: isFocused ? 2 : 1)
             )
             .scaleEffect((pressed && !reduce) ? 0.97 : 1)
             .animation(reduce ? nil : .easeOut(duration: 0.12), value: pressed)
@@ -1297,7 +1310,7 @@ struct IconButton: View {
     let systemName: String
     let help: String
     let action: () -> Void
-    @Environment(\.isFocused) private var isFocused: Bool
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         Button(action: action) {
@@ -1316,6 +1329,7 @@ struct IconButton: View {
         }
         .buttonStyle(.plain)
         .focusable()
+        .focused($isFocused)
         .help(help)
         .accessibilityLabel(help)
         .animation(.easeInOut(duration: 0.1), value: isFocused)
