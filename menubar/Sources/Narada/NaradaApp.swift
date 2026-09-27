@@ -889,10 +889,9 @@ struct KolamRule: View {
 
 func relativeStamp(_ stamp: String) -> String {
     guard let date = parseTimestamp(stamp) else { return stamp }
-    let parts = stamp.split(separator: " ")
-    let timeParts = parts[1].split(separator: ":").compactMap { Int($0) }
     if Calendar.current.isDateInToday(date) {
-        return String(format: "%02d:%02d", timeParts[0], timeParts[1])
+        let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", comps.hour ?? 0, comps.minute ?? 0)
     }
     return relativeDateFormatter.string(from: date)
 }
