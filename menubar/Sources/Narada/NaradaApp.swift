@@ -38,6 +38,37 @@ enum NaradaTheme {
     static let buttonHeight: CGFloat = 28
     static let iconSlot: CGFloat = 14
     static let markCorner: CGFloat = 8
+
+    // Semantic Status Tokens
+    static let statusActive = accent
+    static let statusSuccess = success
+    static let statusBlocked = blocked
+    static let statusReview = review
+    static let statusPlanning = planning
+    static let statusIdle = Color.secondary
+
+    // Spacing Tokens
+    static let spaceXs: CGFloat = 4
+    static let spaceSm: CGFloat = 8
+    static let spaceMd: CGFloat = 16
+    static let spaceLg: CGFloat = 24
+
+    // Radii Tokens
+    static let radiusSm: CGFloat = 4
+    static let radiusMd: CGFloat = 8
+    static let radiusPill: CGFloat = 999
+
+    static func statusInk(for status: ProjectStatus, colorScheme: ColorScheme) -> Color {
+        let isDark = colorScheme == .dark
+        switch status {
+        case .blocked: return isDark ? blockedInkDark : blockedInk
+        case .needsReview: return isDark ? reviewInkDark : reviewInk
+        case .inProgress: return isDark ? accentInkDark : accentInk
+        case .completed: return isDark ? successInkDark : successInk
+        case .planning: return isDark ? planningInkDark : planningInk
+        case .unknown: return Color.secondary
+        }
+    }
 }
 
 enum NaradaAppearance: String, CaseIterable, Identifiable {
@@ -118,12 +149,12 @@ enum ProjectStatus: String {
 
     var color: Color {
         switch self {
-        case .inProgress: return NaradaTheme.accent
-        case .completed: return NaradaTheme.success
-        case .blocked: return NaradaTheme.blocked
-        case .needsReview: return NaradaTheme.review
-        case .planning: return NaradaTheme.planning
-        case .unknown: return Color.secondary
+        case .inProgress: return NaradaTheme.statusActive
+        case .completed: return NaradaTheme.statusSuccess
+        case .blocked: return NaradaTheme.statusBlocked
+        case .needsReview: return NaradaTheme.statusReview
+        case .planning: return NaradaTheme.statusPlanning
+        case .unknown: return NaradaTheme.statusIdle
         }
     }
 
@@ -1021,6 +1052,7 @@ struct HeaderBar: View {
 }
 
 struct FilterBar: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var store: ProjectStore
     @FocusState private var focusedFilter: ProjectFilter?
 
@@ -1045,7 +1077,7 @@ struct FilterBar: View {
                                     .background(Capsule().fill(NaradaTheme.accent))
                             }
                         }
-                        .foregroundStyle(selected ? NaradaTheme.accentInk : Color.secondary)
+                        .foregroundStyle(selected ? (colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk) : Color.secondary)
                         Rectangle()
                             .fill(selected ? NaradaTheme.accent : Color.clear)
                             .frame(height: 2)
@@ -1074,6 +1106,7 @@ struct FilterBar: View {
 }
 
 struct ProjectCard: View {
+    @Environment(\.colorScheme) private var colorScheme
     let project: ProjectItem
     @ObservedObject var store: ProjectStore
     @FocusState private var isFocused: Bool
@@ -1118,14 +1151,14 @@ struct ProjectCard: View {
                     if let target = project.handoffTarget, !target.isEmpty {
                         Text("  ·  ")
                         Text("→ \(target)")
-                            .foregroundStyle(NaradaTheme.accentInk)
+                            .foregroundStyle(colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk)
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
                     if project.staleHandoff {
                         Text("  ·  ")
                         Text("Stale")
-                            .foregroundStyle(NaradaTheme.planningInk)
+                            .foregroundStyle(colorScheme == .dark ? NaradaTheme.planningInkDark : NaradaTheme.planningInk)
                             .fontWeight(.semibold)
                     }
                     Spacer(minLength: 0)
@@ -1219,15 +1252,7 @@ struct StatusBadge: View {
     var attention: Bool = false
 
     private var ink: Color {
-        let isDark = colorScheme == .dark
-        switch status {
-        case .blocked: return isDark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk
-        case .needsReview: return isDark ? NaradaTheme.reviewInkDark : NaradaTheme.reviewInk
-        case .inProgress: return isDark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk
-        case .completed: return isDark ? NaradaTheme.successInkDark : NaradaTheme.successInk
-        case .planning: return isDark ? NaradaTheme.planningInkDark : NaradaTheme.planningInk
-        case .unknown: return Color.secondary
-        }
+        NaradaTheme.statusInk(for: status, colorScheme: colorScheme)
     }
 
     var body: some View {
@@ -1415,6 +1440,7 @@ struct FooterBar: View {
 }
 
 struct NewProjectSheet: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var store: ProjectStore
     @FocusState private var isNameFocused: Bool
 
@@ -1450,7 +1476,7 @@ struct NewProjectSheet: View {
                 if let error = store.lastError {
                     Text(error)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(NaradaTheme.blockedInk)
+                        .foregroundStyle(colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk)
                 }
 
                 Spacer()
@@ -1501,6 +1527,7 @@ struct LayerHeader: View {
 }
 
 struct ArchiveConfirmLayer: View {
+    @Environment(\.colorScheme) private var colorScheme
     let project: ProjectItem
     @ObservedObject var store: ProjectStore
 
@@ -1521,7 +1548,7 @@ struct ArchiveConfirmLayer: View {
                 if let error = store.lastError {
                     Text(error)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(NaradaTheme.blockedInk)
+                        .foregroundStyle(colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk)
                 }
                 Spacer()
                 HStack {
