@@ -1765,6 +1765,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func showContextMenu() {
+        if popover.isShown {
+            popover.performClose(nil)
+        }
+        
         store.refresh()
         
         let menu = NSMenu()
@@ -1781,6 +1785,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             handoffItem.target = self
             handoffItem.representedObject = project
             menu.addItem(handoffItem)
+            
+            let obsidianItem = NSMenuItem(
+                title: "Open in Obsidian — \(project.name)",
+                action: #selector(openProjectInObsidianAction(_:)),
+                keyEquivalent: ""
+            )
+            obsidianItem.target = self
+            obsidianItem.representedObject = project
+            menu.addItem(obsidianItem)
             
             menu.addItem(NSMenuItem.separator())
         }
@@ -1822,11 +1835,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         
         menu.addItem(NSMenuItem.separator())
         
-        let quitItem = NSMenuItem(title: "Quit Narada", action: #selector(quitNaradaAction), keyEquivalent: "")
+        let quitItem = NSMenuItem(title: "Quit Narada", action: #selector(quitNaradaAction), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
         
-        statusItem.popUpMenu(menu)
+        if let button = statusItem.button {
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height), in: button)
+        }
     }
 
     @objc func copyContextAction(_ sender: NSMenuItem) {
