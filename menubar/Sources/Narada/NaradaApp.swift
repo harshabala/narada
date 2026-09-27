@@ -1722,24 +1722,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.popover.performClose(nil)
             return nil
         }
-        
-        NSAppleEventManager.shared().setEventHandler(
-            self,
-            andSelector: #selector(handleGetURLEvent(_:withReplyEvent:)),
-            forEventClass: AEEventClass(kInternetEventClass),
-            andEventID: AEEventID(kAEGetURL)
-        )
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
-            handleIncomingURL(url)
-        }
-    }
-
-    @objc func handleGetURLEvent(_ event: NSAppleEventDescriptor, withReplyEvent replyEvent: NSAppleEventDescriptor) {
-        if let urlString = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
-           let url = URL(string: urlString) {
             handleIncomingURL(url)
         }
     }
@@ -1767,27 +1753,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func handleIncomingURL(_ url: URL) {
         guard url.scheme?.lowercased() == "narada" else { return }
+        
+        let wasShown = popover.isShown
         showPopover()
+        if wasShown {
+            store.refresh()
+        }
         
         let host = url.host?.lowercased()
         let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let name = path.removingPercentEncoding ?? path
+        guard !name.isEmpty else { return }
         
-        if host == "project" {
-            let name = path.removingPercentEncoding ?? path
-            store.refresh()
-            if let project = store.projects.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
-                store.copyContext(for: project)
-            } else {
-                store.lastError = "Project '\(name)' not found."
-            }
-        } else if host == "handoff" {
-            let name = path.removingPercentEncoding ?? path
-            store.refresh()
-            if let project = store.projects.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
-                store.copyHandoff(for: project)
-            } else {
-                store.lastError = "Project '\(name)' not found."
-            }
+        guard let project = store.projects.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
+            store.lastError = "Project '\(name)' not found."
+            return
+        }
+
+        switch host {
+        case "project":
+            store.copyContext(for: project)
+        case "handoff":
+            store.copyHandoff(for: project)
+        default:
+            break
         }
     }
 
