@@ -103,3 +103,20 @@ describe("narada doctor", () => {
     expect(r.stdout).toMatch(/vault-source — OBSIDIAN_VAULT_PATH/);
   });
 });
+
+describe("narada rebuild", () => {
+  test("regenerates deleted markdown from the store, in either mode", () => {
+    const { vars } = env();
+    run(vars, ["init", "reb", "goal"]);
+    run(vars, ["progress", "reb", "--agent", "codex", "--status", "blocked", "--summary", "stuck"]);
+    const dash = path.join(vars.OBSIDIAN_VAULT_PATH!, "My Projects", "reb", "01-Dashboard.md");
+    fs.rmSync(dash);
+    const r = run(vars, ["rebuild", "reb"]);
+    expect(r.status).toBe(0);
+    expect(fs.readFileSync(dash, "utf-8")).toContain("stuck");
+    fs.rmSync(dash);
+    expect(run({ ...vars, NARADA_PROJECTION: "store" }, ["rebuild", "--all"]).stdout).toContain("reb: regenerated");
+    expect(fs.existsSync(dash)).toBe(true);
+    expect(run(vars, ["rebuild"]).status).toBe(1);
+  });
+});
