@@ -121,6 +121,15 @@ struct HeaderBar: View {
                 .accessibilityLabel(store.isBridgeRunning ? "Pause bridge" : "Start bridge")
                 .accessibilityAddTraits(store.isBridgeRunning ? [.isSelected] : [])
 
+                IconButton(systemName: "macwindow", help: "Open Hub") {
+                    store.openHub()
+                }
+                IconButton(
+                    systemName: store.isPopoverPinned ? "pin.fill" : "pin",
+                    help: store.isPopoverPinned ? "Unpin (auto-close on click away)" : "Pin (stay open until closed)"
+                ) {
+                    store.togglePin()
+                }
                 IconButton(systemName: "plus", help: "New project") {
                     store.isShowingNewProject = true
                 }
@@ -210,6 +219,16 @@ struct EmptyVault: View {
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Vault: \(NaradaPaths.vault)")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                Text("Or from a terminal: narada init <folder>")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
             HStack(spacing: 8) {
                 ActionButton(title: "New project", systemName: "plus", kind: .primary) {
                     store.isShowingNewProject = true

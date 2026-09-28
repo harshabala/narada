@@ -17,5 +17,11 @@ let package = Package(
                 .linkedFramework("UserNotifications"),
             ]
         ),
+        .testTarget(
+            name: "NaradaTests",
+            dependencies: ["Narada"],
+            path: "Tests/NaradaTests",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
     ]
 )

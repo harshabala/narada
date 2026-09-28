@@ -23,6 +23,25 @@ enum NaradaPaths {
     static var httpServer: String { "\(repoRoot)/http-server.ts" }
     static var cli: String { "\(repoRoot)/cli.ts" }
     static var vaultName: String { URL(fileURLWithPath: vault).lastPathComponent }
+
+    /// Bridge HTTP port. Defaults to 4040 (the real app's bridge); overridable via
+    /// NARADA_PORT so a test instance can attach to an isolated bridge.
+    static var bridgePort: Int {
+        if let raw = ProcessInfo.processInfo.environment["NARADA_PORT"], let port = Int(raw), port > 0 {
+            return port
+        }
+        return 4040
+    }
+
+    static var naradaHome: String {
+        if let env = ProcessInfo.processInfo.environment["NARADA_HOME"], !env.isEmpty {
+            return env
+        }
+        return "\(home)/.narada"
+    }
+
+    static var bridgeTokenPath: String { "\(naradaHome)/token" }
+    static var naradaCLIBinary: String { "\(home)/.local/bin/narada" }
 }
 
 enum ProjectStatus: String, CaseIterable {

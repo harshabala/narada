@@ -1,0 +1,82 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { spawn, type ChildProcess } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+
+const ROOT = path.resolve(import.meta.dir, "..");
+const PORT = 4622;
+const BASE = `http://127.0.0.1:${PORT}`;
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "narada-hub-home-"));
+const vault = fs.mkdtempSync(path.join(os.tmpdir(), "narada-hub-vault-"));
+const dbPath = path.join(home, "narada.db");
+const env = { ...process.env, NARADA_HOME: home, OBSIDIAN_VAULT_PATH: vault, NARADA_SKIP_VAULT_GIT: "1", PORT: String(PORT) } as Record<string, string>;
+delete env.NARADA_DB_PATH;
+
+const { Store } = await import("./store.ts");
+const { getBridgeToken } = await import("./security.ts");
+process.env.NARADA_HOME = home;
+const token = getBridgeToken();
+const auth = { Authorization: `Bearer ${token}` };
+
+let bridge: ChildProcess;
+let taskId = "";
+beforeAll(async () => {
+  const store = new Store(dbPath);
+  taskId = store.createTask("hub-a", "first task");
+  store.createTask("hub-b", "other project task");
+  store.claimTask({ project: "hub-a", taskId, agent: "Grok", ttlSeconds: 600 });
+  store.openIssue({ project: "hub-a", severity: "warn", title: "flaky", actor: "Grok" });
+  const closed = store.openIssue({ project: "hub-a", severity: "error", title: "old", actor: "Grok" });
+  store.closeIssue(closed);
+  store.openIssue({ project: "hub-b", severity: "info", title: "elsewhere", actor: "Grok" });
+  store.close();
+  bridge = spawn("bun", ["run", "http-server.ts"], { cwd: ROOT, env, stdio: "ignore" });
+  for (let i = 0; i < 100; i++) {
+    try {
+      if ((await fetch(`${BASE}/health`)).ok) return;
+    } catch {}
+    await Bun.sleep(50);
+  }
+  throw new Error("bridge did not start");
+});
+afterAll(() => {
+  bridge?.kill();
+});
+
+describe("GET /api/tasks", () => {
+  test("requires the bearer token", async () => {
+    expect((await fetch(`${BASE}/api/tasks?project=hub-a`)).status).toBe(401);
+  });
+  test("lists tasks with claim fields for one project", async () => {
+    const res = await fetch(`${BASE}/api/tasks?project=hub-a`, { headers: auth });
+    expect(res.status).toBe(200);
+    const body: any = await res.json();
+    expect(body.tasks).toHaveLength(1);
+    expect(body.tasks[0]).toMatchObject({ id: taskId, project: "hub-a", title: "first task", status: "claimed", claimOwner: "Grok" });
+    expect(typeof body.tasks[0].claimUntil).toBe("string");
+  });
+  test("rejects missing or invalid project", async () => {
+    expect((await fetch(`${BASE}/api/tasks`, { headers: auth })).status).toBe(400);
+    expect((await fetch(`${BASE}/api/tasks?project=${encodeURIComponent('x"; rm')}`, { headers: auth })).status).toBe(400);
+  });
+});
+
+describe("GET /api/issues", () => {
+  test("requires the bearer token", async () => {
+    expect((await fetch(`${BASE}/api/issues`)).status).toBe(401);
+  });
+  test("lists all issues, or filters by project and status", async () => {
+    const all: any = await (await fetch(`${BASE}/api/issues`, { headers: auth })).json();
+    expect(all.issues).toHaveLength(3);
+    const open: any = await (await fetch(`${BASE}/api/issues?project=hub-a&status=open`, { headers: auth })).json();
+    expect(open.issues.map((i: any) => i.title)).toEqual(["flaky"]);
+    const closed: any = await (await fetch(`${BASE}/api/issues?project=hub-a&status=closed`, { headers: auth })).json();
+    expect(closed.issues.map((i: any) => i.title)).toEqual(["old"]);
+    expect(open.issues[0]).toMatchObject({ project: "hub-a", severity: "warn", status: "open" });
+  });
+  test("rejects a bad project or status", async () => {
+    expect((await fetch(`${BASE}/api/issues?project=${encodeURIComponent("../x")}`, { headers: auth })).status).toBe(400);
+    expect((await fetch(`${BASE}/api/issues?status=weird`, { headers: auth })).status).toBe(400);
+  });
+});
