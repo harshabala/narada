@@ -68,6 +68,14 @@ export interface IssueRow {
   ts: string;
 }
 
+export interface ProjectRow {
+  name: string;
+  rootPath: string | null;
+  createdTs: string;
+}
+
+export const SCHEMA_VERSION = 2;
+
 export function storePath(): string {
   return process.env.NARADA_DB_PATH || path.join(naradaHome(), "narada.db");
 }
@@ -146,8 +154,45 @@ export class Store {
         created_ts TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS issues_project ON issues (project, status);
-      INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', '1');
+      CREATE TABLE IF NOT EXISTS projects (
+        name TEXT PRIMARY KEY,
+        root_path TEXT,
+        created_ts TEXT NOT NULL
+      );
+      INSERT INTO meta (key, value) VALUES ('schema_version', '${SCHEMA_VERSION}')
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE CAST(value AS INTEGER) < ${SCHEMA_VERSION};
     `);
+  }
+
+  getMeta(key: string): string | null {
+    const row = this.db.query("SELECT value FROM meta WHERE key = ?").get(key) as { value: string } | null;
+    return row ? row.value : null;
+  }
+
+  setMeta(key: string, value: string): void {
+    this.db.query("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
+  }
+
+  registerProject(name: string, rootPath: string | null): boolean {
+    assertProject(name);
+    const res = this.db
+      .query("INSERT OR IGNORE INTO projects (name, root_path, created_ts) VALUES (?, ?, ?)")
+      .run(name, rootPath, this.nowIso());
+    return res.changes > 0;
+  }
+
+  getProject(name: string): ProjectRow | null {
+    assertProject(name);
+    const r = this.db.query("SELECT * FROM projects WHERE name = ?").get(name) as any;
+    return r ? { name: r.name, rootPath: r.root_path, createdTs: r.created_ts } : null;
+  }
+
+  listProjects(): ProjectRow[] {
+    return (this.db.query("SELECT * FROM projects ORDER BY name").all() as any[]).map((r) => ({
+      name: r.name,
+      rootPath: r.root_path,
+      createdTs: r.created_ts,
+    }));
   }
 
   private nowIso(): string {

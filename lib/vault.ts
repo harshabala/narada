@@ -2,12 +2,11 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { resolveVault, resolveVaultPath } from "./paths.ts";
 import { PROJECT_NAME_RE, tokenPath } from "./security.ts";
 import { type EventType, openStore } from "./store.ts";
 
-export const DEFAULT_VAULT_PATH =
-  process.env.OBSIDIAN_VAULT_PATH ||
-  path.join(os.homedir(), "Library/Mobile Documents/iCloud~md~obsidian/Documents");
+export const DEFAULT_VAULT_PATH = resolveVaultPath();
 
 export const PROJECTS_DIR_NAME = "My Projects";
 export const ARCHIVE_DIR_NAME = ".archive";
@@ -1108,6 +1107,14 @@ export async function runDoctor(opts: {
     checks.push({ name: "vault", ok: true, detail: `writable at ${projectsDir}` });
   } catch (err: any) {
     checks.push({ name: "vault", ok: false, detail: err.message || String(err) });
+  }
+
+  if (opts.vaultPath) {
+    checks.push({ name: "vault-source", ok: true, detail: "explicit path" });
+  } else {
+    const resolved = resolveVault();
+    const label = { env: "OBSIDIAN_VAULT_PATH", icloud: "iCloud Obsidian folder", "export-dir": "NARADA_EXPORT_DIR", default: "default export dir" }[resolved.source];
+    checks.push({ name: "vault-source", ok: true, detail: `${label} (${resolved.path})` });
   }
 
   checks.push({
