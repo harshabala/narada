@@ -703,7 +703,7 @@ export function createHandoff(opts: {
 
     const handoffPayload = { to: toAgent, from: fromAgent, next_steps: nextSteps, notes, stamp: timestamp };
     if (projectionMode() === "store") {
-      recordEvent({ project: opts.projectName.trim(), actor: fromAgent, type: "handoff", summary: opts.summary, payload: handoffPayload });
+      recordEvent({ project: opts.projectName.trim(), actor: fromAgent, type: "handoff", summary: opts.summary, payload: handoffPayload, clientEventId: opts.clientEventId });
       projectProject(opts.projectName.trim(), vaultPath, { alreadyLocked: true });
       return { path: handoffPath };
     }
