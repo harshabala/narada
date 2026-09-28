@@ -23,6 +23,19 @@ Rebuild the menubar app later with:
 ./scripts/build-app.sh
 ```
 
+## First run
+
+Narada needs no Obsidian or iCloud. Project files are written to the first of: `OBSIDIAN_VAULT_PATH`, the iCloud Obsidian folder (if it exists), `NARADA_EXPORT_DIR`, then `~/.narada/export`. `narada doctor` shows which one won.
+
+```bash
+cd ~/code/foo && narada init .     # writes .narada/project.toml, registers the project
+narada adopt ~/code/foo foo        # installs the commit hooks
+narada discover --add              # or: find repos under ~ that have .narada/, AGENTS.md or CLAUDE.md
+narada projects                    # registry with root paths and status
+```
+
+`narada init <name> [goal]` (a name that is not a directory) still creates a vault-only project. An existing `.narada/project.toml` is never overwritten.
+
 ## CLI
 
 ```bash
