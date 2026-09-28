@@ -206,16 +206,65 @@ export class Store {
     const rows = this.db
       .query(`SELECT * FROM events WHERE ${where.join(" AND ")} ORDER BY id ASC LIMIT ${limit}`)
       .all(...args) as any[];
-    return rows.map((r) => ({
-      id: r.id,
-      ts: r.ts,
-      project: r.project,
-      actor: r.actor,
-      type: r.type,
-      summary: r.summary,
-      payload: JSON.parse(r.payload),
-      clientEventId: r.client_event_id,
-    }));
+    return rows.map(this.toEvent);
+  }
+
+  eventByClientId(clientEventId: string): EventRow | null {
+    const r = this.db.query("SELECT * FROM events WHERE client_event_id = ?").get(clientEventId) as any;
+    return r ? this.toEvent(r) : null;
+  }
+
+  maxEventId(): number {
+    const r = this.db.query("SELECT COALESCE(MAX(id), 0) AS m FROM events").get() as { m: number };
+    return r.m;
+  }
+
+  private toEvent = (r: any): EventRow => ({
+    id: r.id,
+    ts: r.ts,
+    project: r.project,
+    actor: r.actor,
+    type: r.type,
+    summary: r.summary,
+    payload: JSON.parse(r.payload),
+    clientEventId: r.client_event_id,
+  });
+
+  getClaim(claimId: string): { project: string; taskId: string; owner: string; until: string; live: boolean } | null {
+    const row = this.db.query("SELECT * FROM tasks WHERE claim_id = ?").get(claimId) as any;
+    if (!row) return null;
+    return { project: row.project, taskId: row.id, owner: row.claim_owner, until: row.claim_until, live: row.claim_until > this.nowIso() };
+  }
+
+  /** Runs fn once per key; a retry with the same key returns the first result. */
+  once<T>(key: string, fn: () => T): T {
+    return this.db
+      .transaction(() => {
+        const hit = this.db.query("SELECT value FROM meta WHERE key = ?").get(`once:${key}`) as { value: string } | null;
+        if (hit) return JSON.parse(hit.value) as T;
+        const out = fn();
+        this.db.query("INSERT INTO meta (key, value) VALUES (?, ?)").run(`once:${key}`, JSON.stringify(out ?? null));
+        return out;
+      })
+      .immediate();
+  }
+
+  /** Appends an event and extends the lease of a live claim in one transaction. */
+  postEventWithClaim(
+    claimId: string,
+    e: { project: string; actor: string; type: EventType; summary?: string; payload?: unknown; clientEventId?: string },
+    ttlSeconds?: number,
+  ): { id: number; deduped: boolean; expiresAt: string } {
+    return this.db
+      .transaction(() => {
+        const row = this.db.query("SELECT * FROM tasks WHERE claim_id = ?").get(claimId) as any;
+        if (!row || row.claim_until <= this.nowIso() || row.project !== e.project) throw new ClaimExpiredError();
+        const { until } = this.leaseUntil(ttlSeconds);
+        const res = this.appendEvent({ ...e, payload: { ...(e.payload as object | undefined), claim_id: claimId, task_id: row.id } });
+        if (!res.deduped) this.db.query("UPDATE tasks SET claim_until = ? WHERE id = ?").run(until, row.id);
+        return { ...res, expiresAt: until };
+      })
+      .immediate();
   }
 
   createTask(project: string, title: string): string {
@@ -351,7 +400,14 @@ export class Store {
       .immediate();
   }
 
-  openIssue(opts: { project: string; severity: IssueRow["severity"]; title: string; evidence?: string; actor?: string }): number {
+  openIssue(opts: {
+    project: string;
+    severity: IssueRow["severity"];
+    title: string;
+    evidence?: string;
+    actor?: string;
+    clientEventId?: string;
+  }): number {
     assertProject(opts.project);
     if (!["info", "warn", "error"].includes(opts.severity)) throw new Error(`Invalid severity: ${JSON.stringify(opts.severity)}`);
     const title = clip(opts.title.trim(), 500, "title");
@@ -359,6 +415,11 @@ export class Store {
     const evidence = opts.evidence ? clip(opts.evidence, 8000, "evidence") : null;
     return this.db
       .transaction(() => {
+        if (opts.clientEventId) {
+          const seen = this.eventByClientId(opts.clientEventId);
+          const prior = (seen?.payload as { issue_id?: number } | undefined)?.issue_id;
+          if (seen && typeof prior === "number") return prior;
+        }
         const res = this.db
           .query("INSERT INTO issues (project, severity, title, evidence, created_ts) VALUES (?, ?, ?, ?, ?)")
           .run(opts.project, opts.severity, title, evidence, this.nowIso());
@@ -369,6 +430,7 @@ export class Store {
           type: "issue",
           summary: title,
           payload: { issue_id: id, severity: opts.severity },
+          clientEventId: opts.clientEventId,
         });
         return id;
       })
