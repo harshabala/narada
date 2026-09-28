@@ -1,0 +1,327 @@
+import AppKit
+import SwiftUI
+
+struct VisualEffect: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .popover
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
+    }
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        nsView.material = material
+    }
+}
+
+struct VeenaSwapShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.width * 0.16, y: rect.height * 0.34))
+        p.addCurve(
+            to: CGPoint(x: rect.width * 0.84, y: rect.height * 0.66),
+            control1: CGPoint(x: rect.width * 0.38, y: rect.height * 0.02),
+            control2: CGPoint(x: rect.width * 0.62, y: rect.height * 0.98)
+        )
+        p.move(to: CGPoint(x: rect.width * 0.16, y: rect.height * 0.66))
+        p.addCurve(
+            to: CGPoint(x: rect.width * 0.84, y: rect.height * 0.34),
+            control1: CGPoint(x: rect.width * 0.38, y: rect.height * 0.98),
+            control2: CGPoint(x: rect.width * 0.62, y: rect.height * 0.02)
+        )
+        return p
+    }
+}
+
+struct VeenaMark: View {
+    var size: CGFloat = 28
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: NaradaTheme.markCorner, style: .continuous)
+                .fill(NaradaTheme.accent)
+            VeenaSwapShape()
+                .stroke(Color.white, style: StrokeStyle(lineWidth: 1.85, lineCap: .round))
+                .frame(width: size * 0.68, height: size * 0.68)
+            Circle()
+                .fill(Color.white)
+                .frame(width: 3, height: 3)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+struct ObsidianShard: View {
+    var body: some View {
+        ZStack {
+            Diamond()
+                .fill(Color.primary.opacity(0.55))
+            Diamond()
+                .fill(Color.white.opacity(0.28))
+                .scaleEffect(x: 0.42, y: 0.38)
+                .offset(x: -1.2, y: -1.6)
+        }
+        .frame(width: 10, height: 14)
+        .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
+        .accessibilityHidden(true)
+    }
+}
+
+struct Diamond: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        p.addLine(to: CGPoint(x: rect.minX, y: rect.midY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+struct KolamRule: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<3, id: \.self) { _ in
+                Circle()
+                    .fill(NaradaTheme.accent.opacity(0.75))
+                    .frame(width: 2, height: 2)
+            }
+            Rectangle()
+                .fill(Color.primary.opacity(0.10))
+                .frame(height: 1)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 2)
+        .padding(.bottom, 8)
+    }
+}
+
+func menubarMarkImage() -> NSImage {
+    let size = NSSize(width: 18, height: 18)
+    let image = NSImage(size: size, flipped: false) { rect in
+        let inset = rect.insetBy(dx: 2, dy: 2)
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: inset.minX, y: inset.minY + inset.height * 0.28))
+        path.curve(
+            to: NSPoint(x: inset.maxX, y: inset.minY + inset.height * 0.72),
+            controlPoint1: NSPoint(x: inset.minX + inset.width * 0.32, y: inset.maxY + 1),
+            controlPoint2: NSPoint(x: inset.minX + inset.width * 0.68, y: inset.minY - 1)
+        )
+        path.move(to: NSPoint(x: inset.minX, y: inset.minY + inset.height * 0.72))
+        path.curve(
+            to: NSPoint(x: inset.maxX, y: inset.minY + inset.height * 0.28),
+            controlPoint1: NSPoint(x: inset.minX + inset.width * 0.32, y: inset.minY - 1),
+            controlPoint2: NSPoint(x: inset.minX + inset.width * 0.68, y: inset.maxY + 1)
+        )
+        path.lineCapStyle = .round
+        path.lineWidth = 1.4
+        NSColor.black.setStroke()
+        path.stroke()
+        let bindu = NSBezierPath(ovalIn: NSRect(x: rect.midX - 1.1, y: rect.midY - 1.1, width: 2.2, height: 2.2))
+        NSColor.black.setFill()
+        bindu.fill()
+        return true
+    }
+    image.isTemplate = true
+    return image
+}
+
+struct StatusBadge: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let status: ProjectStatus
+    var attention: Bool = false
+
+    private var ink: Color {
+        NaradaTheme.statusInk(for: status, colorScheme: colorScheme)
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(status.color)
+                .frame(width: attention ? 7 : 6, height: attention ? 7 : 6)
+            Text(status.label)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(ink)
+        }
+        .padding(.horizontal, attention ? 11 : 9)
+        .padding(.vertical, attention ? 6 : 4)
+        .background(Capsule(style: .continuous).fill(status.color.opacity(attention ? 0.18 : 0.12)))
+        .fixedSize()
+    }
+}
+
+struct AttentionBadge: View {
+    let count: Int
+
+    var body: some View {
+        if count > 0 {
+            Text("\(count)")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1)
+                .background(Capsule().fill(NaradaTheme.accent))
+        }
+    }
+}
+
+struct MetricChip: View {
+    let label: String
+    let value: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(label)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.primary)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(
+            RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+        )
+    }
+}
+
+struct FilterPill: View {
+    let title: String
+    let isSelected: Bool
+    var count: Int? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(title)
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                if let count = count, count > 0 {
+                    AttentionBadge(count: count)
+                }
+            }
+            .padding(.horizontal, NaradaTheme.spaceSm)
+            .padding(.vertical, NaradaTheme.spaceXs)
+            .background(
+                Capsule()
+                    .fill(isSelected ? NaradaTheme.accent.opacity(0.15) : Color.primary.opacity(0.05))
+            )
+            .foregroundStyle(isSelected ? NaradaTheme.accent : Color.secondary)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct NaradaFocusRing: ViewModifier {
+    var isFocused: Bool
+    var cornerRadius: CGFloat = NaradaTheme.radiusMd
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(isFocused ? NaradaTheme.accent : Color.clear, lineWidth: 2)
+            )
+    }
+}
+
+extension View {
+    func naradaFocusRing(isFocused: Bool, cornerRadius: CGFloat = NaradaTheme.radiusMd) -> some View {
+        modifier(NaradaFocusRing(isFocused: isFocused, cornerRadius: cornerRadius))
+    }
+}
+
+enum ActionKind { case primary, secondary, ghost }
+
+struct ActionButton: View {
+    let title: String
+    let systemName: String
+    let kind: ActionKind
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Image(systemName: systemName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
+                    .padding(2)
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .padding(.horizontal, 10)
+            .frame(height: NaradaTheme.buttonHeight)
+        }
+        .buttonStyle(NaradaActionStyle(kind: kind))
+        .focusable()
+    }
+}
+
+struct NaradaActionStyle: ButtonStyle {
+    let kind: ActionKind
+    @Environment(\.isFocused) private var isFocused: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        configuration.label
+            .foregroundStyle(kind == .primary ? Color.white : Color.primary.opacity(0.9))
+            .background(
+                RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
+                    .fill(fill(pressed: pressed))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
+                    .stroke(isFocused ? (kind == .primary ? Color.white : NaradaTheme.accent) : (kind == .primary ? Color.clear : Color.primary.opacity(0.12)), lineWidth: isFocused ? 2 : 1)
+            )
+            .scaleEffect((pressed && !reduce) ? 0.97 : 1)
+            .animation(reduce ? nil : .easeOut(duration: 0.12), value: pressed)
+            .animation(.easeInOut(duration: 0.1), value: isFocused)
+    }
+
+    private func fill(pressed: Bool) -> Color {
+        switch kind {
+        case .primary:
+            return pressed ? NaradaTheme.accentPressed : NaradaTheme.accent
+        case .secondary:
+            return Color.primary.opacity(0.07)
+        case .ghost:
+            return Color.primary.opacity(0.04)
+        }
+    }
+}
+
+struct IconButton: View {
+    let systemName: String
+    let help: String
+    let action: () -> Void
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
+                .padding(7)
+                .background(
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
+                        .fill(Color.primary.opacity(0.06))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
+                        .stroke(isFocused ? NaradaTheme.accent : Color.primary.opacity(0.10), lineWidth: isFocused ? 2 : 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .focusable()
+        .focused($isFocused)
+        .help(help)
+        .accessibilityLabel(help)
+        .animation(.easeInOut(duration: 0.1), value: isFocused)
+    }
+}

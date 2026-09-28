@@ -17,8 +17,10 @@ import {
   listProjects,
   logProgress,
   archiveProject,
+  vaultAutoCommit,
   withFileLockSync,
 } from "./vault.ts";
+import { getBridgeToken, guardRequest } from "./security.ts";
 
 const tmpRoot = () => fs.mkdtempSync(path.join(os.tmpdir(), "narada-vault-"));
 
@@ -153,7 +155,7 @@ describe("adoptProject", () => {
   beforeEach(() => {
     vault = tmpRoot();
     repo = fs.mkdtempSync(path.join(os.tmpdir(), "narada-repo-"));
-    fs.mkdirSync(path.join(repo, ".git"));
+    spawnSync("git", ["init", "-q", repo]);
   });
   afterEach(() => {
     fs.rmSync(vault, { recursive: true, force: true });
@@ -173,8 +175,10 @@ describe("adoptProject", () => {
     expect(listProjects(vault)).toHaveLength(1);
 
     const postCommit = fs.readFileSync(path.join(repo, ".git/hooks/post-commit"), "utf-8");
-    expect(postCommit).toContain("progress \"Beta\"");
-    expect(postCommit).toContain("Beta");
+    expect(postCommit).toContain('progress "$P"');
+    expect(postCommit).not.toContain("Beta");
+    const recorded = spawnSync("git", ["-C", repo, "config", "--local", "--get", "narada.project"], { encoding: "utf-8" });
+    expect(recorded.stdout.trim()).toBe("Beta");
     const stat = fs.statSync(path.join(repo, ".git/hooks/post-commit"));
     expect(stat.mode & 0o111).toBeGreaterThan(0);
 
@@ -202,7 +206,7 @@ describe("adoptProject", () => {
     expect(listProjects(vault)).toHaveLength(1);
 
     const postCommit = fs.readFileSync(path.join(repo, ".git/hooks/post-commit"), "utf-8");
-    const occurrences = postCommit.split('progress "Delta"').length - 1;
+    const occurrences = postCommit.split('progress "$P"').length - 1;
     expect(occurrences).toBe(1);
   });
 
@@ -212,7 +216,7 @@ describe("adoptProject", () => {
     adoptProject({ repoPath: repo, projectName: "Epsilon", vaultPath: vault });
     const postCommit = fs.readFileSync(path.join(repo, ".git/hooks/post-commit"), "utf-8");
     expect(postCommit).toContain("echo custom-hook");
-    expect(postCommit).toContain('progress "Epsilon"');
+    expect(postCommit).toContain('progress "$P"');
   });
 
   test("appends to an existing AGENTS.md without clobbering prior content", () => {
@@ -317,5 +321,184 @@ describe("addSnapshot", () => {
     expect(timeline).toContain("menubar popover after polish");
     expect(timeline).toContain("](screenshots/");
     expect(timeline).toContain("Grok");
+  });
+});
+
+describe("vaultAutoCommit inside a git hook environment", () => {
+  const git = (cwd: string, args: string[], env: NodeJS.ProcessEnv = process.env) =>
+    spawnSync("git", args, { cwd, encoding: "utf-8", env });
+
+  test("does not stage vault files into the calling worktree's index", () => {
+    const root = tmpRoot();
+    const bystander = path.join(root, "bystander");
+    const worktree = path.join(root, "bystander-wt");
+    const vault = path.join(root, "vault");
+    fs.mkdirSync(bystander);
+    fs.mkdirSync(vault);
+    git(bystander, ["init", "-q"]);
+    git(bystander, ["config", "user.email", "t@example.com"]);
+    git(bystander, ["config", "user.name", "t"]);
+    fs.writeFileSync(path.join(bystander, "a.txt"), "a\n");
+    git(bystander, ["add", "a.txt"]);
+    git(bystander, ["commit", "-q", "-m", "init"]);
+    git(bystander, ["worktree", "add", "-q", worktree, "-b", "wt"]);
+
+    const worktreeIndex = git(worktree, ["rev-parse", "--path-format=absolute", "--git-path", "index"]).stdout.trim();
+    fs.mkdirSync(path.join(vault, "Proj"));
+    fs.writeFileSync(path.join(vault, "Proj", "01-Dashboard.md"), "# dash\n");
+
+    const saved = { ...process.env };
+    process.env.GIT_INDEX_FILE = worktreeIndex;
+    process.env.GIT_DIR = path.join(bystander, ".git", "worktrees", "bystander-wt");
+    process.env.GIT_PREFIX = "";
+    delete process.env.NARADA_SKIP_VAULT_GIT;
+    try {
+      vaultAutoCommit(vault, "auto: Proj 01-Dashboard.md");
+    } finally {
+      for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+      Object.assign(process.env, saved);
+    }
+
+    const vaultLog = git(vault, ["log", "--oneline"]).stdout;
+    expect(vaultLog).toContain("auto: Proj 01-Dashboard.md");
+    const staged = git(worktree, ["diff", "--cached", "--name-only"]);
+    expect(staged.status).toBe(0);
+    expect(staged.stdout.trim()).toBe("");
+    expect(git(worktree, ["status", "--short"]).stdout.trim()).toBe("");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  test("installed post-commit hook strips inherited git environment", () => {
+    const repo = tmpRoot();
+    git(repo, ["init", "-q"]);
+    adoptProject({ repoPath: repo, projectName: "HookEnv", vaultPath: tmpRoot() });
+    const hook = fs.readFileSync(path.join(repo, ".git/hooks/post-commit"), "utf-8");
+    expect(hook).toContain("env -u GIT_INDEX_FILE");
+    fs.rmSync(repo, { recursive: true, force: true });
+  });
+});
+
+describe("input hardening", () => {
+  const hostile = [
+    'x"; touch PWNED; echo "',
+    "$(touch PWNED)",
+    "`touch PWNED`",
+    "a\nb",
+    "a;b",
+    "a'b",
+    "a:b",
+    ".hidden",
+    "-rf",
+    "a".repeat(65),
+    "../x",
+    "",
+    "   ",
+  ];
+
+  test("getProjectDir rejects hostile names and accepts real ones", () => {
+    const vault = tmpRoot();
+    for (const name of hostile) {
+      expect(() => getProjectDir(name, vault)).toThrow();
+    }
+    for (const name of ["AI-Workflow-Automation", "Narada", "My Project 2", "a.b_c-d", "test-e2e-cli-temp"]) {
+      expect(() => getProjectDir(name, vault)).not.toThrow();
+    }
+    fs.rmSync(vault, { recursive: true, force: true });
+  });
+
+  test("adoptProject refuses hostile names before touching the repo", () => {
+    const vault = tmpRoot();
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), "narada-hostile-"));
+    spawnSync("git", ["init", "-q", repo]);
+    for (const name of hostile) {
+      expect(() => adoptProject({ repoPath: repo, projectName: name, vaultPath: vault })).toThrow();
+    }
+    expect(fs.existsSync(path.join(repo, ".git/hooks/post-commit"))).toBe(false);
+    expect(fs.existsSync(path.join(repo, "AGENTS.md"))).toBe(false);
+    fs.rmSync(vault, { recursive: true, force: true });
+    fs.rmSync(repo, { recursive: true, force: true });
+  });
+
+  test("an installed hook never executes data from the recorded project name", () => {
+    const vault = tmpRoot();
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), "narada-hook-"));
+    spawnSync("git", ["init", "-q", repo]);
+    adoptProject({ repoPath: repo, projectName: "Kappa", vaultPath: vault });
+    spawnSync("git", ["-C", repo, "config", "--local", "narada.project", 'x"; touch PWNED; echo "']);
+    for (const hook of ["post-commit", "pre-push"]) {
+      spawnSync("sh", [path.join(repo, ".git/hooks", hook)], { cwd: repo, encoding: "utf-8" });
+    }
+    expect(fs.existsSync(path.join(repo, "PWNED"))).toBe(false);
+    fs.rmSync(vault, { recursive: true, force: true });
+    fs.rmSync(repo, { recursive: true, force: true });
+  });
+
+  test("re-running adopt upgrades a legacy hook that interpolated the name", () => {
+    const vault = tmpRoot();
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), "narada-legacy-"));
+    spawnSync("git", ["init", "-q", repo]);
+    const legacy = '#!/bin/sh\n# >>> narada adopt >>>\nnarada progress "Old"; touch PWNED\n# <<< narada adopt <<<\n';
+    fs.writeFileSync(path.join(repo, ".git/hooks/post-commit"), legacy, { mode: 0o755 });
+    adoptProject({ repoPath: repo, projectName: "Lambda", vaultPath: vault });
+    const upgraded = fs.readFileSync(path.join(repo, ".git/hooks/post-commit"), "utf-8");
+    expect(upgraded).not.toContain("touch PWNED");
+    expect(upgraded).toContain('progress "$P"');
+    fs.rmSync(vault, { recursive: true, force: true });
+    fs.rmSync(repo, { recursive: true, force: true });
+  });
+});
+
+describe("bridge request guard", () => {
+  const PORT = 4040;
+  const token = "t".repeat(64);
+  const mk = (pathname: string, init: { method?: string; headers?: Record<string, string> } = {}) =>
+    new Request(`http://127.0.0.1:${PORT}${pathname}`, {
+      method: init.method ?? "GET",
+      headers: { host: `127.0.0.1:${PORT}`, ...(init.headers ?? {}) },
+    });
+  const auth = { authorization: `Bearer ${token}` };
+  const status = (r: Response | null) => (r ? r.status : 200);
+
+  test("requires the bearer token on /api/*", () => {
+    expect(status(guardRequest(mk("/api/projects"), PORT, token))).toBe(401);
+    expect(status(guardRequest(mk("/api/projects", { headers: { authorization: "Bearer nope" } }), PORT, token))).toBe(401);
+    expect(status(guardRequest(mk("/api/events"), PORT, token))).toBe(401);
+    expect(status(guardRequest(mk("/api/projects", { headers: auth }), PORT, token))).toBe(200);
+  });
+
+  test("/health is open for the menubar probe but still origin- and host-checked", () => {
+    expect(status(guardRequest(mk("/health"), PORT, token))).toBe(200);
+    expect(status(guardRequest(mk("/health", { headers: { origin: "https://evil.example" } }), PORT, token))).toBe(403);
+  });
+
+  test("rejects a foreign Host (DNS rebinding) and a foreign Origin", () => {
+    expect(status(guardRequest(mk("/api/projects", { headers: { ...auth, host: "evil.example:4040" } }), PORT, token))).toBe(403);
+    expect(status(guardRequest(mk("/api/projects", { headers: { ...auth, origin: "https://evil.example" } }), PORT, token))).toBe(403);
+    expect(status(guardRequest(mk("/api/projects", { headers: { ...auth, origin: `http://127.0.0.1:${PORT}` } }), PORT, token))).toBe(200);
+  });
+
+  test("POST must be JSON (multipart only for /api/snapshot)", () => {
+    const post = (p: string, type: string) => guardRequest(mk(p, { method: "POST", headers: { ...auth, "content-type": type } }), PORT, token);
+    expect(status(post("/api/init", "text/plain"))).toBe(415);
+    expect(status(post("/api/init", "application/x-www-form-urlencoded"))).toBe(415);
+    expect(status(post("/api/init", "application/json"))).toBe(200);
+    expect(status(post("/api/init", "multipart/form-data; boundary=x"))).toBe(415);
+    expect(status(post("/api/snapshot", "multipart/form-data; boundary=x"))).toBe(200);
+  });
+
+  test("bridge token is created once with owner-only permissions", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "narada-home-"));
+    const prev = process.env.NARADA_HOME;
+    process.env.NARADA_HOME = home;
+    try {
+      const first = getBridgeToken();
+      expect(first).toMatch(/^[0-9a-f]{64}$/);
+      expect(getBridgeToken()).toBe(first);
+      expect(fs.statSync(path.join(home, "token")).mode & 0o077).toBe(0);
+    } finally {
+      if (prev === undefined) delete process.env.NARADA_HOME;
+      else process.env.NARADA_HOME = prev;
+      fs.rmSync(home, { recursive: true, force: true });
+    }
   });
 });

@@ -38,9 +38,9 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.0.0</string>
+  <string>1.1.0</string>
   <key>CFBundleVersion</key>
-  <string>1</string>
+  <string>2</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
   <key>LSUIElement</key>
@@ -53,6 +53,17 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
   <string>Narada notifies you when a project is blocked or a handoff goes stale.</string>
   <key>NSUserNotificationsUsageDescription</key>
   <string>Narada notifies you when a project is blocked or a handoff goes stale.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>com.harshabalakrishnan.Narada</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>narada</string>
+      </array>
+    </dict>
+  </array>
 </dict>
 </plist>
 PLIST

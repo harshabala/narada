@@ -69,6 +69,16 @@ bun run test_suite.ts
 
 The HTTP bridge binds **only** to `127.0.0.1`. `narada doctor` and the test suite both fail if that ever regresses.
 
+### Bridge security
+
+Every `/api/*` request needs `Authorization: Bearer <token>`; the token lives in `~/.narada/token` (mode 600, created on first start). The bridge also rejects any `Host` other than `127.0.0.1:<port>` / `localhost:<port>` (DNS rebinding), any foreign `Origin` (browser CSRF), and any POST that is not `application/json` (multipart is allowed only on `/api/snapshot`). `/health` is unauthenticated and returns only `{name,status}`. `narada adopt` and server-side `imagePath` are CLI/MCP-stdio only, never HTTP.
+
+```bash
+curl -H "Authorization: Bearer $(cat ~/.narada/token)" http://127.0.0.1:4040/api/projects
+```
+
+Project names are limited to 1-64 characters of letters, digits, space, `.`, `_`, `-` (must start with a letter or digit); git hooks read the name from `git config --local narada.project`, never from interpolated script text. `narada doctor` checks the token permissions, auth, and Origin enforcement.
+
 ## Layout
 
 - `lib/vault.ts` — path safety, templates, atomic writes, file lock

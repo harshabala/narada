@@ -66,7 +66,7 @@ Commands:
   narada adopt <repo-path> <project-name>                   Install a git hook that auto-logs commits
   narada search <query>                                     Search project history (QMD if installed, else grep)
   narada snapshot <name> --image <path> --caption <text>    Append a screenshot to 03-Timeline.md
-  narada doctor                                             Check vault, bun, and :4040 bind
+  narada doctor                                             Check vault, bun, and local bridge bind
 `);
 }
 

@@ -4,12 +4,14 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import { assertLocalhostBind, getProjectDir } from "./lib/vault.ts";
+import { getBridgeToken } from "./lib/security.ts";
 
 const DEFAULT_VAULT_PATH =
   process.env.OBSIDIAN_VAULT_PATH ||
   path.join(os.homedir(), "Library/Mobile Documents/iCloud~md~obsidian/Documents");
 const PROJECTS_DIR = path.join(DEFAULT_VAULT_PATH, "My Projects");
 const CLI_PATH = path.join(import.meta.dir, "cli.ts");
+const AUTH = { Authorization: `Bearer ${getBridgeToken()}` };
 const BRIDGE_URL = process.env.NARADA_BRIDGE_URL || "http://127.0.0.1:4040";
 const IS_CI = process.env.CI === "true" || process.env.CI === "1";
 
@@ -180,7 +182,7 @@ async function runAllTests() {
   try {
     const initHttpRes = await fetch(`${BRIDGE_URL}/api/init`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...AUTH },
       body: JSON.stringify({ projectName: TEST_PROJ_HTTP, goal: "HTTP API Initialized Goal" }),
     });
     const initHttpData = await initHttpRes.json();
@@ -190,7 +192,7 @@ async function runAllTests() {
   }
 
   try {
-    const projRes = await fetch(`${BRIDGE_URL}/api/projects`);
+    const projRes = await fetch(`${BRIDGE_URL}/api/projects`, { headers: AUTH });
     const projData = await projRes.json();
     const found = projData.projects?.some((p: { name: string }) => p.name === TEST_PROJ_HTTP);
     assert(projRes.status === 200 && found, "HTTP: GET /api/projects lists newly created project");
@@ -199,7 +201,7 @@ async function runAllTests() {
   }
 
   try {
-    const ctxRes = await fetch(`${BRIDGE_URL}/api/context?project=${TEST_PROJ_HTTP}`);
+    const ctxRes = await fetch(`${BRIDGE_URL}/api/context?project=${TEST_PROJ_HTTP}`, { headers: AUTH });
     const ctxData = await ctxRes.json();
     assert(ctxRes.status === 200 && ctxData.prd.includes("HTTP API Initialized Goal"), "HTTP: GET /api/context returns valid PRD");
   } catch (e) {
@@ -209,7 +211,7 @@ async function runAllTests() {
   try {
     const progHttpRes = await fetch(`${BRIDGE_URL}/api/progress`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...AUTH },
       body: JSON.stringify({
         projectName: TEST_PROJ_HTTP,
         agentName: "HTTP-Agent",
@@ -227,7 +229,7 @@ async function runAllTests() {
   try {
     const handoffHttpRes = await fetch(`${BRIDGE_URL}/api/handoff`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...AUTH },
       body: JSON.stringify({
         projectName: TEST_PROJ_HTTP,
         toAgent: "Reviewer",
@@ -243,16 +245,48 @@ async function runAllTests() {
   }
 
   try {
-    const badReq = await fetch(`${BRIDGE_URL}/api/context?project=..`);
+    const badReq = await fetch(`${BRIDGE_URL}/api/context?project=..`, { headers: AUTH });
     assert(badReq.status === 400 || badReq.status === 404, "HTTP Security: Path traversal (?project=..) rejected with 400/404");
   } catch (e) {
     assert(false, "HTTP Security: Path traversal", e);
   }
 
+  try {
+    const healthRes2 = await fetch(`${BRIDGE_URL}/health`);
+    const healthData2 = await healthRes2.json();
+    assert(!("vaultPath" in healthData2) && !("port" in healthData2), "HTTP Security: /health does not leak vault path");
+    const noAuth = await fetch(`${BRIDGE_URL}/api/projects`);
+    assert(noAuth.status === 401, "HTTP Security: /api/projects without token is 401");
+    const badAuth = await fetch(`${BRIDGE_URL}/api/projects`, { headers: { Authorization: "Bearer wrong" } });
+    assert(badAuth.status === 401, "HTTP Security: wrong token is 401");
+    const foreign = await fetch(`${BRIDGE_URL}/api/projects`, { headers: { ...AUTH, Origin: "https://evil.example" } });
+    assert(foreign.status === 403, "HTTP Security: foreign Origin is 403 even with a valid token");
+    const plain = await fetch(`${BRIDGE_URL}/api/archive`, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain", ...AUTH },
+      body: JSON.stringify({ projectName: "__no_such_project__" }),
+    });
+    assert(plain.status === 415, "HTTP Security: text/plain POST (CSRF simple request) is 415");
+    const adopt = await fetch(`${BRIDGE_URL}/api/adopt`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...AUTH },
+      body: JSON.stringify({ repoPath: "/tmp", projectName: "x" }),
+    });
+    assert(adopt.status === 404, "HTTP Security: /api/adopt is not exposed over HTTP");
+    const hostile = await fetch(`${BRIDGE_URL}/api/init`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...AUTH },
+      body: JSON.stringify({ projectName: 'x"; touch PWNED; echo "', goal: "nope" }),
+    });
+    assert(hostile.status === 400, "HTTP Security: hostile project name is rejected with 400");
+  } catch (e) {
+    assert(false, "HTTP Security checks", e);
+  }
+
   console.log("\n▶ 3. Testing Real-time SSE Stream & File Watcher");
 
   try {
-    const sseResponse = await fetch(`${BRIDGE_URL}/api/events`);
+    const sseResponse = await fetch(`${BRIDGE_URL}/api/events`, { headers: AUTH });
     assert(sseResponse.status === 200, "SSE: Connection established with HTTP 200");
     const reader = sseResponse.body?.getReader();
     if (reader) {

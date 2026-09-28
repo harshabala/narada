@@ -3,7 +3,6 @@ import * as path from "node:path";
 import {
   DEFAULT_VAULT_PATH,
   addSnapshot,
-  adoptProject,
   archiveProject,
   createHandoff,
   getContext,
@@ -15,9 +14,11 @@ import {
   reindexQmd,
   searchVault,
 } from "./lib/vault.ts";
+import { getBridgeToken, guardRequest } from "./lib/security.ts";
 
 const textEncoder = new TextEncoder();
 const PORT = Number(process.env.PORT) || 4040;
+const BRIDGE_TOKEN = getBridgeToken();
 
 interface SSEClient {
   id: number;
@@ -97,9 +98,6 @@ function json(data: unknown, status = 200, extra: Record<string, string> = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
       "Content-Type": "application/json",
       ...extra,
     },
@@ -119,17 +117,17 @@ const server = Bun.serve({
   port: PORT,
   hostname: "127.0.0.1",
   async fetch(req) {
+    const blocked = guardRequest(req, PORT, BRIDGE_TOKEN);
+    if (blocked) return blocked;
+
     const url = new URL(req.url);
     const pathname = url.pathname;
     const headers = {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
       "Content-Type": "application/json",
     };
 
     if (req.method === "OPTIONS") {
-      return new Response(null, { headers });
+      return new Response(null, { status: 204, headers });
     }
 
     if (pathname === "/api/events" && req.method === "GET") {
@@ -161,32 +159,12 @@ const server = Bun.serve({
           "Content-Type": "text/event-stream",
           "Cache-Control": "no-cache",
           Connection: "keep-alive",
-          "Access-Control-Allow-Origin": "*",
         },
       });
     }
 
     if (pathname === "/" || pathname === "/health") {
-      return json({
-        name: "narada-bridge",
-        status: "active",
-        port: PORT,
-        vaultPath: DEFAULT_VAULT_PATH,
-        connectedSSEClients: sseClients.size,
-        endpoints: [
-          "/api/projects (GET)",
-          "/api/context?project=<name> (GET)",
-          "/api/handoff?project=<name> (GET)",
-          "/api/events (GET SSE)",
-          "/api/progress (POST)",
-          "/api/handoff (POST)",
-          "/api/init (POST)",
-          "/api/archive (POST)",
-          "/api/search?q= (GET)",
-          "/api/snapshot (POST)",
-          "/api/adopt (POST)",
-        ],
-      });
+      return json({ name: "narada-bridge", status: "active" });
     }
 
     try {
@@ -273,14 +251,6 @@ const server = Bun.serve({
         return json({ success: true, ...result });
       }
 
-      if (pathname === "/api/adopt" && req.method === "POST") {
-        const body = await req.json();
-        const { repoPath, projectName } = body;
-        if (!repoPath || !projectName) return json({ error: "Missing 'repoPath' or 'projectName'" }, 400);
-        const result = adoptProject({ repoPath, projectName });
-        return json({ success: true, ...result });
-      }
-
       if (pathname === "/api/search" && req.method === "GET") {
         const q = url.searchParams.get("q") || url.searchParams.get("query");
         if (!q) return json({ error: "Missing 'q' query parameter" }, 400);
@@ -307,10 +277,10 @@ const server = Bun.serve({
           return json({ success: true, ...result });
         }
         const body = await req.json();
-        const { projectName, caption, agentName, imageBase64, imagePath } = body;
+        const { projectName, caption, agentName, imageBase64 } = body;
         if (!projectName || !caption) return json({ error: "Missing projectName or caption" }, 400);
-        if (!imageBase64 && !imagePath) return json({ error: "Missing imageBase64 or imagePath" }, 400);
-        const result = addSnapshot({ projectName, caption, agentName, imageBase64, imagePath });
+        if (!imageBase64) return json({ error: "Missing imageBase64 (server-side file paths are not accepted over HTTP; use the CLI or MCP)" }, 400);
+        const result = addSnapshot({ projectName, caption, agentName, imageBase64 });
         return json({ success: true, ...result });
       }
     } catch (err: any) {

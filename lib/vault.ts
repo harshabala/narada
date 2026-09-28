@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { PROJECT_NAME_RE, tokenPath } from "./security.ts";
 
 export const DEFAULT_VAULT_PATH =
   process.env.OBSIDIAN_VAULT_PATH ||
@@ -154,15 +155,28 @@ function findProjectsDirFromFile(filePath: string): string | null {
   return resolved.slice(0, end);
 }
 
+/**
+ * Environment for git commands run against the vault. Any GIT_* variables are
+ * dropped: when Narada is invoked from a git hook (commit, merge) in another
+ * repo, git exports GIT_INDEX_FILE (absolute inside linked worktrees), and
+ * inheriting it makes vault operations stage files into that repo's index.
+ */
+function vaultGitEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (!key.startsWith("GIT_")) env[key] = value;
+  }
+  return { ...env, ...extra };
+}
+
 function gitIn(dir: string, args: string[]) {
   return spawnSync("git", args, {
     cwd: dir,
     encoding: "utf-8",
-    env: {
-      ...process.env,
+    env: vaultGitEnv({
       GIT_DIR: path.join(dir, ".git"),
       GIT_WORK_TREE: dir,
-    },
+    }),
   });
 }
 
@@ -174,7 +188,7 @@ export function ensureVaultGit(projectsDir: string): void {
     spawnSync("git", ["init"], {
       cwd: projectsDir,
       encoding: "utf-8",
-      env: { ...process.env, GIT_DIR: undefined, GIT_WORK_TREE: undefined },
+      env: vaultGitEnv(),
     });
     gitIn(projectsDir, ["config", "user.name", "Narada"]);
     gitIn(projectsDir, ["config", "user.email", "narada@localhost"]);
@@ -274,7 +288,12 @@ export function getProjectDir(
   if (/[/\\]|\.\./.test(projectName)) {
     throw new Error(`Path traversal attempt detected in project name: "${projectName}"`);
   }
-  const sanitized = projectName.trim().replace(/[/\\:]/g, "-").replace(/^\.+/, "");
+  if (!PROJECT_NAME_RE.test(projectName.trim())) {
+    throw new Error(
+      `Invalid project name: ${JSON.stringify(projectName)}. Use 1-64 characters: letters, digits, spaces, dot, underscore, hyphen; must start with a letter or digit.`,
+    );
+  }
+  const sanitized = projectName.trim();
   if (!sanitized || sanitized === "." || sanitized === ".." || sanitized === ARCHIVE_DIR_NAME) {
     throw new Error(`Invalid project name: "${projectName}"`);
   }
@@ -863,27 +882,37 @@ function naradaBinPath(): string {
   return path.join(os.homedir(), ".local/bin/narada");
 }
 
-function postCommitHookBody(projectName: string): string {
-  const bin = naradaBinPath();
+function shellSingleQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+const HOOK_PROJECT_LOOKUP = `P="$(git config --local --get narada.project 2>/dev/null)"`;
+
+function postCommitHookBody(): string {
+  const bin = shellSingleQuote(naradaBinPath());
   return `${HOOK_MARKER_START}
-if command -v "${bin}" >/dev/null 2>&1 || [ -x "${bin}" ]; then
-  "${bin}" progress "${projectName}" \\
-    --agent "$(git config user.name || echo unknown)" \\
-    --status in_progress \\
-    --summary "$(git log -1 --pretty=%s)" \\
-    --focus "$(git log -1 --pretty=%s)" \\
+${HOOK_PROJECT_LOOKUP}
+if [ -n "$P" ] && [ -x ${bin} ]; then
+  env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE -u GIT_PREFIX -u GIT_COMMON_DIR \\
+    -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \\
+    ${bin} progress "$P" \\
+    --agent="$(git config user.name || echo unknown)" \\
+    --status=in_progress \\
+    --summary="$(git log -1 --pretty=%s)" \\
+    --focus="$(git log -1 --pretty=%s)" \\
     >/dev/null 2>&1 || echo "narada: progress log failed (bridge/binary unavailable)" >&2
 fi
 ${HOOK_MARKER_END}
 `;
 }
 
-function prePushHookBody(projectName: string): string {
-  const bin = naradaBinPath();
+function prePushHookBody(): string {
+  const bin = shellSingleQuote(naradaBinPath());
   return `${HOOK_MARKER_START}
-if command -v "${bin}" >/dev/null 2>&1 || [ -x "${bin}" ]; then
-  if ! "${bin}" latest-handoff "${projectName}" 2>/dev/null | grep -q "ACTIVE HANDOFF"; then
-    echo "⚠️  Narada handoff for ${projectName} hasn't been updated. Consider narada handoff before pushing." >&2
+${HOOK_PROJECT_LOOKUP}
+if [ -n "$P" ] && [ -x ${bin} ]; then
+  if ! ${bin} latest-handoff "$P" 2>/dev/null | grep -q "ACTIVE HANDOFF"; then
+    echo "⚠️  Narada handoff for $P hasn't been updated. Consider narada handoff before pushing." >&2
   fi
 fi
 true
@@ -959,21 +988,34 @@ export function adoptProject(opts: {
     throw new Error(`"${repoPath}" is not a git repository (no .git directory found).`);
   }
 
+  if (!PROJECT_NAME_RE.test(opts.projectName)) {
+    throw new Error(
+      `Invalid project name: ${JSON.stringify(opts.projectName)}. Use 1-64 characters: letters, digits, spaces, dot, underscore, hyphen; must start with a letter or digit.`,
+    );
+  }
+
   const init = initProject({ projectName: opts.projectName, vaultPath: opts.vaultPath });
+
+  const setName = spawnSync("git", ["-C", repoPath, "config", "--local", "narada.project", opts.projectName], {
+    encoding: "utf-8",
+  });
+  if (setName.status !== 0) {
+    throw new Error(`Could not record the project name in "${repoPath}" (is it a valid git repository?): ${(setName.stderr || "").trim()}`);
+  }
 
   const huskyDir = path.join(repoPath, ".husky");
   const useHusky = fs.existsSync(huskyDir);
   const hooksInstalled: string[] = [];
 
   if (useHusky) {
-    installHookScript(path.join(huskyDir, "post-commit"), postCommitHookBody(opts.projectName));
-    installHookScript(path.join(huskyDir, "pre-push"), prePushHookBody(opts.projectName));
+    installHookScript(path.join(huskyDir, "post-commit"), postCommitHookBody());
+    installHookScript(path.join(huskyDir, "pre-push"), prePushHookBody());
     hooksInstalled.push(path.join(huskyDir, "post-commit"), path.join(huskyDir, "pre-push"));
   } else {
     const hooksDir = path.join(repoPath, ".git", "hooks");
     fs.mkdirSync(hooksDir, { recursive: true });
-    installHookScript(path.join(hooksDir, "post-commit"), postCommitHookBody(opts.projectName));
-    installHookScript(path.join(hooksDir, "pre-push"), prePushHookBody(opts.projectName));
+    installHookScript(path.join(hooksDir, "post-commit"), postCommitHookBody());
+    installHookScript(path.join(hooksDir, "pre-push"), prePushHookBody());
     hooksInstalled.push(path.join(hooksDir, "post-commit"), path.join(hooksDir, "pre-push"));
   }
 
@@ -1062,6 +1104,34 @@ export async function runDoctor(opts: {
       ok: false,
       detail: `not reachable on 127.0.0.1:${port} (${err.message || err})`,
     });
+  }
+
+  try {
+    const mode = fs.statSync(tokenPath()).mode & 0o777;
+    checks.push({
+      name: "bridge-token",
+      ok: (mode & 0o077) === 0,
+      detail: (mode & 0o077) === 0 ? `${tokenPath()} (mode ${mode.toString(8)})` : `${tokenPath()} is readable by others (mode ${mode.toString(8)}); run chmod 600`,
+    });
+  } catch {
+    checks.push({ name: "bridge-token", ok: false, detail: `no token at ${tokenPath()} (start the bridge once to create it)` });
+  }
+
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/projects`);
+    checks.push({
+      name: "bridge-auth",
+      ok: res.status === 401,
+      detail: res.status === 401 ? "unauthenticated API requests are rejected (401)" : `unauthenticated /api/projects returned ${res.status}; restart the bridge`,
+    });
+    const foreign = await fetch(`http://127.0.0.1:${port}/health`, { headers: { Origin: "https://example.invalid" } });
+    checks.push({
+      name: "bridge-origin",
+      ok: foreign.status === 403,
+      detail: foreign.status === 403 ? "foreign Origin is rejected (403)" : `foreign Origin returned ${foreign.status}; restart the bridge`,
+    });
+  } catch {
+    // bridge-local already reports an unreachable bridge
   }
 
   const lanIp = lanIPv4();
