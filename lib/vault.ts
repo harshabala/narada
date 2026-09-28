@@ -85,7 +85,7 @@ export function eventTypeForStatus(status: string): EventType {
   return "progress";
 }
 
-function recordEvent(e: { project: string; actor: string; type: EventType; summary: string; payload?: unknown }): void {
+function recordEvent(e: { project: string; actor: string; type: EventType; summary: string; payload?: unknown; clientEventId?: string }): void {
   if (process.env.NARADA_SKIP_STORE === "1") return;
   try {
     openStore().appendEvent(e);
@@ -662,6 +662,7 @@ export function createHandoff(opts: {
   summary: string;
   nextSteps?: string;
   notes?: string;
+  clientEventId?: string;
   vaultPath?: string;
 }): { path: string } {
   const vaultPath = opts.vaultPath ?? DEFAULT_VAULT_PATH;
@@ -755,6 +756,7 @@ ${previousActive ? `<details>\n<summary>Archived Handoff (${timestamp}) - Handed
       type: "handoff",
       summary: opts.summary,
       payload: { to: toAgent, next_steps: nextSteps },
+      clientEventId: opts.clientEventId,
     });
     return { path: handoffPath };
   });
