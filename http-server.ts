@@ -14,7 +14,7 @@ import {
   reindexQmd,
   searchVault,
 } from "./lib/vault.ts";
-import { getBridgeToken, guardRequest } from "./lib/security.ts";
+import { PROJECT_NAME_RE, getBridgeToken, guardRequest } from "./lib/security.ts";
 import { handleMcpRequest } from "./lib/mcp-http.ts";
 import { openStore } from "./lib/store.ts";
 import { eventToJson } from "./lib/tools.ts";
@@ -232,6 +232,20 @@ const server = Bun.serve({
         const limit = Number(url.searchParams.get("limit") || 100);
         if (!Number.isFinite(since) || !Number.isFinite(limit)) return json({ error: "since and limit must be numbers" }, 400);
         return json({ events: openStore().listEvents({ project, sinceId: since, limit }).map(eventToJson) });
+      }
+
+      if (pathname === "/api/tasks" && req.method === "GET") {
+        const project = url.searchParams.get("project") || "";
+        if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid or missing 'project' query parameter" }, 400);
+        return json({ tasks: openStore().listTasks(project) });
+      }
+
+      if (pathname === "/api/issues" && req.method === "GET") {
+        const project = url.searchParams.get("project") || undefined;
+        const status = url.searchParams.get("status") || undefined;
+        if (project !== undefined && !PROJECT_NAME_RE.test(project)) return json({ error: "Invalid 'project' query parameter" }, 400);
+        if (status !== undefined && status !== "open" && status !== "closed") return json({ error: "status must be 'open' or 'closed'" }, 400);
+        return json({ issues: openStore().listIssues({ project, status }) });
       }
 
       if (pathname === "/api/projects" && req.method === "GET") {

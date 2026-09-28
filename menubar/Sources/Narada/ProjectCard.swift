@@ -11,11 +11,12 @@ struct ProjectCard: View {
     private var hovered: Bool { store.hoveredProjectId == project.id }
     private var copiedContext: Bool { store.copiedFeedbackId == "context-\(project.id)" }
     private var copiedHandoff: Bool { store.copiedFeedbackId == "handoff-\(project.id)" }
+    private var needsAttention: Bool { store.needsAttentionEffective(project) }
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             Rectangle()
-                .fill(project.needsAttention ? project.railColor : Color.clear)
+                .fill(needsAttention ? project.railColor : Color.clear)
                 .frame(width: 3)
 
             VStack(alignment: .leading, spacing: 10) {
@@ -33,7 +34,7 @@ struct ProjectCard: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 8)
-                    StatusBadge(status: project.status, attention: project.needsAttention)
+                    StatusBadge(status: project.status, attention: needsAttention)
                 }
 
                 HStack(spacing: 0) {
@@ -69,6 +70,7 @@ struct ProjectCard: View {
                     ) {
                         store.copyContext(for: project)
                     }
+                    .help("Copy this project's context to the clipboard. Press Return to open the Hub instead.")
 
                     Button(action: { store.copyHandoff(for: project) }) {
                         Text(copiedHandoff ? "Copied" : "Handoff")
@@ -125,7 +127,7 @@ struct ProjectCard: View {
         .focused($isFocused)
         .onKeyPress(.return) {
             guard isFocused else { return .ignored }
-            store.copyContext(for: project)
+            store.openHub(focusOn: project)
             return .handled
         }
         .onHover { hovering in
