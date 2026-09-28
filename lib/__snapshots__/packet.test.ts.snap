@@ -1,0 +1,35 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`packet snapshot 1`] = `
+"# Handoff packet: demo
+
+## Goal
+Parser handles all fixtures
+Check: \`bun test\`
+
+## Core
+- Work only inside the project repo; do not delegate to other agents.
+- Do not edit .narada/project.toml or run the goal check as a substitute for doing the work.
+- Report through Narada events; blocked or needs human input means emit \`blocked\`.
+
+## Verified
+- Last passing goal check at 2026-01-01T00:00:02.000Z: 10 pass
+
+Recent events (newest first):
+- #3 progress by agent: refactored lexer
+- #2 goal_check by agent: goal check passed
+- #1 goal_check by agent: goal check failed
+
+## Open
+- t_1: Fix the parser
+- issue (warn): Flaky test
+
+## Next
+- Finish "Fix the parser" this cycle so the goal check exits 0.
+- Stop when done; do not start other work.
+
+## Evidence
+- Emit one progress event stating what changed.
+- Report every file you created or changed as an artifact.
+- Return a short summary; on failure say exactly what failed."
+`;
