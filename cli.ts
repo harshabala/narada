@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { importVault } from "./lib/importer.ts";
@@ -52,7 +53,28 @@ function parseFlags(rawArgs: string[]): { positional: string[]; flags: Record<st
   return { positional, flags };
 }
 
-function printHelp(): void {
+export interface ExtensionCommand {
+  name: string;
+  help: string;
+  run(args: string[]): Promise<void> | void;
+}
+
+async function loadExtensionCommands(): Promise<ExtensionCommand[]> {
+  const dir = path.join(import.meta.dir, "cli-commands");
+  if (!fs.existsSync(dir)) return [];
+  const out: ExtensionCommand[] = [];
+  for (const file of fs.readdirSync(dir).sort()) {
+    if (!file.endsWith(".ts") || file.startsWith("_") || file.endsWith(".test.ts")) continue;
+    const mod = await import(path.join(dir, file));
+    const commands = Array.isArray(mod.commands) ? mod.commands : mod.command ? [mod.command] : [];
+    out.push(...commands);
+  }
+  return out;
+}
+
+async function printHelp(): Promise<void> {
+  const extensions = await loadExtensionCommands();
+  const extra = extensions.map((c) => `  ${c.help}`).join("\n");
   console.log(`Narada CLI & MCP Bridge
 
 Commands:
@@ -70,6 +92,7 @@ Commands:
   narada search <query>                                     Search project history (QMD if installed, else grep)
   narada snapshot <name> --image <path> --caption <text>    Append a screenshot to 03-Timeline.md
   narada doctor                                             Check vault, bun, and local bridge bind
+${extra}
 `);
 }
 
@@ -419,7 +442,9 @@ async function main() {
     } else if (command === "doctor") {
       await handleDoctor();
     } else {
-      printHelp();
+      const ext = (await loadExtensionCommands()).find((c) => c.name === command);
+      if (ext) await ext.run(rawArgs.slice(1));
+      else await printHelp();
     }
   } catch (err: any) {
     console.error(`narada: ${err.message || err}`);
