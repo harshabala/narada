@@ -2,12 +2,12 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { resolveVault, resolveVaultPath } from "./paths.ts";
+import { projectProject, projectionMode } from "./projection.ts";
 import { PROJECT_NAME_RE, tokenPath } from "./security.ts";
 import { type EventType, openStore } from "./store.ts";
 
-export const DEFAULT_VAULT_PATH =
-  process.env.OBSIDIAN_VAULT_PATH ||
-  path.join(os.homedir(), "Library/Mobile Documents/iCloud~md~obsidian/Documents");
+export const DEFAULT_VAULT_PATH = resolveVaultPath();
 
 export const PROJECTS_DIR_NAME = "My Projects";
 export const ARCHIVE_DIR_NAME = ".archive";
@@ -90,6 +90,7 @@ function recordEvent(e: { project: string; actor: string; type: EventType; summa
   try {
     openStore().appendEvent(e);
   } catch (err: any) {
+    if (projectionMode() === "store") throw err;
     console.error(`narada: event log unavailable (${err?.message || err}); the markdown write succeeded.`);
   }
 }
@@ -534,16 +535,24 @@ export function initProject(opts: {
       atomicWriteFileSync(prdPath, prdTemplate(opts.projectName, goal, timestamp, opts.requirements));
       created = true;
     }
+    const storeMode = projectionMode() === "store";
     if (!fs.existsSync(dashPath)) {
-      atomicWriteFileSync(dashPath, dashboardTemplate(opts.projectName, goal, timestamp, agent));
+      if (!storeMode) atomicWriteFileSync(dashPath, dashboardTemplate(opts.projectName, goal, timestamp, agent));
       created = true;
     }
     if (!fs.existsSync(handoffPath)) {
-      atomicWriteFileSync(handoffPath, handoffTemplate(opts.projectName, timestamp, agent));
+      if (!storeMode) atomicWriteFileSync(handoffPath, handoffTemplate(opts.projectName, timestamp, agent));
       created = true;
     }
     if (created) {
-      recordEvent({ project: opts.projectName.trim(), actor: agent, type: "cycle_started", summary: `Project initialized: ${goal}` });
+      recordEvent({
+        project: opts.projectName.trim(),
+        actor: agent,
+        type: "cycle_started",
+        summary: `Project initialized: ${goal}`,
+        payload: { init: true, goal, stamp: timestamp, status: "planning" },
+      });
+      if (storeMode) projectProject(opts.projectName.trim(), vaultPath, { alreadyLocked: true });
     }
     return { path: projDir, created };
   });
@@ -608,6 +617,18 @@ export function logProgress(opts: {
     const summary = opts.pmSummary || opts.milestoneOrTask;
     const blockers = opts.blockersOrRisks || "None";
 
+    if (projectionMode() === "store") {
+      recordEvent({
+        project: opts.projectName.trim(),
+        actor: agent,
+        type: eventTypeForStatus(status),
+        summary: opts.milestoneOrTask,
+        payload: { status, blockers: opts.blockersOrRisks ?? null, files: opts.filesChanged ?? [], focus: opts.focus ?? null, pm_summary: summary, stamp: timestamp },
+      });
+      projectProject(opts.projectName.trim(), vaultPath, { alreadyLocked: true });
+      return { path: dashPath };
+    }
+
     let currentContent = "";
     if (fs.existsSync(dashPath)) {
       currentContent = fs.readFileSync(dashPath, "utf-8");
@@ -649,7 +670,7 @@ export function logProgress(opts: {
       actor: agent,
       type: eventTypeForStatus(status),
       summary: opts.milestoneOrTask,
-      payload: { status, blockers: opts.blockersOrRisks ?? null, files: opts.filesChanged ?? [] },
+      payload: { status, blockers: opts.blockersOrRisks ?? null, files: opts.filesChanged ?? [], focus: opts.focus ?? null, pm_summary: summary, stamp: timestamp },
     });
     return { path: dashPath };
   });
@@ -679,6 +700,13 @@ export function createHandoff(opts: {
     const toAgent = canonicalizeAgent(opts.toAgent);
     const nextSteps = opts.nextSteps || "Review handoff notes and continue implementation.";
     const notes = opts.notes || "None";
+
+    const handoffPayload = { to: toAgent, from: fromAgent, next_steps: nextSteps, notes, stamp: timestamp };
+    if (projectionMode() === "store") {
+      recordEvent({ project: opts.projectName.trim(), actor: fromAgent, type: "handoff", summary: opts.summary, payload: handoffPayload, clientEventId: opts.clientEventId });
+      projectProject(opts.projectName.trim(), vaultPath, { alreadyLocked: true });
+      return { path: handoffPath };
+    }
 
     let previousActive = "";
     let existingArchive = "";
@@ -755,7 +783,7 @@ ${previousActive ? `<details>\n<summary>Archived Handoff (${timestamp}) - Handed
       actor: fromAgent,
       type: "handoff",
       summary: opts.summary,
-      payload: { to: toAgent, next_steps: nextSteps },
+      payload: handoffPayload,
       clientEventId: opts.clientEventId,
     });
     return { path: handoffPath };
@@ -1110,6 +1138,14 @@ export async function runDoctor(opts: {
     checks.push({ name: "vault", ok: true, detail: `writable at ${projectsDir}` });
   } catch (err: any) {
     checks.push({ name: "vault", ok: false, detail: err.message || String(err) });
+  }
+
+  if (opts.vaultPath) {
+    checks.push({ name: "vault-source", ok: true, detail: "explicit path" });
+  } else {
+    const resolved = resolveVault();
+    const label = { env: "OBSIDIAN_VAULT_PATH", icloud: "iCloud Obsidian folder", "export-dir": "NARADA_EXPORT_DIR", default: "default export dir" }[resolved.source];
+    checks.push({ name: "vault-source", ok: true, detail: `${label} (${resolved.path})` });
   }
 
   checks.push({

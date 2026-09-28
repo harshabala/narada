@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { importVault } from "./lib/importer.ts";
+import { initRepoProject, looksLikePath } from "./lib/project.ts";
 import { ClaimConflictError, EVENT_TYPES, type EventType, openStore } from "./lib/store.ts";
 import {
   DEFAULT_VAULT_PATH,
@@ -117,8 +118,16 @@ function handleInit(rawArgs: string[]): void {
   const projectName = positional[0];
   const goal = flags["goal"] || positional.slice(1).join(" ") || "Project initialized by PM";
   if (!projectName) {
-    console.error("Usage: narada init <project-name> [goal]");
+    console.error("Usage: narada init <project-name|dir> [goal]");
     process.exit(1);
+  }
+  if (looksLikePath(projectName)) {
+    const repo = initRepoProject(projectName, { goal: flags["goal"] || positional.slice(1).join(" ") || undefined });
+    console.log(`Project "${repo.id}" initialized for ${repo.root}.`);
+    console.log(`${repo.tomlCreated ? "Created" : "Kept existing"} ${path.join(repo.root, ".narada", "project.toml")}`);
+    console.log(`Project files: ${repo.projectPath}`);
+    console.log(`Next: narada adopt ${repo.root} ${repo.id}`);
+    return;
   }
   const result = initProject({ projectName, goal });
   console.log(`Project "${projectName}" initialized in Obsidian.`);
