@@ -1,0 +1,458 @@
+import { Database } from "bun:sqlite";
+import { randomBytes, randomUUID } from "node:crypto";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { PROJECT_NAME_RE, naradaHome } from "./security.ts";
+
+export const EVENT_TYPES = [
+  "cycle_started",
+  "claimed",
+  "progress",
+  "artifact",
+  "issue",
+  "blocked",
+  "needs_review",
+  "handoff",
+  "goal_check",
+  "unclaimed",
+  "done",
+] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+
+export const DEFAULT_LEASE_SECONDS = 900;
+export const MAX_LEASE_SECONDS = 24 * 3600;
+const STATUS_EVENTS = ["blocked", "needs_review", "done", "progress", "cycle_started", "artifact", "handoff"];
+
+export class ClaimConflictError extends Error {
+  constructor(
+    public owner: string,
+    public until: string,
+  ) {
+    super(`claim_conflict: task is claimed by ${owner} until ${until}`);
+  }
+}
+
+export class ClaimExpiredError extends Error {
+  constructor() {
+    super("claim_expired: the claim is unknown or its lease has expired; call claim again to take the task");
+  }
+}
+
+export interface EventRow {
+  id: number;
+  ts: string;
+  project: string;
+  actor: string;
+  type: EventType;
+  summary: string;
+  payload: unknown;
+  clientEventId: string | null;
+}
+
+export interface TaskRow {
+  id: string;
+  project: string;
+  title: string;
+  status: "open" | "claimed" | "done";
+  claimOwner: string | null;
+  claimUntil: string | null;
+}
+
+export interface IssueRow {
+  id: number;
+  project: string;
+  severity: "info" | "warn" | "error";
+  status: "open" | "closed";
+  title: string;
+  evidence: string | null;
+  ts: string;
+}
+
+export function storePath(): string {
+  return process.env.NARADA_DB_PATH || path.join(naradaHome(), "narada.db");
+}
+
+function assertProject(project: string): void {
+  if (!PROJECT_NAME_RE.test(project)) throw new Error(`Invalid project name: ${JSON.stringify(project)}`);
+}
+
+function clip(value: string, max: number, label: string): string {
+  if (value.length > max) throw new Error(`${label} is too long (max ${max} characters)`);
+  return value;
+}
+
+export class Store {
+  readonly db: Database;
+  clock: () => number = () => Date.now();
+
+  constructor(readonly file: string) {
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    this.db = new Database(file, { create: true });
+    try {
+      fs.chmodSync(file, 0o600);
+    } catch {}
+    this.db.exec("PRAGMA busy_timeout = 5000");
+    this.db.exec("PRAGMA synchronous = NORMAL");
+    this.enableWal();
+    this.db.transaction(() => this.migrate()).immediate();
+  }
+
+  private enableWal(): void {
+    // Switching journal mode needs a lock; concurrent first-openers can still lose the race even with busy_timeout, so retry.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        this.db.exec("PRAGMA journal_mode = WAL");
+        return;
+      } catch (err: any) {
+        if (attempt >= 50 || !/locked|busy/i.test(String(err?.message))) throw err;
+        Bun.sleepSync(20 + attempt * 5);
+      }
+    }
+  }
+
+  private migrate(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts TEXT NOT NULL,
+        project TEXT NOT NULL,
+        actor TEXT NOT NULL,
+        type TEXT NOT NULL,
+        summary TEXT NOT NULL DEFAULT '',
+        payload TEXT NOT NULL DEFAULT '{}',
+        client_event_id TEXT UNIQUE
+      );
+      CREATE INDEX IF NOT EXISTS events_project_id ON events (project, id);
+      CREATE TABLE IF NOT EXISTS tasks (
+        id TEXT PRIMARY KEY,
+        project TEXT NOT NULL,
+        title TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open',
+        claim_id TEXT,
+        claim_owner TEXT,
+        claim_until TEXT,
+        created_ts TEXT NOT NULL
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS tasks_claim_id ON tasks (claim_id) WHERE claim_id IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS tasks_project ON tasks (project);
+      CREATE TABLE IF NOT EXISTS issues (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project TEXT NOT NULL,
+        severity TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open',
+        title TEXT NOT NULL,
+        evidence TEXT,
+        created_ts TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS issues_project ON issues (project, status);
+      INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', '1');
+    `);
+  }
+
+  private nowIso(): string {
+    return new Date(this.clock()).toISOString();
+  }
+
+  appendEvent(e: {
+    project: string;
+    actor: string;
+    type: EventType;
+    summary?: string;
+    payload?: unknown;
+    clientEventId?: string;
+    ts?: string;
+  }): { id: number; deduped: boolean } {
+    assertProject(e.project);
+    if (!EVENT_TYPES.includes(e.type)) throw new Error(`Unknown event type: ${JSON.stringify(e.type)}`);
+    const actor = clip((e.actor || "").trim(), 80, "actor");
+    if (!actor) throw new Error("actor cannot be empty");
+    const summary = clip(e.summary ?? "", 8000, "summary");
+    const payload = JSON.stringify(e.payload ?? {});
+    clip(payload, 64_000, "payload");
+    const clientEventId = e.clientEventId ? clip(e.clientEventId, 200, "client_event_id") : null;
+
+    const existing = () =>
+      clientEventId
+        ? (this.db.query("SELECT id FROM events WHERE client_event_id = ?").get(clientEventId) as { id: number } | null)
+        : null;
+    const seen = existing();
+    if (seen) return { id: seen.id, deduped: true };
+    try {
+      const res = this.db
+        .query("INSERT INTO events (ts, project, actor, type, summary, payload, client_event_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .run(e.ts ?? this.nowIso(), e.project, actor, e.type, summary, payload, clientEventId);
+      return { id: Number(res.lastInsertRowid), deduped: false };
+    } catch (err: any) {
+      const raced = existing();
+      if (raced) return { id: raced.id, deduped: true };
+      throw err;
+    }
+  }
+
+  listEvents(opts: { project?: string; sinceId?: number; limit?: number; types?: EventType[] } = {}): EventRow[] {
+    const where: string[] = ["id > ?"];
+    const args: (string | number)[] = [opts.sinceId ?? 0];
+    if (opts.project) {
+      assertProject(opts.project);
+      where.push("project = ?");
+      args.push(opts.project);
+    }
+    if (opts.types?.length) {
+      where.push(`type IN (${opts.types.map(() => "?").join(",")})`);
+      args.push(...opts.types);
+    }
+    const limit = Math.min(Math.max(opts.limit ?? 100, 1), 1000);
+    const rows = this.db
+      .query(`SELECT * FROM events WHERE ${where.join(" AND ")} ORDER BY id ASC LIMIT ${limit}`)
+      .all(...args) as any[];
+    return rows.map((r) => ({
+      id: r.id,
+      ts: r.ts,
+      project: r.project,
+      actor: r.actor,
+      type: r.type,
+      summary: r.summary,
+      payload: JSON.parse(r.payload),
+      clientEventId: r.client_event_id,
+    }));
+  }
+
+  createTask(project: string, title: string): string {
+    assertProject(project);
+    const clean = clip(title.trim(), 500, "title");
+    if (!clean) throw new Error("Task title cannot be empty");
+    const id = `t_${randomBytes(4).toString("hex")}`;
+    this.db.query("INSERT INTO tasks (id, project, title, created_ts) VALUES (?, ?, ?, ?)").run(id, project, clean, this.nowIso());
+    return id;
+  }
+
+  listTasks(project: string): TaskRow[] {
+    assertProject(project);
+    this.sweepExpired(project);
+    return (this.db.query("SELECT * FROM tasks WHERE project = ? ORDER BY created_ts, id").all(project) as any[]).map(this.toTask);
+  }
+
+  private toTask = (r: any): TaskRow => ({
+    id: r.id,
+    project: r.project,
+    title: r.title,
+    status: r.status,
+    claimOwner: r.claim_owner,
+    claimUntil: r.claim_until,
+  });
+
+  private leaseUntil(ttlSeconds: number | undefined): { until: string; ttl: number } {
+    const ttl = Math.min(Math.max(Math.floor(ttlSeconds ?? DEFAULT_LEASE_SECONDS), 1), MAX_LEASE_SECONDS);
+    return { until: new Date(this.clock() + ttl * 1000).toISOString(), ttl };
+  }
+
+  claimTask(opts: { project: string; taskId: string; agent: string; ttlSeconds?: number }): {
+    claimId: string;
+    expiresAt: string;
+    taskId: string;
+  } {
+    assertProject(opts.project);
+    const agent = clip((opts.agent || "").trim(), 80, "agent");
+    if (!agent) throw new Error("agent cannot be empty");
+    const { until } = this.leaseUntil(opts.ttlSeconds);
+
+    return this.db
+      .transaction(() => {
+        const row = this.db.query("SELECT * FROM tasks WHERE id = ? AND project = ?").get(opts.taskId, opts.project) as any;
+        if (!row) throw new Error(`Task "${opts.taskId}" does not exist in project "${opts.project}".`);
+        if (row.status === "done") throw new Error(`Task "${opts.taskId}" is already done.`);
+        const now = this.nowIso();
+        const live = row.claim_id && row.claim_until > now;
+        if (live && row.claim_owner !== agent) throw new ClaimConflictError(row.claim_owner, row.claim_until);
+        if (live) {
+          this.db.query("UPDATE tasks SET claim_until = ? WHERE id = ?").run(until, row.id);
+          return { claimId: row.claim_id as string, expiresAt: until, taskId: row.id as string };
+        }
+        if (row.claim_id) this.expireRow(row, now);
+        const claimId = randomUUID();
+        this.db
+          .query("UPDATE tasks SET status = 'claimed', claim_id = ?, claim_owner = ?, claim_until = ? WHERE id = ?")
+          .run(claimId, agent, until, row.id);
+        this.appendEvent({
+          project: opts.project,
+          actor: agent,
+          type: "claimed",
+          summary: row.title,
+          payload: { task_id: row.id, expires_at: until },
+        });
+        return { claimId, expiresAt: until, taskId: row.id as string };
+      })
+      .immediate();
+  }
+
+  heartbeat(claimId: string, ttlSeconds?: number): { expiresAt: string } {
+    const { until } = this.leaseUntil(ttlSeconds);
+    return this.db
+      .transaction(() => {
+        const row = this.db.query("SELECT * FROM tasks WHERE claim_id = ?").get(claimId) as any;
+        if (!row || row.claim_until <= this.nowIso()) throw new ClaimExpiredError();
+        this.db.query("UPDATE tasks SET claim_until = ? WHERE id = ?").run(until, row.id);
+        return { expiresAt: until };
+      })
+      .immediate();
+  }
+
+  releaseClaim(claimId: string, opts: { done?: boolean; actor?: string } = {}): { taskId: string } {
+    return this.db
+      .transaction(() => {
+        const row = this.db.query("SELECT * FROM tasks WHERE claim_id = ?").get(claimId) as any;
+        if (!row || row.claim_until <= this.nowIso()) throw new ClaimExpiredError();
+        this.db
+          .query("UPDATE tasks SET status = ?, claim_id = NULL, claim_owner = NULL, claim_until = NULL WHERE id = ?")
+          .run(opts.done ? "done" : "open", row.id);
+        this.appendEvent({
+          project: row.project,
+          actor: opts.actor || row.claim_owner,
+          type: opts.done ? "done" : "unclaimed",
+          summary: row.title,
+          payload: { task_id: row.id },
+        });
+        return { taskId: row.id as string };
+      })
+      .immediate();
+  }
+
+  private expireRow(row: any, now: string): void {
+    this.db
+      .query("UPDATE tasks SET status = 'open', claim_id = NULL, claim_owner = NULL, claim_until = NULL WHERE id = ?")
+      .run(row.id);
+    this.appendEvent({
+      project: row.project,
+      actor: "narada",
+      type: "unclaimed",
+      summary: row.title,
+      payload: { task_id: row.id, reason: "expired", previous_owner: row.claim_owner, expired_at: row.claim_until },
+    });
+    const title = `Claim expired: ${row.title}`;
+    const dup = this.db.query("SELECT id FROM issues WHERE project = ? AND title = ? AND status = 'open'").get(row.project, title);
+    if (!dup) {
+      this.db
+        .query("INSERT INTO issues (project, severity, title, evidence, created_ts) VALUES (?, 'warn', ?, ?, ?)")
+        .run(row.project, title, `Held by ${row.claim_owner}; lease ended ${row.claim_until}`, now);
+    }
+  }
+
+  sweepExpired(project?: string): number {
+    return this.db
+      .transaction(() => {
+        const now = this.nowIso();
+        const rows = (project
+          ? this.db.query("SELECT * FROM tasks WHERE claim_id IS NOT NULL AND claim_until <= ? AND project = ?").all(now, project)
+          : this.db.query("SELECT * FROM tasks WHERE claim_id IS NOT NULL AND claim_until <= ?").all(now)) as any[];
+        for (const row of rows) this.expireRow(row, now);
+        return rows.length;
+      })
+      .immediate();
+  }
+
+  openIssue(opts: { project: string; severity: IssueRow["severity"]; title: string; evidence?: string; actor?: string }): number {
+    assertProject(opts.project);
+    if (!["info", "warn", "error"].includes(opts.severity)) throw new Error(`Invalid severity: ${JSON.stringify(opts.severity)}`);
+    const title = clip(opts.title.trim(), 500, "title");
+    if (!title) throw new Error("Issue title cannot be empty");
+    const evidence = opts.evidence ? clip(opts.evidence, 8000, "evidence") : null;
+    return this.db
+      .transaction(() => {
+        const res = this.db
+          .query("INSERT INTO issues (project, severity, title, evidence, created_ts) VALUES (?, ?, ?, ?, ?)")
+          .run(opts.project, opts.severity, title, evidence, this.nowIso());
+        const id = Number(res.lastInsertRowid);
+        this.appendEvent({
+          project: opts.project,
+          actor: opts.actor || "unknown",
+          type: "issue",
+          summary: title,
+          payload: { issue_id: id, severity: opts.severity },
+        });
+        return id;
+      })
+      .immediate();
+  }
+
+  closeIssue(id: number): void {
+    const res = this.db.query("UPDATE issues SET status = 'closed' WHERE id = ? AND status = 'open'").run(id);
+    if (res.changes === 0) throw new Error(`Issue ${id} does not exist or is already closed.`);
+  }
+
+  listIssues(opts: { project?: string; status?: "open" | "closed" } = {}): IssueRow[] {
+    const where: string[] = [];
+    const args: string[] = [];
+    if (opts.project) {
+      assertProject(opts.project);
+      where.push("project = ?");
+      args.push(opts.project);
+    }
+    if (opts.status) {
+      where.push("status = ?");
+      args.push(opts.status);
+    }
+    const sql = `SELECT * FROM issues ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY id`;
+    return (this.db.query(sql).all(...args) as any[]).map((r) => ({
+      id: r.id,
+      project: r.project,
+      severity: r.severity,
+      status: r.status,
+      title: r.title,
+      evidence: r.evidence,
+      ts: r.created_ts,
+    }));
+  }
+
+  attention(): { project: string; reasons: string[] }[] {
+    this.sweepExpired();
+    const projects = this.db
+      .query("SELECT project FROM events UNION SELECT project FROM issues UNION SELECT project FROM tasks ORDER BY project")
+      .all() as { project: string }[];
+    const out: { project: string; reasons: string[] }[] = [];
+    for (const { project } of projects) {
+      const reasons: string[] = [];
+      const last = this.db
+        .query(`SELECT type FROM events WHERE project = ? AND type IN (${STATUS_EVENTS.map(() => "?").join(",")}) ORDER BY id DESC LIMIT 1`)
+        .get(project, ...STATUS_EVENTS) as { type: string } | null;
+      if (last?.type === "blocked") reasons.push("blocked");
+      if (last?.type === "needs_review") reasons.push("needs_review");
+      const open = this.db
+        .query("SELECT severity, COUNT(*) AS n FROM issues WHERE project = ? AND status = 'open' AND severity IN ('warn','error') GROUP BY severity")
+        .all(project) as { severity: string; n: number }[];
+      for (const o of open) reasons.push(`${o.n} open ${o.severity} issue${o.n === 1 ? "" : "s"}`);
+      if (reasons.length) out.push({ project, reasons });
+    }
+    return out;
+  }
+
+  integrityCheck(): string {
+    const row = this.db.query("PRAGMA integrity_check").get() as { integrity_check: string };
+    return row.integrity_check;
+  }
+
+  purgeProject(project: string): void {
+    assertProject(project);
+    this.db.transaction(() => {
+      for (const table of ["events", "tasks", "issues"]) this.db.query(`DELETE FROM ${table} WHERE project = ?`).run(project);
+    })();
+  }
+
+  close(): void {
+    this.db.close();
+  }
+}
+
+let cached: Store | null = null;
+
+export function openStore(file: string = storePath()): Store {
+  if (cached && cached.file === file) return cached;
+  cached?.close();
+  cached = new Store(file);
+  return cached;
+}
+
+export function closeStore(): void {
+  cached?.close();
+  cached = null;
+}

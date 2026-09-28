@@ -66,7 +66,7 @@ Chain: DNS-rebind → read `/health` for home dir → `POST /api/adopt` on `~/.c
 
 Schema (minimum): `projects(id,name,root_path,status)`, `events(id,ts,project_id,actor,type,payload_json,client_event_id UNIQUE)`, `tasks(id,project_id,title,status,claim_id,claim_owner,claim_until)`, `handoffs(id,project_id,cycle,packet_json,created_by)`, `issues(id,project_id,severity,status,evidence)`. Defer `goals`/`agents` tables; a goal is a shell predicate in `.narada/project.toml` (`goal.check = "bun test"`), run by the supervisor, exit code = pass/fail.
 
-Frozen event types: `cycle_started claimed artifact issue blocked needs_review handoff goal_check unclaimed done`. `client_event_id` makes every write idempotent — required because stateless MCP clients retry.
+Frozen event types: `cycle_started claimed progress artifact issue blocked needs_review handoff goal_check unclaimed done` (`progress` added: it is the most common event and was missing from the first draft). `client_event_id` makes every write idempotent — required because stateless MCP clients retry.
 
 ---
 
@@ -84,6 +84,8 @@ Frozen event types: `cycle_started claimed artifact issue blocked needs_review h
 
 ### Phase 1 — Store, CLI, projection (days 1–10 after Phase 0)
 
+**Staged, to avoid a big-bang rewrite of the tested markdown path:** **1a** = SQLite store + event log + leases + CLI + dual-write from existing vault operations + importer (markdown stays the projection source). **1b** = flip: dashboards/handoffs generated from the store, `.narada/project.toml` discovery, first-run flow. 1a ships first.
+
 - `lib/store.ts` (schema, migrations, WAL, `BEGIN IMMEDIATE` writes, idempotent `client_event_id`), `lib/project.ts` (`.narada/project.toml` discovery), `lib/projection.ts` (SQLite → markdown, atomic writes, keeps the vault auto-commit behavior that exists today).
 - CLI: `narada init [path]`, `projects`, `status [id]`, `handoff [id]`, `log [id] --type … --summary …`, `claim [id] --agent …`, `unclaim`, `goal [id]`, `serve`, `mcp`. Existing commands keep working as thin wrappers for one release.
 - First-run: scan `~/` one level for repos containing `.narada/`, `AGENTS.md`, or `CLAUDE.md`; "Add folder…"; optional "Link Obsidian vault" (exporter only). Empty state names the missing path and offers **Init this folder**.
@@ -93,7 +95,7 @@ Frozen event types: `cycle_started claimed artifact issue blocked needs_review h
 
 ### Phase 2 — MCP surface (days 11–25)
 
-**Spike S1 (day 1 of this phase, ≤1 day, gating):** (a) Add a logging shim to the stdio server and record, for Claude Code, Gemini CLI and Codex, whether each sends `initialize` (legacy) or `server/discover`/per-request `_meta` (modern). (b) Try `@modelcontextprotocol/server@2.1.0` `createMcpHandler` under `Bun.serve` and over stdio. (c) Check whether v2 can answer a legacy `initialize`. **Decision gate:** if every target client is still legacy → ship on `@modelcontextprotocol/sdk@1.30.x` now (stdio + HTTP) and keep the tool layer SDK-agnostic (`lib/tools.ts` = pure functions) so migrating is a transport swap; if any is modern → add v2 for that era and keep v1 for legacy behind one endpoint that dispatches on `initialize` vs `_meta`. Record the outcome in `docs/decisions/`.
+**Spike S1 — DONE 2026-09-28; result in `docs/decisions/2026-09-28-mcp-sdk-era.md` (Claude Code and Codex are legacy-era → stay on SDK v1).** Original scope: (a) Add a logging shim to the stdio server and record, for Claude Code, Gemini CLI and Codex, whether each sends `initialize` (legacy) or `server/discover`/per-request `_meta` (modern). (b) Try `@modelcontextprotocol/server@2.1.0` `createMcpHandler` under `Bun.serve` and over stdio. (c) Check whether v2 can answer a legacy `initialize`. **Decision gate:** if every target client is still legacy → ship on `@modelcontextprotocol/sdk@1.30.x` now (stdio + HTTP) and keep the tool layer SDK-agnostic (`lib/tools.ts` = pure functions) so migrating is a transport swap; if any is modern → add v2 for that era and keep v1 for legacy behind one endpoint that dispatches on `initialize` vs `_meta`. Record the outcome in `docs/decisions/`.
 
 Tool design (spec-aligned):
 - Prefix `narada_`; deterministic order; annotations `readOnlyHint` / `destructiveHint` / `idempotentHint` set honestly; `outputSchema` + `structuredContent` (also mirror JSON as text); every tool takes `project_id` explicitly (stateless).
@@ -114,7 +116,7 @@ Tool design (spec-aligned):
 
 ### Phase 4 — Executors via ACP (days 46–65)
 
-Order by verified availability: **Gemini `--acp`** → **Grok `grok agent stdio`** → **Claude via `claude -p --input-format stream-json`** (not ACP; adapter maps its stream to events) → **Cursor** only after a spike proves an ACP entry point exists (it is **not** verified). Narada is the ACP **client/host**: `session/new` passes `mcpServers=[narada]`, `session/update` maps to `events`, `session/request_permission` surfaces as `needs_review` unless the project policy auto-approves. Disjoint claims only.
+Order by verified availability: **Grok `grok agent stdio`** (ACP) → **Antigravity `agy -p --output-format stream-json`** (Gemini CLI is retired for this account; `agy` has no ACP flag) → **Claude via `claude -p --input-format stream-json`** (not ACP; adapter maps its stream to events) → **Cursor** only after a spike proves an ACP entry point exists (it is **not** verified). Narada is the ACP **client/host**: `session/new` passes `mcpServers=[narada]`, `session/update` maps to `events`, `session/request_permission` surfaces as `needs_review` unless the project policy auto-approves. Disjoint claims only.
 
 **Acceptance:** two different vendors' executors work two different tasks on one project concurrently with no overlapping claim; permission requests reach the human; a killed executor's task is reclaimed.
 

@@ -22,6 +22,8 @@ import {
 } from "./vault.ts";
 import { getBridgeToken, guardRequest } from "./security.ts";
 
+process.env.NARADA_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "narada-test-home-"));
+
 const tmpRoot = () => fs.mkdtempSync(path.join(os.tmpdir(), "narada-vault-"));
 
 describe("getProjectDir", () => {

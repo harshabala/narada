@@ -1,12 +1,15 @@
 #!/usr/bin/env bun
 import * as os from "node:os";
 import * as path from "node:path";
+import { importVault } from "./lib/importer.ts";
+import { ClaimConflictError, EVENT_TYPES, type EventType, openStore } from "./lib/store.ts";
 import {
   DEFAULT_VAULT_PATH,
   PROJECTS_DIR_NAME,
   addSnapshot,
   adoptProject,
   archiveProject,
+  canonicalizeAgent,
   createHandoff,
   getContext,
   getLatestHandoff,
@@ -223,6 +226,133 @@ function handleSnapshot(rawArgs: string[]): void {
   console.log(`Timeline: ${result.timeline}`);
 }
 
+function need(value: string | undefined, usage: string): string {
+  if (!value) {
+    console.error(`Usage: ${usage}`);
+    process.exit(1);
+  }
+  return value;
+}
+
+function handleLog(rawArgs: string[]): void {
+  const { positional, flags } = parseFlags(rawArgs.slice(1));
+  const project = need(positional[0], "narada log <name> --type <type> --summary <text>");
+  const type = need(flags["type"], "narada log <name> --type <type> --summary <text>") as EventType;
+  if (!EVENT_TYPES.includes(type)) {
+    console.error(`Unknown event type "${type}". Valid: ${EVENT_TYPES.join(", ")}`);
+    process.exit(1);
+  }
+  const res = openStore().appendEvent({
+    project,
+    actor: canonicalizeAgent(flags["agent"] || "CLI-Agent"),
+    type,
+    summary: flags["summary"] || positional.slice(1).join(" "),
+    clientEventId: flags["event-id"],
+  });
+  console.log(res.deduped ? `Event ${res.id} already recorded (deduplicated).` : `Event ${res.id} recorded.`);
+}
+
+function handleEvents(rawArgs: string[]): void {
+  const { positional, flags } = parseFlags(rawArgs.slice(1));
+  const project = need(positional[0], "narada events <name> [--since <id>] [--limit <n>]");
+  const rows = openStore().listEvents({
+    project,
+    sinceId: flags["since"] ? Number(flags["since"]) : 0,
+    limit: flags["limit"] ? Number(flags["limit"]) : 50,
+  });
+  if (!rows.length) console.log("No events.");
+  for (const e of rows) console.log(`${e.id}\t${e.ts}\t${e.type}\t${e.actor}\t${e.summary}`);
+}
+
+function handleTask(rawArgs: string[]): void {
+  const { positional } = parseFlags(rawArgs.slice(1));
+  if (positional[0] !== "add") {
+    console.error("Usage: narada task add <name> <title>");
+    process.exit(1);
+  }
+  const project = need(positional[1], "narada task add <name> <title>");
+  const title = need(positional.slice(2).join(" "), "narada task add <name> <title>");
+  console.log(openStore().createTask(project, title));
+}
+
+function handleTasks(rawArgs: string[]): void {
+  const project = need(rawArgs[1], "narada tasks <name>");
+  const rows = openStore().listTasks(project);
+  if (!rows.length) console.log("No tasks.");
+  for (const t of rows) {
+    const holder = t.claimOwner ? `  held by ${t.claimOwner} until ${t.claimUntil}` : "";
+    console.log(`${t.id}\t${t.status}\t${t.title}${holder}`);
+  }
+}
+
+function handleClaim(rawArgs: string[]): void {
+  const { positional, flags } = parseFlags(rawArgs.slice(1));
+  const project = need(positional[0], "narada claim <name> <task-id> --agent <n> [--ttl <sec>]");
+  const taskId = need(positional[1], "narada claim <name> <task-id> --agent <n> [--ttl <sec>]");
+  try {
+    const res = openStore().claimTask({
+      project,
+      taskId,
+      agent: canonicalizeAgent(need(flags["agent"], "narada claim <name> <task-id> --agent <n> [--ttl <sec>]")),
+      ttlSeconds: flags["ttl"] ? Number(flags["ttl"]) : undefined,
+    });
+    console.log(`claim_id=${res.claimId}`);
+    console.log(`expires_at=${res.expiresAt}`);
+  } catch (err) {
+    if (err instanceof ClaimConflictError) {
+      console.error(err.message);
+      process.exit(2);
+    }
+    throw err;
+  }
+}
+
+function handleHeartbeat(rawArgs: string[]): void {
+  const { positional, flags } = parseFlags(rawArgs.slice(1));
+  const res = openStore().heartbeat(
+    need(positional[0], "narada heartbeat <claim-id> [--ttl <sec>]"),
+    flags["ttl"] ? Number(flags["ttl"]) : undefined,
+  );
+  console.log(`expires_at=${res.expiresAt}`);
+}
+
+function handleUnclaim(rawArgs: string[]): void {
+  const { positional, flags } = parseFlags(rawArgs.slice(1));
+  const res = openStore().releaseClaim(need(positional[0], "narada unclaim <claim-id> [--done]"), {
+    done: flags["done"] === "true",
+  });
+  console.log(`${flags["done"] === "true" ? "Completed" : "Released"} task ${res.taskId}.`);
+}
+
+function handleIssue(rawArgs: string[]): void {
+  const { positional, flags } = parseFlags(rawArgs.slice(1));
+  const project = need(positional[0], "narada issue <name> --title <t> [--severity info|warn|error]");
+  const id = openStore().openIssue({
+    project,
+    severity: (flags["severity"] || "warn") as "info" | "warn" | "error",
+    title: need(flags["title"] || positional.slice(1).join(" "), "narada issue <name> --title <t>"),
+    evidence: flags["evidence"],
+    actor: canonicalizeAgent(flags["agent"] || "CLI-Agent"),
+  });
+  console.log(`Issue ${id} opened.`);
+}
+
+function handleAttention(): void {
+  const rows = openStore().attention();
+  if (!rows.length) console.log("Nothing needs attention.");
+  for (const r of rows) console.log(`${r.project}: ${r.reasons.join(", ")}`);
+}
+
+function handleImport(rawArgs: string[]): void {
+  const { flags } = parseFlags(rawArgs.slice(1));
+  const res = importVault({ dryRun: flags["dry-run"] === "true" });
+  console.log(
+    flags["dry-run"] === "true"
+      ? `Dry run: ${res.parsed} events found across ${res.projects} projects (nothing written).`
+      : `Imported ${res.inserted} new events (${res.deduped} already present) from ${res.projects} projects.`,
+  );
+}
+
 async function handleDoctor(): Promise<void> {
   const root = import.meta.dir;
   const result = await runDoctor({
@@ -266,6 +396,26 @@ async function main() {
       handleSearch(rawArgs);
     } else if (command === "snapshot") {
       handleSnapshot(rawArgs);
+    } else if (command === "log") {
+      handleLog(rawArgs);
+    } else if (command === "events") {
+      handleEvents(rawArgs);
+    } else if (command === "task") {
+      handleTask(rawArgs);
+    } else if (command === "tasks") {
+      handleTasks(rawArgs);
+    } else if (command === "claim") {
+      handleClaim(rawArgs);
+    } else if (command === "heartbeat") {
+      handleHeartbeat(rawArgs);
+    } else if (command === "unclaim") {
+      handleUnclaim(rawArgs);
+    } else if (command === "issue") {
+      handleIssue(rawArgs);
+    } else if (command === "attention") {
+      handleAttention();
+    } else if (command === "import") {
+      handleImport(rawArgs);
     } else if (command === "doctor") {
       await handleDoctor();
     } else {

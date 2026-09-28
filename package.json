@@ -4,8 +4,8 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "test": "bun test lib/vault.test.ts && bun run test_suite.ts",
-    "test:unit": "bun test lib/vault.test.ts",
+    "test": "bun test lib/ && bun run test_suite.ts",
+    "test:unit": "bun test lib/",
     "test:e2e": "bun run test_suite.ts",
     "bridge": "bun run http-server.ts",
     "mcp": "bun run server.ts"

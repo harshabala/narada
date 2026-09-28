@@ -47,6 +47,23 @@ qmd collection add ~/Library/Mobile\ Documents/iCloud~md~obsidian/Documents/My\ 
 qmd update
 ```
 
+## Event log, tasks, and leases
+
+Narada keeps an append-only event log and a lease-based task list in SQLite (`~/.narada/narada.db`, WAL, mode 600). Existing operations (`init`, `progress`, `handoff`, `snapshot`) record events automatically; markdown remains what humans read. Two agents can never hold the same task: `claim` is atomic, exits **2** when someone else holds a live lease, and leases expire on their own (an expired lease is recorded as an `unclaimed` event and raises an issue).
+
+```bash
+narada task add Subsume "wire up the export button"     # prints t_xxxxxxxx
+narada claim Subsume t_xxxxxxxx --agent grok --ttl 900  # prints claim_id + expires_at
+narada heartbeat <claim-id>                             # extend the lease
+narada log Subsume --type blocked --summary "need API key" --agent grok --event-id run42-blocked
+narada unclaim <claim-id> --done                        # finish (omit --done to just release)
+narada attention                                        # projects that are blocked or have open warn/error issues
+narada events Subsume --since 120                       # tail the log
+narada import                                           # one-time, idempotent: load existing dashboard history
+```
+
+`--event-id` makes retries safe: the same id is recorded once. Set `NARADA_SKIP_STORE=1` to disable event recording.
+
 ## MCP
 
 `run.sh` launches the stdio server. Point the client at this repo’s `run.sh`. For Claude Code, the server key is `narada`:
