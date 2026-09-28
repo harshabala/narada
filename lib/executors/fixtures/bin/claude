@@ -1,0 +1,4 @@
+#!/bin/sh
+# Fake `claude` for the supervise end-to-end test.
+export NARADA_FAKE_PROTO=claude
+exec bun "$(dirname "$0")/../fake-agent.ts" "$@"

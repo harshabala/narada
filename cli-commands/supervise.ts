@@ -1,5 +1,6 @@
 import * as path from "node:path";
 import { createExecutor, listExecutors } from "../lib/executor.ts";
+import "../lib/executors/index.ts";
 import { readGoal, runGoalCheck } from "../lib/goal.ts";
 import { PROJECT_NAME_RE } from "../lib/security.ts";
 import { newInstanceId, tick, type TickResult } from "../lib/supervisor.ts";
