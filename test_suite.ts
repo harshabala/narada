@@ -13,8 +13,11 @@ const DEFAULT_VAULT_PATH =
 const PROJECTS_DIR = path.join(DEFAULT_VAULT_PATH, "My Projects");
 const CLI_PATH = path.join(import.meta.dir, "cli.ts");
 const AUTH = { Authorization: `Bearer ${getBridgeToken()}` };
-const BRIDGE_URL = process.env.NARADA_BRIDGE_URL || "http://127.0.0.1:4040";
+const TEST_PORT = process.env.NARADA_TEST_PORT || "4040";
+const BRIDGE_URL = process.env.NARADA_BRIDGE_URL || `http://127.0.0.1:${TEST_PORT}`;
 const IS_CI = process.env.CI === "true" || process.env.CI === "1";
+// NARADA_TEST_ISOLATED=1: run against a throwaway vault/home/port with no dependence on the installed menubar app.
+const SKIP_MENUBAR = IS_CI || process.env.NARADA_TEST_ISOLATED === "1";
 
 const TEST_PROJ_CLI = "test-e2e-cli-temp";
 const TEST_PROJ_HTTP = "test-e2e-http-temp";
@@ -59,7 +62,7 @@ async function ensureBridge(): Promise<void> {
 
   const httpServer = path.join(import.meta.dir, "http-server.ts");
   bridgeChild = spawn("bun", ["run", httpServer], {
-    env: { ...process.env, OBSIDIAN_VAULT_PATH: DEFAULT_VAULT_PATH, PORT: "4040" },
+    env: { ...process.env, OBSIDIAN_VAULT_PATH: DEFAULT_VAULT_PATH, PORT: TEST_PORT },
     stdio: "ignore",
   });
 
@@ -170,7 +173,7 @@ async function runAllTests() {
   const traversalRes = runCLI(["progress", "../../etc", "--status", "blocked"]);
   assert(traversalRes.status !== 0, "CLI Security: Directory traversal (../../etc) is rejected");
 
-  console.log("\n▶ 2. Testing HTTP Bridge REST API (:4040)");
+  console.log(`\n▶ 2. Testing HTTP Bridge REST API (:${TEST_PORT})`);
 
   try {
     const healthRes = await fetch(`${BRIDGE_URL}/health`);
@@ -304,8 +307,8 @@ async function runAllTests() {
   }
 
   console.log("\n▶ 4. Menubar app (skipped in CI)");
-  if (IS_CI) {
-    assert(true, "AppKit: skipped in CI");
+  if (SKIP_MENUBAR) {
+    assert(true, "AppKit: skipped (CI or isolated run)");
   } else {
     const appPath = path.join(os.homedir(), "Applications/Narada.app");
     const legacyPath = path.join(os.homedir(), "Applications/ObsidianPM.app");
