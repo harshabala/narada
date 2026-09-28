@@ -5,6 +5,7 @@ import * as path from "node:path";
 import * as os from "node:os";
 import { assertLocalhostBind, getProjectDir } from "./lib/vault.ts";
 import { getBridgeToken } from "./lib/security.ts";
+import { openStore } from "./lib/store.ts";
 
 const DEFAULT_VAULT_PATH =
   process.env.OBSIDIAN_VAULT_PATH ||
@@ -41,6 +42,9 @@ function runCLI(args: string[]) {
 }
 
 function cleanupProject(projectName: string) {
+  try {
+    openStore().purgeProject(projectName);
+  } catch {}
   const p = path.join(PROJECTS_DIR, projectName);
   if (fs.existsSync(p)) fs.rmSync(p, { recursive: true, force: true });
   const archived = path.join(PROJECTS_DIR, ".archive", projectName);

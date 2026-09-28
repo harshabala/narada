@@ -66,7 +66,7 @@ export function guardRequest(req: Request, port: number, token: string): Respons
   const isPublicProbe = url.pathname === "/" || url.pathname === "/health";
   if (!isPublicProbe) {
     const match = /^Bearer (.+)$/.exec(req.headers.get("authorization") || "");
-    if (!match || !tokensMatch(match[1], token)) {
+    if (!match || !tokensMatch(match[1] ?? "", token)) {
       return deny(401, "unauthorized", { "WWW-Authenticate": "Bearer" });
     }
   }

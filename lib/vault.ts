@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { PROJECT_NAME_RE, tokenPath } from "./security.ts";
+import { type EventType, openStore } from "./store.ts";
 
 export const DEFAULT_VAULT_PATH =
   process.env.OBSIDIAN_VAULT_PATH ||
@@ -75,6 +76,22 @@ export interface ProjectSummary {
   handoffUpdated: string | null;
   staleHandoff: boolean;
   archived: boolean;
+}
+
+export function eventTypeForStatus(status: string): EventType {
+  if (status === "blocked") return "blocked";
+  if (status === "needs_review") return "needs_review";
+  if (status === "completed") return "done";
+  return "progress";
+}
+
+function recordEvent(e: { project: string; actor: string; type: EventType; summary: string; payload?: unknown }): void {
+  if (process.env.NARADA_SKIP_STORE === "1") return;
+  try {
+    openStore().appendEvent(e);
+  } catch (err: any) {
+    console.error(`narada: event log unavailable (${err?.message || err}); the markdown write succeeded.`);
+  }
 }
 
 export function sanitizeYAML(val: string): string {
@@ -525,6 +542,9 @@ export function initProject(opts: {
       atomicWriteFileSync(handoffPath, handoffTemplate(opts.projectName, timestamp, agent));
       created = true;
     }
+    if (created) {
+      recordEvent({ project: opts.projectName.trim(), actor: agent, type: "cycle_started", summary: `Project initialized: ${goal}` });
+    }
     return { path: projDir, created };
   });
 }
@@ -624,6 +644,13 @@ export function logProgress(opts: {
     }
 
     atomicWriteFileSync(dashPath, currentContent);
+    recordEvent({
+      project: opts.projectName.trim(),
+      actor: agent,
+      type: eventTypeForStatus(status),
+      summary: opts.milestoneOrTask,
+      payload: { status, blockers: opts.blockersOrRisks ?? null, files: opts.filesChanged ?? [] },
+    });
     return { path: dashPath };
   });
 }
@@ -722,6 +749,13 @@ ${previousActive ? `<details>\n<summary>Archived Handoff (${timestamp}) - Handed
       } catch {}
     }
 
+    recordEvent({
+      project: opts.projectName.trim(),
+      actor: fromAgent,
+      type: "handoff",
+      summary: opts.summary,
+      payload: { to: toAgent, next_steps: nextSteps },
+    });
     return { path: handoffPath };
   });
 }
@@ -869,6 +903,13 @@ ${opts.caption.trim()}
       ? existing.replace(marker, `${marker}\n\n${entry}`)
       : `${existing.trim()}\n\n${entry}`;
     atomicWriteFileSync(timelinePath, next);
+    recordEvent({
+      project: opts.projectName.trim(),
+      actor: agent,
+      type: "artifact",
+      summary: opts.caption.trim(),
+      payload: { kind: "snapshot", image: relative },
+    });
     return { image: dest, timeline: timelinePath, relative };
   });
 }
@@ -1132,6 +1173,18 @@ export async function runDoctor(opts: {
     });
   } catch {
     // bridge-local already reports an unreachable bridge
+  }
+
+  try {
+    const store = openStore();
+    const integrity = store.integrityCheck();
+    checks.push({
+      name: "store",
+      ok: integrity === "ok",
+      detail: integrity === "ok" ? `${store.file} (integrity ok, ${(store.db.query("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n} events)` : `${store.file}: ${integrity}`,
+    });
+  } catch (err: any) {
+    checks.push({ name: "store", ok: false, detail: err?.message || String(err) });
   }
 
   const lanIp = lanIPv4();
