@@ -88,6 +88,40 @@ narada import                                           # one-time, idempotent: 
 }
 ```
 
+Register over stdio (no token needed) or over authenticated HTTP (the bridge must be running):
+
+```bash
+claude mcp add --scope user narada -- bun run /Users/YOU/.config/narada/server.ts
+claude mcp add --scope user --transport http narada http://127.0.0.1:4040/mcp --header "Authorization: Bearer $(cat ~/.narada/token)"
+```
+
+The HTTP endpoint is stateless (`POST /mcp`, JSON responses, no session ids; `GET`/`DELETE` return 405) and goes through the same token, Host and Origin checks as `/api/*`. `adopt_project` and server-side `image_path` are stdio-only.
+
+Every tool takes `project` explicitly. Writes also take `agent` and an optional `client_event_id` so retries never duplicate. Loop: `narada_get_handoff` -> `narada_claim` -> `narada_post_event` (with `claim_id`) -> `narada_open_issue` -> `narada_write_handoff` -> `narada_unclaim`.
+
+| Tool | Purpose | Type |
+|---|---|---|
+| `narada_status` | Projects plus the attention set | read |
+| `narada_get_context` | PRD, dashboard, handoff, timeline | read |
+| `narada_get_handoff` | Active handoff only | read |
+| `narada_get_events` | Event log, cursor by `since_id` | read |
+| `narada_list_tasks` | Tasks, claim owners, open issues | read |
+| `narada_create_task` | Add a task to the queue | write |
+| `narada_claim` | Lease a task, returns opaque `claim_id` | write |
+| `narada_heartbeat` | Extend a lease | write |
+| `narada_unclaim` | Release (or mark done) | write |
+| `narada_post_event` | Append progress/blocked/needs_review/... | write |
+| `narada_open_issue` | Open an info/warn/error issue | write |
+| `narada_write_handoff` | Write the next agent's handoff | write |
+| `narada_search` | Search vault history | read |
+| `narada_snapshot` | Attach a screenshot to the timeline | write |
+
+The ten pre-1.1 tool names (`list_projects`, `init_project`, `get_project_context`, `log_progress`, `create_handoff`, `get_latest_handoff`, `archive_project`, `adopt_project`, `search_vault`, `add_snapshot`) still work and are listed last as "[deprecated: use narada_*]".
+
+**Lease rule:** default 900s, max 86400s; extended by `narada_heartbeat` or by `narada_post_event` carrying `claim_id`; an expired or unknown `claim_id` returns `isError:true` with recovery text, and the agent should call `narada_claim` again. A live claim held by another agent returns `isError:true` naming the owner and expiry.
+
+The menubar feed: `GET /api/attention`, `GET /api/store-events?project=&since=&limit=`, and the SSE stream `/api/events` emits `store_event` and `attention` events (the bridge polls the shared DB every 250 ms, so events written by the CLI or a stdio MCP process arrive too).
+
 Keep QMD as its own MCP server (`qmd_search`) — Narada writes current state; QMD searches history.
 
 ## Tests

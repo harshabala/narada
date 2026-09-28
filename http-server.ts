@@ -15,6 +15,9 @@ import {
   searchVault,
 } from "./lib/vault.ts";
 import { getBridgeToken, guardRequest } from "./lib/security.ts";
+import { handleMcpRequest } from "./lib/mcp-http.ts";
+import { openStore } from "./lib/store.ts";
+import { eventToJson } from "./lib/tools.ts";
 
 const textEncoder = new TextEncoder();
 const PORT = Number(process.env.PORT) || 4040;
@@ -45,6 +48,55 @@ function broadcastSSE(eventType: string, data: unknown) {
 setInterval(() => {
   broadcastSSE("ping", { timestamp: Date.now() });
 }, 30000);
+
+const EVENT_POLL_MS = 250;
+const ATTENTION_REFRESH_MS = 5000;
+let lastEventId = 0;
+let lastAttention = "";
+let lastAttentionAt = 0;
+
+// Other processes (CLI, stdio MCP) write the shared DB, so poll max(id) instead of trusting in-process hooks.
+function pollStore() {
+  try {
+    const store = openStore();
+    const max = store.maxEventId();
+    let changed = false;
+    if (max > lastEventId) {
+      for (;;) {
+        const batch = store.listEvents({ sinceId: lastEventId, limit: 1000 });
+        if (!batch.length) break;
+        for (const e of batch) {
+          const { payload: _p, ...brief } = eventToJson(e);
+          broadcastSSE("store_event", brief);
+        }
+        lastEventId = batch[batch.length - 1]!.id;
+      }
+      changed = true;
+    }
+    const now = Date.now();
+    if (changed || now - lastAttentionAt >= ATTENTION_REFRESH_MS) {
+      lastAttentionAt = now;
+      const attention = store.attention();
+      const key = JSON.stringify(attention);
+      if (key !== lastAttention) {
+        lastAttention = key;
+        broadcastSSE("attention", { attention });
+      }
+    }
+  } catch (err: any) {
+    console.error(`narada: store poll failed (${err?.message || err})`);
+  }
+}
+
+try {
+  const store = openStore();
+  lastEventId = store.maxEventId();
+  lastAttention = JSON.stringify(store.attention());
+  lastAttentionAt = Date.now();
+} catch (err: any) {
+  console.error(`narada: event log unavailable (${err?.message || err})`);
+}
+setInterval(pollStore, EVENT_POLL_MS);
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let lastQmdReindex = 0;
@@ -126,6 +178,8 @@ const server = Bun.serve({
       "Content-Type": "application/json",
     };
 
+    if (pathname === "/mcp") return handleMcpRequest(req);
+
     if (req.method === "OPTIONS") {
       return new Response(null, { status: 204, headers });
     }
@@ -168,6 +222,18 @@ const server = Bun.serve({
     }
 
     try {
+      if (pathname === "/api/attention" && req.method === "GET") {
+        return json({ attention: openStore().attention() });
+      }
+
+      if (pathname === "/api/store-events" && req.method === "GET") {
+        const project = url.searchParams.get("project") || undefined;
+        const since = Number(url.searchParams.get("since") || 0);
+        const limit = Number(url.searchParams.get("limit") || 100);
+        if (!Number.isFinite(since) || !Number.isFinite(limit)) return json({ error: "since and limit must be numbers" }, 400);
+        return json({ events: openStore().listEvents({ project, sinceId: since, limit }).map(eventToJson) });
+      }
+
       if (pathname === "/api/projects" && req.method === "GET") {
         const projects = listProjects(DEFAULT_VAULT_PATH, {
           includeArchived: url.searchParams.get("archived") === "true",
