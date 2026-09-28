@@ -17,3 +17,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swift build --package-path menubar
+      - run: swift test --package-path menubar
