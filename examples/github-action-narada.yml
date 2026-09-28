@@ -1,0 +1,56 @@
+# Minimal example: run tests, record the outcome as a Narada event.
+# Copy to .github/workflows/narada.yml and replace MyProject with your Narada project name.
+name: tests-with-narada
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  NARADA_PROJECT: MyProject
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Get the narada CLI
+        run: git clone --depth 1 https://github.com/harshabala/narada "$RUNNER_TEMP/narada" && (cd "$RUNNER_TEMP/narada" && bun install)
+
+      - name: Run tests
+        id: tests
+        run: bun test
+        continue-on-error: true
+
+      # emit only appends a line to .narada/events.jsonl; it needs no database.
+      # The event id is derived from the run id, so re-runs of a step are idempotent.
+      - name: Record result
+        run: |
+          if [ "${{ steps.tests.outcome }}" = "success" ]; then TYPE=progress; MSG="CI passed"; else TYPE=blocked; MSG="CI failed"; fi
+          bun run "$RUNNER_TEMP/narada/cli.ts" emit "$NARADA_PROJECT" \
+            --type "$TYPE" --summary "$MSG on $GITHUB_REF_NAME ($GITHUB_SHA)" --actor github-actions \
+            --payload "{\"run_url\":\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\"}"
+
+      # Nothing is committed by default. Pick ONE way to get the file to your laptop:
+      #
+      # Option A - upload as an artifact, then download it and place it at .narada/events.jsonl:
+      - uses: actions/upload-artifact@v4
+        with:
+          name: narada-events
+          path: .narada/events.jsonl
+      #
+      # Option B - commit it to a dedicated branch (needs `permissions: contents: write`), then
+      # `git pull` on the laptop; the post-merge hook (narada ingest --install-hook) ingests it:
+      #   - run: |
+      #       git config user.name github-actions && git config user.email actions@users.noreply.github.com
+      #       git fetch origin narada-events || true
+      #       git checkout -B narada-events
+      #       git add -f .narada/events.jsonl && git commit -m "narada: events" && git push origin narada-events
+
+      - name: Fail the job if tests failed
+        if: steps.tests.outcome != 'success'
+        run: exit 1
