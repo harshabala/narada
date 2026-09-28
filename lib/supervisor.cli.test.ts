@@ -52,7 +52,7 @@ test("supervise --once --executor fake runs one cycle end to end", async () => {
 test("unknown executor lists the registered ones", async () => {
   const r = await run(["supervise", "cliproj", "--once", "--executor", "nope", "--root", root]);
   expect(r.code).toBe(1);
-  expect(r.err).toContain("Registered: fake");
+  expect(r.err).toMatch(/Registered: .*\bfake\b/);
 });
 
 test("two supervise --once processes racing on one task run the executor exactly once", async () => {
