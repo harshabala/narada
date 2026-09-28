@@ -26,26 +26,121 @@ final class ProjectStore: ObservableObject {
         }
         return .system
     }()
+    @Published var isPopoverPinned: Bool = UserDefaults.standard.bool(forKey: "narada.popoverPinned")
+    @Published var isStreamConnected = false
+    @Published private(set) var bridgeAttention: [AttentionEntry] = []
 
     private var bridgeProcess: Process?
     private var notifiedAttention: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "narada.notifiedAttention") ?? [])
     private var attentionSeeded = false
     private var adoptedBridgePid: Int32?
     private var timer: Timer?
+    private var attentionPollTimer: Timer?
     private var copyGeneration = 0
     private var filterTouched = false
-    private let bridgePort = 4040
+    private let bridgePort = NaradaPaths.bridgePort
+
+    let bridgeClient = BridgeClient()
+    private lazy var eventStream: BridgeEventStream = {
+        let stream = BridgeEventStream(client: bridgeClient)
+        stream.onAttention = { [weak self] entries in
+            Task { @MainActor in self?.applyBridgeAttention(entries) }
+        }
+        stream.onStoreEvent = { [weak self] event in
+            Task { @MainActor in self?.hubWindowController?.ingest(storeEvent: event) }
+        }
+        stream.onConnectionChange = { [weak self] connected in
+            Task { @MainActor in
+                self?.isStreamConnected = connected
+                self?.hubWindowController?.setStreamConnected(connected)
+                if connected {
+                    self?.stopAttentionPolling()
+                } else {
+                    self?.startAttentionPolling()
+                }
+            }
+        }
+        return stream
+    }()
+    private var hubWindowController: HubWindowController?
 
     init() {
         refresh()
         applyAppearance()
         Task { await startBridge() }
+        eventStream.start()
+        startAttentionPolling()
+        Task { await refreshBridgeAttention() }
         timer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.refresh()
                 await self?.syncBridgeStatus()
             }
         }
+    }
+
+    /// Fallback for when the SSE stream is down: poll /api/attention every 4s
+    /// so the badge/filter never silently goes stale.
+    private func startAttentionPolling() {
+        guard attentionPollTimer == nil else { return }
+        attentionPollTimer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: true) { [weak self] _ in
+            Task { await self?.refreshBridgeAttention() }
+        }
+    }
+
+    private func stopAttentionPolling() {
+        attentionPollTimer?.invalidate()
+        attentionPollTimer = nil
+    }
+
+    private func refreshBridgeAttention() async {
+        guard let entries = try? await bridgeClient.attention() else { return }
+        applyBridgeAttention(entries)
+    }
+
+    private func applyBridgeAttention(_ entries: [AttentionEntry]) {
+        bridgeAttention = entries
+        notifyAttentionTransitions()
+    }
+
+    /// The canonical attention set: local file-derived reasons unioned with
+    /// whatever the bridge's /api/attention or SSE stream last reported.
+    var combinedAttention: [AttentionEntry] {
+        var reasonsByProject: [String: Set<String>] = [:]
+        for item in projects {
+            var reasons: Set<String> = []
+            if item.status == .blocked { reasons.insert("blocked") }
+            if item.status == .needsReview { reasons.insert("needs_review") }
+            if item.staleHandoff { reasons.insert("stale_handoff") }
+            if !reasons.isEmpty { reasonsByProject[item.name, default: []].formUnion(reasons) }
+        }
+        for entry in bridgeAttention where !entry.reasons.isEmpty {
+            reasonsByProject[entry.project, default: []].formUnion(entry.reasons)
+        }
+        return reasonsByProject.map { AttentionEntry(project: $0.key, reasons: Array($0.value).sorted()) }
+    }
+
+    func needsAttentionEffective(_ project: ProjectItem) -> Bool {
+        if project.needsAttention { return true }
+        return bridgeAttention.contains { $0.project == project.name && !$0.reasons.isEmpty }
+    }
+
+    func togglePin() {
+        isPopoverPinned.toggle()
+        UserDefaults.standard.set(isPopoverPinned, forKey: "narada.popoverPinned")
+    }
+
+    func openHub(focusOn project: ProjectItem? = nil) {
+        if hubWindowController == nil {
+            hubWindowController = HubWindowController(projectStore: self, client: bridgeClient)
+            hubWindowController?.setStreamConnected(isStreamConnected)
+        }
+        if let name = project?.name {
+            hubWindowController?.focus(project: name)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        hubWindowController?.showWindow(nil)
+        hubWindowController?.window?.makeKeyAndOrderFront(nil)
     }
 
     func startBridge() async {
@@ -229,7 +324,7 @@ final class ProjectStore: ObservableObject {
             if a.attentionRank != b.attentionRank { return a.attentionRank < b.attentionRank }
             return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
-        notifyAttentionTransitions(projects)
+        notifyAttentionTransitions()
         if !filterTouched {
             filter = attentionCount > 0 ? .attention : .active
         }
@@ -253,22 +348,10 @@ final class ProjectStore: ObservableObject {
         }
     }
 
-    private func attentionKeys(in items: [ProjectItem]) -> Set<String> {
-        var keys = Set<String>()
-        for item in items where item.needsAttention {
-            if item.status == .blocked {
-                keys.insert("blocked:\(item.id)")
-            } else if item.status == .needsReview {
-                keys.insert("review:\(item.id)")
-            } else if item.staleHandoff {
-                keys.insert("stale:\(item.id)")
-            }
-        }
-        return keys
-    }
-
-    private func notifyAttentionTransitions(_ items: [ProjectItem]) {
-        let current = attentionKeys(in: items)
+    /// Derives notification transitions from the canonical attention entries
+    /// (keyed "project:reason"), deduping so each key fires at most once.
+    private func notifyAttentionTransitions() {
+        let current = AttentionEngine.keys(from: combinedAttention)
         if !attentionSeeded {
             notifiedAttention = current
             attentionSeeded = true
@@ -281,18 +364,12 @@ final class ProjectStore: ObservableObject {
             UserDefaults.standard.set(Array(notifiedAttention), forKey: "narada.notifiedAttention")
             return
         }
-        let fresh = current.subtracting(notifiedAttention)
+        let fresh = AttentionEngine.newKeys(previous: notifiedAttention, current: current)
         for key in fresh {
-            let parts = key.split(separator: ":", maxSplits: 1)
-            let kind = parts.first.map(String.init) ?? "blocked"
-            let name = parts.count > 1 ? String(parts[1]) : "A project"
-            let title: String
-            switch kind {
-            case "stale": title = "\(name) handoff is stale"
-            case "review": title = "\(name) needs review"
-            default: title = "\(name) is blocked"
-            }
-            let body = items.first(where: { $0.id == name })?.activeFocus ?? "Open Narada for the next step."
+            let name = AttentionEngine.project(fromKey: key)
+            let reason = AttentionEngine.reason(fromKey: key)
+            let title = AttentionEngine.notificationTitle(project: name, reason: reason)
+            let body = projects.first(where: { $0.name == name })?.activeFocus ?? "Open Narada for the next step."
             fireAttentionNotification(title: title, body: body)
         }
         notifiedAttention = current
@@ -326,7 +403,7 @@ final class ProjectStore: ObservableObject {
         case .all:
             return projects
         case .attention:
-            return projects.filter(\.needsAttention)
+            return projects.filter { needsAttentionEffective($0) }
         case .active:
             return projects.filter { $0.status != .completed }
         case .done:
@@ -335,7 +412,7 @@ final class ProjectStore: ObservableObject {
     }
 
     func needsAttention(project: ProjectItem) -> Bool {
-        project.needsAttention
+        needsAttentionEffective(project)
     }
 
     func copyContext(for project: ProjectItem) {
@@ -488,7 +565,7 @@ final class ProjectStore: ObservableObject {
     }
 
     var attentionCount: Int {
-        projects.filter(\.needsAttention).count
+        projects.filter { needsAttentionEffective($0) }.count
     }
 
     var appVersion: String {

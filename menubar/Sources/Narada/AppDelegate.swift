@@ -32,9 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            if self?.popover.isShown == true {
-                self?.popover.performClose(nil)
-            }
+            guard let self, self.popover.isShown, self.store.isPopoverPinned != true else { return }
+            self.popover.performClose(nil)
         }
 
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -58,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !popover.isShown {
             store.refresh()
             store.launchesAtLogin = LoginLaunch.isEnabled
+            popover.behavior = store.isPopoverPinned ? .applicationDefined : .transient
             Task { await store.syncBridgeStatus() }
             switch store.appearanceMode {
             case .system: popover.appearance = nil
@@ -157,6 +157,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         openVault.target = self
         menu.addItem(openVault)
 
+        let openHub = NSMenuItem(title: "Open Hub", action: #selector(openHubAction), keyEquivalent: "")
+        openHub.target = self
+        menu.addItem(openHub)
+
         let openNarada = NSMenuItem(title: "Open Narada", action: #selector(openNaradaAction), keyEquivalent: "")
         openNarada.target = self
         menu.addItem(openNarada)
@@ -192,6 +196,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func openVaultAction() {
         store.openVaultInObsidian()
+    }
+
+    @objc func openHubAction() {
+        store.openHub()
     }
 
     @objc func openNaradaAction() {
