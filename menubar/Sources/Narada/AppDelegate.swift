@@ -59,6 +59,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             store.refresh()
             store.launchesAtLogin = LoginLaunch.isEnabled
             Task { await store.syncBridgeStatus() }
+            switch store.appearanceMode {
+            case .system: popover.appearance = nil
+            case .light, .parchment: popover.appearance = NSAppearance(named: .aqua)
+            case .dark: popover.appearance = NSAppearance(named: .darkAqua)
+            }
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             if let window = popover.contentViewController?.view.window {
                 window.makeKey()

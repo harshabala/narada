@@ -84,6 +84,13 @@ enum NaradaAppearance: String, CaseIterable, Identifiable {
         case .parchment: return "Parchment"
         }
     }
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light, .parchment: return .light
+        case .dark: return .dark
+        }
+    }
 }
 
 extension Color {

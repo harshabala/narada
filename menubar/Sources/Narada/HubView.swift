@@ -53,16 +53,25 @@ struct HubView: View {
             }
         )
         .foregroundStyle(ink)
+        .preferredColorScheme(store.appearanceMode.colorScheme)
+    }
+
+    private var isDarkMode: Bool {
+        switch store.appearanceMode {
+        case .dark: return true
+        case .light, .parchment: return false
+        case .system: return colorScheme == .dark
+        }
     }
 
     private var parchmentFill: Color {
         if store.appearanceMode == .parchment { return NaradaTheme.paper }
-        return colorScheme == .dark ? NaradaTheme.parchmentDark : NaradaTheme.paper
+        return isDarkMode ? NaradaTheme.parchmentDark : NaradaTheme.paper
     }
 
     private var ink: Color {
         if store.appearanceMode == .parchment { return NaradaTheme.lightInk }
-        return colorScheme == .dark ? NaradaTheme.darkInk : NaradaTheme.lightInk
+        return isDarkMode ? NaradaTheme.darkInk : NaradaTheme.lightInk
     }
 
     private var reduceTransparency: Bool {
