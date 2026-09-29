@@ -259,7 +259,7 @@ describe("importer", () => {
     expect(fs.readFileSync(dash, "utf-8")).toBe(before);
 
     const s = new Store(process.env.NARADA_DB_PATH!);
-    expect(s.listEvents({ project: "Old" }).map((e) => e.type).sort()).toEqual(["blocked", "handoff", "progress"]);
+    expect(s.listEvents({ project: "Old" }).map((e) => e.type).sort()).toEqual(["blocked", "cycle_started", "handoff", "handoff"]);
     s.close();
   });
 

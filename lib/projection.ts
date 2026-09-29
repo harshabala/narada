@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { ensureImported } from "./importer.ts";
 import { resolveVaultPath } from "./paths.ts";
 import { PROJECT_NAME_RE } from "./security.ts";
-import { onEventsAppended, openStore, type EventRow, type Store } from "./store.ts";
+import { onEventsAppended, openStore, storePath, type EventRow, type Store } from "./store.ts";
 import {
   DASHBOARD_FILE,
   DEFAULT_VAULT_PATH,
@@ -471,6 +471,8 @@ function reportProjectionFailure(store: Store, project: string, err: unknown): v
  */
 onEventsAppended((store, project) => {
   if (projecting > 0 || suppressed > 0 || projectionMode() !== "store") return;
+  // Only the live store projects into the live vault: a scratch Store opened on another file never writes markdown.
+  if (store.file !== storePath()) return;
   try {
     const vault = resolveVaultPath();
     const dir = getProjectDir(project, vault);
