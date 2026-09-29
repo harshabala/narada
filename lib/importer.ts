@@ -488,11 +488,14 @@ const hasMarker = (text: string | null) => text !== null && text.includes(GENERA
  */
 export function ensureImported(store: Store, project: string, dir: string): boolean {
   const flag = `imported:${project}`;
-  if (store.getMeta(flag)) return false;
+  // A project with no events but existing markdown must be imported even if the files carry the generated marker
+  // (the database was deleted, purged or is new on this machine): rendering from an empty store would erase its history.
+  const emptyStore = store.countEvents(project) === 0;
+  if (store.getMeta(flag) && !emptyStore) return false;
   const only: { dashboard?: boolean; handoff?: boolean; timeline?: boolean } = {};
   const check = (k: keyof typeof only, file: string) => {
     const text = readIf(path.join(dir, file));
-    if (text !== null && !hasMarker(text)) only[k] = true;
+    if (text !== null && (emptyStore || !hasMarker(text))) only[k] = true;
   };
   check("dashboard", DASHBOARD_FILE);
   check("handoff", HANDOFF_FILE);
