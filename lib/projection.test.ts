@@ -89,8 +89,10 @@ describe("golden: projection is readable by the existing parsers", () => {
 });
 
 describe("modes", () => {
-  test("defaults to markdown; store only when asked", () => {
+  test("defaults to store; markdown is the escape hatch", () => {
     delete process.env.NARADA_PROJECTION;
+    expect(projectionMode()).toBe("store");
+    process.env.NARADA_PROJECTION = "markdown";
     expect(projectionMode()).toBe("markdown");
     process.env.NARADA_PROJECTION = "store";
     expect(projectionMode()).toBe("store");

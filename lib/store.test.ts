@@ -206,12 +206,19 @@ describe("dual-write from vault operations", () => {
     s.close();
   });
 
-  test("a store failure never breaks the markdown write", () => {
+  test("in markdown mode a store failure never breaks the markdown write", () => {
+    process.env.NARADA_PROJECTION = "markdown";
     process.env.NARADA_DB_PATH = "/dev/null/not-a-dir/narada.db";
     initProject({ projectName: "Safe", goal: "g", vaultPath: vault });
     logProgress({ projectName: "Safe", agentName: "grok", status: "in_progress", milestoneOrTask: "still writes", vaultPath: vault });
     const dash = fs.readFileSync(path.join(vault, "My Projects", "Safe", "01-Dashboard.md"), "utf-8");
     expect(dash).toContain("still writes");
+    delete process.env.NARADA_PROJECTION;
+  });
+
+  test("in store mode (the default) a store failure is loud: the store is the source of truth", () => {
+    process.env.NARADA_DB_PATH = "/dev/null/not-a-dir/narada.db";
+    expect(() => initProject({ projectName: "Loud", goal: "g", vaultPath: vault })).toThrow();
   });
 });
 
@@ -242,13 +249,13 @@ describe("importer", () => {
     const before = fs.readFileSync(dash, "utf-8");
 
     const dry = importVault({ vaultPath: vault, dryRun: true });
-    expect(dry.parsed).toBe(3);
+    expect(dry.parsed).toBe(4); // init entry, blocked, handoff, plus the archived init-template handoff block
     expect(new Store(process.env.NARADA_DB_PATH!).listEvents()).toHaveLength(0);
 
     const first = importVault({ vaultPath: vault });
-    expect(first).toMatchObject({ parsed: 3, inserted: 3, deduped: 0 });
+    expect(first).toMatchObject({ parsed: 4, inserted: 4, deduped: 0 });
     const second = importVault({ vaultPath: vault });
-    expect(second).toMatchObject({ parsed: 3, inserted: 0, deduped: 3 });
+    expect(second).toMatchObject({ parsed: 4, inserted: 0, deduped: 4 });
     expect(fs.readFileSync(dash, "utf-8")).toBe(before);
 
     const s = new Store(process.env.NARADA_DB_PATH!);

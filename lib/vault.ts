@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { resolveVault, resolveVaultPath } from "./paths.ts";
-import { projectProject, projectionMode } from "./projection.ts";
+import { projectProject, projectionMode, withoutProjectionHook } from "./projection.ts";
 import { PROJECT_NAME_RE, tokenPath } from "./security.ts";
 import { type EventType, openStore } from "./store.ts";
 
@@ -88,7 +88,8 @@ export function eventTypeForStatus(status: string): EventType {
 function recordEvent(e: { project: string; actor: string; type: EventType; summary: string; payload?: unknown; clientEventId?: string }): void {
   if (process.env.NARADA_SKIP_STORE === "1") return;
   try {
-    openStore().appendEvent(e);
+    // In store mode the caller projects explicitly (to its own vault path) right after; the central hook stays out of the way.
+    withoutProjectionHook(() => openStore().appendEvent(e));
   } catch (err: any) {
     if (projectionMode() === "store") throw err;
     console.error(`narada: event log unavailable (${err?.message || err}); the markdown write succeeded.`);
@@ -238,11 +239,23 @@ export function vaultAutoCommitForFile(filePath: string): void {
   vaultAutoCommit(projectsDir, `auto: ${project} ${path.basename(filePath)}`);
 }
 
+const heldLocks = new Map<string, number>();
+
+/** Cross-process lock on a project directory; re-entrant within one process so a writer can project while holding it. */
 export function withFileLockSync<T>(projectDir: string, fn: () => T): T {
   if (!fs.existsSync(projectDir)) {
     fs.mkdirSync(projectDir, { recursive: true });
   }
   const lockPath = path.join(projectDir, LOCK_FILE);
+  const depth = heldLocks.get(lockPath) ?? 0;
+  if (depth > 0) {
+    heldLocks.set(lockPath, depth + 1);
+    try {
+      return fn();
+    } finally {
+      heldLocks.set(lockPath, depth);
+    }
+  }
   const started = Date.now();
   while (true) {
     try {
@@ -270,9 +283,11 @@ export function withFileLockSync<T>(projectDir: string, fn: () => T): T {
       Bun.sleepSync(40);
     }
   }
+  heldLocks.set(lockPath, 1);
   try {
     return fn();
   } finally {
+    heldLocks.delete(lockPath);
     try {
       fs.unlinkSync(lockPath);
     } catch {}
@@ -550,7 +565,14 @@ export function initProject(opts: {
         actor: agent,
         type: "cycle_started",
         summary: `Project initialized: ${goal}`,
-        payload: { init: true, goal, stamp: timestamp, status: "planning" },
+        payload: {
+          init: true,
+          goal,
+          stamp: timestamp,
+          status: "planning",
+          label: "PM Summary",
+          pm_summary: "Project structure and PRD ready for execution.",
+        },
       });
       if (storeMode) projectProject(opts.projectName.trim(), vaultPath, { alreadyLocked: true });
     }
@@ -906,6 +928,20 @@ export function addSnapshot(opts: {
     const agent = canonicalizeAgent(opts.agentName || "PM");
     const relative = `screenshots/${filename}`;
     const timelinePath = path.join(projDir, TIMELINE_FILE);
+    const caption = opts.caption.trim();
+    const snapshotEvent = {
+      project: opts.projectName.trim(),
+      actor: agent,
+      type: "artifact" as const,
+      summary: caption,
+      payload: { kind: "snapshot", image: relative, stamp: timestamp, caption },
+    };
+    if (projectionMode() === "store") {
+      // 03-Timeline.md is a projection of snapshot events; images stay on disk under screenshots/ exactly as before.
+      recordEvent(snapshotEvent);
+      projectProject(opts.projectName.trim(), vaultPath, { alreadyLocked: true });
+      return { image: dest, timeline: timelinePath, relative };
+    }
     let existing = "";
     if (fs.existsSync(timelinePath)) {
       existing = fs.readFileSync(timelinePath, "utf-8");
@@ -933,13 +969,7 @@ ${opts.caption.trim()}
       ? existing.replace(marker, `${marker}\n\n${entry}`)
       : `${existing.trim()}\n\n${entry}`;
     atomicWriteFileSync(timelinePath, next);
-    recordEvent({
-      project: opts.projectName.trim(),
-      actor: agent,
-      type: "artifact",
-      summary: opts.caption.trim(),
-      payload: { kind: "snapshot", image: relative },
-    });
+    recordEvent(snapshotEvent);
     return { image: dest, timeline: timelinePath, relative };
   });
 }
