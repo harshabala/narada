@@ -233,10 +233,11 @@ async function handle(req: Request): Promise<Response> {
     if (wait) return tooMany(wait);
   }
 
+  const auditRest = write && url.pathname !== "/mcp" && url.pathname.startsWith("/api/");
+  const { project, actor } = auditRest ? await restProject(req) : { project: null, actor: null };
   const res = await route(req);
 
-  if (write && url.pathname !== "/mcp" && url.pathname.startsWith("/api/")) {
-    const { project, actor } = await restProject(req);
+  if (auditRest) {
     recordAudit({
       transport: "rest",
       tool: REST_ROUTES.has(url.pathname) ? `${req.method} ${url.pathname}` : "unknown",
