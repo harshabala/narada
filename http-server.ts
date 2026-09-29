@@ -14,14 +14,20 @@ import {
   reindexQmd,
   searchVault,
 } from "./lib/vault.ts";
-import { PROJECT_NAME_RE, getBridgeToken, guardRequest } from "./lib/security.ts";
+import { PROJECT_NAME_RE, RateLimiter, TokenVerifier, getBridgeToken, guardRequestDetailed, rateLimitConfig } from "./lib/security.ts";
+import { recordAudit, safeActor, safeProject } from "./lib/audit.ts";
+import { listTools } from "./lib/tools.ts";
 import { handleMcpRequest } from "./lib/mcp-http.ts";
 import { openStore } from "./lib/store.ts";
 import { eventToJson } from "./lib/tools.ts";
 
 const textEncoder = new TextEncoder();
 const PORT = Number(process.env.PORT) || 4040;
-const BRIDGE_TOKEN = getBridgeToken();
+getBridgeToken();
+const verifier = new TokenVerifier();
+const RATE = rateLimitConfig();
+for (const problem of RATE.problems) console.error(`narada: ${problem}`);
+const limiter = new RateLimiter(RATE.windowMs);
 
 interface SSEClient {
   id: number;
@@ -165,13 +171,89 @@ function statusFor(err: Error): number {
   return 500;
 }
 
-const server = Bun.serve({
-  port: PORT,
-  hostname: "127.0.0.1",
-  async fetch(req) {
-    const blocked = guardRequest(req, PORT, BRIDGE_TOKEN);
-    if (blocked) return blocked;
+const WRITE_TOOLS = new Set(listTools("http").filter((t) => !t.annotations.readOnlyHint).map((t) => t.name));
 
+/** Reads count against the read budget; anything that can mutate (REST writes, MCP tools/call of a non-read-only tool) against the write budget. */
+async function isWrite(req: Request, pathname: string): Promise<boolean> {
+  if (pathname === "/mcp") {
+    if (req.method !== "POST") return false;
+    try {
+      const body = await req.clone().json();
+      const calls = Array.isArray(body) ? body : [body];
+      return calls.some((c) => c?.method === "tools/call" && (typeof c?.params?.name !== "string" || WRITE_TOOLS.has(c.params.name)));
+    } catch {
+      return false;
+    }
+  }
+  return !(req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS");
+}
+
+function tooMany(retryAfter: number): Response {
+  return new Response(JSON.stringify({ error: "rate_limited", retry_after: retryAfter }), {
+    status: 429,
+    headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter) },
+  });
+}
+
+const REST_ROUTES = new Set(["/api/init", "/api/progress", "/api/handoff", "/api/archive", "/api/snapshot"]);
+
+async function restProject(req: Request): Promise<{ project: string | null; actor: string | null }> {
+  try {
+    if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return { project: null, actor: null };
+    const b: any = await req.clone().json();
+    const actor = b?.agentName ?? b?.fromAgent;
+    return { project: safeProject(b?.projectName), actor: typeof actor === "string" ? safeActor(actor) : null };
+  } catch {
+    return { project: null, actor: null };
+  }
+}
+
+async function handle(req: Request): Promise<Response> {
+  const started = performance.now();
+  const { blocked, fingerprint } = guardRequestDetailed(req, PORT, verifier);
+  const url = new URL(req.url);
+  const isProbe = url.pathname === "/" || url.pathname === "/health";
+  if (blocked) {
+    if (blocked.status === 401 || blocked.status === 403) {
+      // Failed auth attempts share one budget so a flood can neither hide real traffic nor grow the audit log without bound.
+      const wait = limiter.check("anon", RATE.read);
+      if (wait) return tooMany(wait);
+      let code = "denied";
+      try {
+        code = ((await blocked.clone().json()) as { error: string }).error;
+      } catch {}
+      recordAudit({ transport: url.pathname === "/mcp" ? "http" : "rest", tool: "auth", ok: false, errorCode: code, durationMs: performance.now() - started });
+    }
+    return blocked;
+  }
+
+  const write = isProbe ? false : await isWrite(req, url.pathname);
+  if (!isProbe && fingerprint) {
+    const wait = limiter.check(`${write ? "w" : "r"}:${fingerprint}`, write ? RATE.write : RATE.read);
+    if (wait) return tooMany(wait);
+  }
+
+  const res = await route(req);
+
+  if (write && url.pathname !== "/mcp" && url.pathname.startsWith("/api/")) {
+    const { project, actor } = await restProject(req);
+    recordAudit({
+      transport: "rest",
+      tool: REST_ROUTES.has(url.pathname) ? `${req.method} ${url.pathname}` : "unknown",
+      project,
+      actor: actor ?? "rest",
+      ok: res.status < 400,
+      errorCode: res.status < 400 ? null : `http_${res.status}`,
+      durationMs: performance.now() - started,
+      bytesIn: Number(req.headers.get("content-length")) || 0,
+      bytesOut: Number(res.headers.get("content-length")) || 0,
+    });
+  }
+  return res;
+}
+
+async function route(req: Request): Promise<Response> {
+  {
     const url = new URL(req.url);
     const pathname = url.pathname;
     const headers = {
@@ -368,7 +450,13 @@ const server = Bun.serve({
     }
 
     return json({ error: "Not found" }, 404);
-  },
+  }
+}
+
+const server = Bun.serve({
+  port: PORT,
+  hostname: "127.0.0.1",
+  fetch: handle,
 });
 
 void server;
