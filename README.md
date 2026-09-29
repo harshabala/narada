@@ -146,6 +146,29 @@ curl -H "Authorization: Bearer $(cat ~/.narada/token)" http://127.0.0.1:4040/api
 
 Project names are limited to 1-64 characters of letters, digits, space, `.`, `_`, `-` (must start with a letter or digit); git hooks read the name from `git config --local narada.project`, never from interpolated script text. `narada doctor` checks the token permissions, auth, and Origin enforcement.
 
+## Operations
+
+**Run it.** `narada serve [--port n]` runs the HTTP bridge in the foreground (127.0.0.1 only) and prints the port, token path and audit path (never the token). It refuses to start, with a clear message, if the port is already taken. `narada mcp` (same as `narada --mcp`) runs the stdio MCP server. `bun run http-server.ts` and `bun run server.ts` still work.
+
+**Register with Claude Code** (exact commands):
+
+```bash
+# stdio (no token; runs in-process against the shared DB)
+claude mcp add --scope user narada -- bun run /Users/YOU/.config/narada/cli.ts mcp
+# http (bridge must be running; the token is embedded in the client config, so re-add after a rotation once the grace window ends)
+claude mcp add --scope user --transport http narada http://127.0.0.1:4040/mcp --header "Authorization: Bearer $(cat ~/.narada/token)"
+```
+
+**Token rotation.** `narada token rotate [--grace <sec>]` writes a fresh 64-hex token (0600, temp file + rename, serialized by a lock so concurrent rotations cannot corrupt it) and records the previous one in `~/.narada/token.prev` (0600, with an expiry, 120 s by default; `--grace 0` disables it). A running bridge re-reads both files on an auth failure (at most once per second, or at once when their inode/mtime changed), so nothing needs a restart; the menubar app re-reads the token on a 401. Comparison is constant-time against both tokens. A short or malformed token file is never accepted: the bridge refuses it, and only an explicit `narada token rotate` replaces it. `narada token show` prints the file path; the token itself only with `--reveal`.
+
+**Audit log.** Every MCP `tools/call` (stdio and HTTP), every authenticated REST write, and every failed authentication (`tool="auth"`, `error_code` such as `unauthorized` or `origin_not_allowed`) is recorded in the append-only `audit` table (UPDATE/DELETE are blocked by triggers) and mirrored as JSON lines in `~/.narada/audit.log` (0600, rotated at 5 MB, keeping `audit.log`, `.1`, `.2`; override the cap with `NARADA_AUDIT_MAX_BYTES`). Only metadata is stored: transport, tool, project and actor (only when they look like plain names), ok, error code, duration, byte counts. Arguments, summaries, tokens and free text are never recorded, and an audit failure never fails the request. `narada audit [--since <id>] [--limit n] [--json]` prints it.
+
+**Rate limits.** Per token (keyed by a sha256 fingerprint, never the token), sliding 60 s window: 600 reads and 120 writes per minute by default; `NARADA_RATE_READ`, `NARADA_RATE_WRITE`, `NARADA_RATE_WINDOW_MS` override. Over the limit returns `429` with `Retry-After`. MCP `tools/call` of a non-read-only tool counts as a write; `/health` is never limited; failed-auth attempts share one capped budget.
+
+**Doctor.** `narada doctor` also checks schema version, WAL mode, DB and audit-log permissions and size, a lingering expired `token.prev`, the projection mode in effect, adopted projects' git hooks (markers intact, no project name interpolated), and the rate-limit configuration; each failure says what to run.
+
+**Load test.** `bun scripts/load.ts` (isolated home, vault and port) drives 100 events/s from 5 processes plus 5 concurrent claimers per second for 10 s and asserts no lost or duplicated events, no 5xx, no double claim, p99 under 250 ms, and that SSE clients receive every event.
+
 ## Layout
 
 - `lib/vault.ts` — path safety, templates, atomic writes, file lock

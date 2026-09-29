@@ -4,8 +4,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { resolveVault, resolveVaultPath } from "./paths.ts";
 import { projectProject, projectionMode, withoutProjectionHook } from "./projection.ts";
-import { PROJECT_NAME_RE, tokenPath } from "./security.ts";
-import { type EventType, openStore } from "./store.ts";
+import { AUDIT_MAX_FILES, auditLogPath, auditMaxBytes } from "./audit.ts";
+import { PROJECT_NAME_RE, prevTokenPath, rateLimitConfig, readPrevToken, tokenPath } from "./security.ts";
+import { SCHEMA_VERSION, type EventType, openStore } from "./store.ts";
 
 export const DEFAULT_VAULT_PATH = resolveVaultPath();
 
@@ -1280,6 +1281,123 @@ export async function runDoctor(opts: {
       ok: true,
       detail: "no LAN IPv4 interface to probe",
     });
+  }
+
+  // --- Phase 6 hardening checks ---
+  try {
+    const store = openStore();
+    const version = Number(store.getMeta("schema_version"));
+    checks.push({
+      name: "schema-version",
+      ok: version === SCHEMA_VERSION,
+      detail: version === SCHEMA_VERSION ? `schema_version ${version}` : `schema_version is ${store.getMeta("schema_version") ?? "missing"}, this build expects ${SCHEMA_VERSION}; upgrade Narada or restore ${store.file} from backup`,
+    });
+    const mode = String((store.db.query("PRAGMA journal_mode").get() as { journal_mode: string }).journal_mode).toLowerCase();
+    checks.push({
+      name: "store-wal",
+      ok: mode === "wal",
+      detail: mode === "wal" ? "journal_mode=wal" : `journal_mode is ${mode}; concurrent bridge/CLI writers need WAL. Run: sqlite3 ${store.file} 'PRAGMA journal_mode=WAL'`,
+    });
+    const loose: string[] = [];
+    for (const f of [store.file, `${store.file}-wal`, `${store.file}-shm`]) {
+      try {
+        const m = fs.statSync(f).mode & 0o777;
+        if ((m & 0o077) !== 0) loose.push(`${f} (${m.toString(8)})`);
+      } catch {}
+    }
+    checks.push({
+      name: "store-perms",
+      ok: loose.length === 0,
+      detail: loose.length === 0 ? `${store.file} is private (0600)` : `readable by others: ${loose.join(", ")}; run chmod 600 on them`,
+    });
+  } catch (err: any) {
+    checks.push({ name: "schema-version", ok: false, detail: `cannot open the store: ${err?.message || err}` });
+  }
+
+  {
+    const log = auditLogPath();
+    const files = [log, ...Array.from({ length: AUDIT_MAX_FILES - 1 }, (_, i) => `${log}.${i + 1}`)].filter((f) => fs.existsSync(f));
+    if (!files.length) {
+      checks.push({ name: "audit-log", ok: true, detail: `no audit log yet (${log}); it is created on the first audited request` });
+    } else {
+      const problems: string[] = [];
+      for (const f of files) {
+        const st = fs.statSync(f);
+        if ((st.mode & 0o077) !== 0) problems.push(`${f} is readable by others (mode ${(st.mode & 0o777).toString(8)}); run chmod 600`);
+        if (st.size > auditMaxBytes() * 1.5) problems.push(`${f} is ${st.size} bytes, over the ${auditMaxBytes()} rotation cap; the bridge/CLI writing it may be an old build, restart it`);
+      }
+      checks.push({
+        name: "audit-log",
+        ok: problems.length === 0,
+        detail: problems.length === 0 ? `${log} (${fs.statSync(files[0]!).size} bytes, mode 600, cap ${auditMaxBytes()})` : problems.join("; "),
+      });
+    }
+  }
+
+  {
+    const prevFile = prevTokenPath();
+    if (!fs.existsSync(prevFile)) {
+      checks.push({ name: "token-prev", ok: true, detail: "no rotation grace file" });
+    } else {
+      const prev = readPrevToken(prevFile);
+      const mode = fs.statSync(prevFile).mode & 0o777;
+      if (!prev) {
+        checks.push({ name: "token-prev", ok: false, detail: `${prevFile} is malformed; delete it (a previous token is never accepted from a bad file)` });
+      } else if ((mode & 0o077) !== 0) {
+        checks.push({ name: "token-prev", ok: false, detail: `${prevFile} is readable by others (mode ${mode.toString(8)}); run chmod 600 or delete it` });
+      } else if (prev.expiresAt > Date.now()) {
+        checks.push({ name: "token-prev", ok: true, detail: `rotation grace active until ${new Date(prev.expiresAt).toISOString()}` });
+      } else {
+        checks.push({ name: "token-prev", ok: true, detail: `warning: stale grace file ${prevFile} expired at ${new Date(prev.expiresAt).toISOString()}; it holds an old token, run \`rm ${prevFile}\`` });
+      }
+    }
+  }
+
+  checks.push({
+    name: "projection-mode",
+    ok: true,
+    detail: `${projectionMode()}${process.env.NARADA_SKIP_STORE === "1" ? " (NARADA_SKIP_STORE=1)" : process.env.NARADA_PROJECTION ? " (NARADA_PROJECTION)" : " (default)"}`,
+  });
+
+  {
+    const rl = rateLimitConfig();
+    checks.push({
+      name: "rate-limit",
+      ok: rl.problems.length === 0,
+      detail: rl.problems.length === 0 ? `${rl.read} reads / ${rl.write} writes per ${rl.windowMs / 1000}s per token` : `${rl.problems.join("; ")}; fix or unset the NARADA_RATE_* variable`,
+    });
+  }
+
+  try {
+    const projects = openStore().listProjects().filter((p) => p.rootPath && fs.existsSync(p.rootPath));
+    const bad: string[] = [];
+    let adopted = 0;
+    for (const p of projects) {
+      const hookFiles = ["post-commit", "pre-push"].flatMap((h) => [path.join(p.rootPath!, ".git", "hooks", h), path.join(p.rootPath!, ".husky", h)]);
+      let sawMarker = false;
+      for (const f of hookFiles) {
+        if (!fs.existsSync(f)) continue;
+        const text = fs.readFileSync(f, "utf-8");
+        const start = text.indexOf(HOOK_MARKER_START);
+        if (start < 0) continue;
+        sawMarker = true;
+        const end = text.indexOf(HOOK_MARKER_END);
+        if (end < start) {
+          bad.push(`${p.name}: ${f} has a start marker without an end marker; re-run \`narada adopt ${p.rootPath} ${p.name}\``);
+          continue;
+        }
+        const block = text.slice(start, end);
+        if (!block.includes("git config --local --get narada.project")) bad.push(`${p.name}: ${f} does not look up the project via git config; re-run narada adopt`);
+        const name = p.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        if (new RegExp(`["']${name}["']|progress ${name}\\b|latest-handoff ${name}\\b`).test(block)) bad.push(`${p.name}: ${f} has the project name interpolated into the hook; re-run narada adopt`);
+      }
+      if (sawMarker) adopted++;
+    }
+    if (adopted || bad.length) {
+      checks.push({ name: "git-hooks", ok: bad.length === 0, detail: bad.length === 0 ? `${adopted} adopted project(s) have intact hooks` : bad.join("; ") });
+    }
+  } catch (err: any) {
+    checks.push({ name: "git-hooks", ok: false, detail: `could not inspect hooks: ${err?.message || err}` });
   }
 
   return { ok: checks.every((c) => c.ok), checks };
