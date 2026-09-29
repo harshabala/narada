@@ -74,6 +74,20 @@ export interface ProjectRow {
   createdTs: string;
 }
 
+export interface AuditRow {
+  id: number;
+  ts: string;
+  transport: string;
+  tool: string;
+  project: string | null;
+  actor: string | null;
+  ok: boolean;
+  errorCode: string | null;
+  durationMs: number;
+  bytesIn: number;
+  bytesOut: number;
+}
+
 export const SCHEMA_VERSION = 2;
 
 export function storePath(): string {
@@ -159,9 +173,53 @@ export class Store {
         root_path TEXT,
         created_ts TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts TEXT NOT NULL,
+        transport TEXT NOT NULL,
+        tool TEXT NOT NULL,
+        project TEXT,
+        actor TEXT,
+        ok INTEGER NOT NULL,
+        error_code TEXT,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        bytes_in INTEGER NOT NULL DEFAULT 0,
+        bytes_out INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
+      CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
       INSERT INTO meta (key, value) VALUES ('schema_version', '${SCHEMA_VERSION}')
         ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE CAST(value AS INTEGER) < ${SCHEMA_VERSION};
     `);
+  }
+
+  appendAudit(r: Omit<AuditRow, "id">): number {
+    const res = this.db
+      .query("INSERT INTO audit (ts, transport, tool, project, actor, ok, error_code, duration_ms, bytes_in, bytes_out) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(r.ts, r.transport, r.tool, r.project, r.actor, r.ok ? 1 : 0, r.errorCode, r.durationMs, r.bytesIn, r.bytesOut);
+    return Number(res.lastInsertRowid);
+  }
+
+  /** With sinceId: rows after it, oldest first. Without: the most recent `limit` rows, oldest first. */
+  listAudit(opts: { sinceId?: number; limit?: number } = {}): AuditRow[] {
+    const limit = Math.max(1, Math.min(opts.limit ?? 50, 10_000));
+    const rows =
+      opts.sinceId !== undefined
+        ? (this.db.query("SELECT * FROM audit WHERE id > ? ORDER BY id LIMIT ?").all(opts.sinceId, limit) as any[])
+        : (this.db.query("SELECT * FROM (SELECT * FROM audit ORDER BY id DESC LIMIT ?) ORDER BY id").all(limit) as any[]);
+    return rows.map((r) => ({
+      id: r.id,
+      ts: r.ts,
+      transport: r.transport,
+      tool: r.tool,
+      project: r.project,
+      actor: r.actor,
+      ok: r.ok === 1,
+      errorCode: r.error_code,
+      durationMs: r.duration_ms,
+      bytesIn: r.bytes_in,
+      bytesOut: r.bytes_out,
+    }));
   }
 
   getMeta(key: string): string | null {
