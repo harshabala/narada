@@ -427,6 +427,12 @@ export function projectProject(
         [ISSUES_FILE, () => renderIssues(project, ro)],
       ];
       for (const [file, render] of jobs) if (writeGenerated(store, project, dir, file, render)) written.push(file);
+      // every file wrote: a warning from an earlier failed projection is resolved, so retire it and refresh ISSUES
+      const stale = store.listIssues({ project, status: "open" }).filter((i) => i.title.startsWith("Projection failed"));
+      if (stale.length) {
+        for (const i of stale) store.closeIssue(i.id);
+        if (writeGenerated(store, project, dir, ISSUES_FILE, () => renderIssues(project, ro)) && !written.includes(ISSUES_FILE)) written.push(ISSUES_FILE);
+      }
       store.setMeta(`projection_error:${project}`, "");
       return { written };
     } finally {
@@ -458,8 +464,9 @@ function reportProjectionFailure(store: Store, project: string, err: unknown): v
   try {
     store.setMeta(`projection_error:${project}`, msg);
     const title = `Projection failed: ${msg}`.slice(0, 500);
-    const dup = store.listIssues({ project, status: "open" }).some((i) => i.title === title);
-    if (!dup) store.openIssue({ project, severity: "info", title, evidence: "Markdown may be stale until `narada rebuild` succeeds.", actor: "narada" });
+    const dup = store.listIssues({ project, status: "open" }).some((i) => i.title.startsWith("Projection failed"));
+    // quiet: recording the warning must not schedule another (failing) projection round
+    if (!dup) store.quiet(() => store.openIssue({ project, severity: "info", title, evidence: "Markdown may be stale until `narada rebuild` succeeds.", actor: "narada" }));
   } catch {}
 }
 
