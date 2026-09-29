@@ -36,6 +36,8 @@ narada projects                    # registry with root paths and status
 
 `narada init <name> [goal]` (a name that is not a directory) still creates a vault-only project. An existing `.narada/project.toml` is never overwritten.
 
+**The markdown is generated.** By default the SQLite event store is the source of truth and `01-Dashboard.md`, `02-Handoff.md`, `03-Timeline.md` and `04-Issues.md` are projections of it, rewritten after every event. Existing projects are imported from their markdown automatically the first time they are projected (the old files are kept next to the new ones as `<file>.bak-<timestamp>`). Do not edit the generated files by hand: an edit is backed up and overwritten on the next event. `narada rebuild <project>|--all` regenerates them on demand, and `NARADA_PROJECTION=markdown` restores the old markdown-first writers. Details: [docs/projection.md](docs/projection.md).
+
 ## CLI
 
 ```bash
@@ -62,7 +64,7 @@ qmd update
 
 ## Event log, tasks, and leases
 
-Narada keeps an append-only event log and a lease-based task list in SQLite (`~/.narada/narada.db`, WAL, mode 600). Existing operations (`init`, `progress`, `handoff`, `snapshot`) record events automatically; markdown remains what humans read. Two agents can never hold the same task: `claim` is atomic, exits **2** when someone else holds a live lease, and leases expire on their own (an expired lease is recorded as an `unclaimed` event and raises an issue).
+Narada keeps an append-only event log and a lease-based task list in SQLite (`~/.narada/narada.db`, WAL, mode 600). Existing operations (`init`, `progress`, `handoff`, `snapshot`) record events automatically, and the markdown humans read is regenerated from them (see First run). Two agents can never hold the same task: `claim` is atomic, exits **2** when someone else holds a live lease, and leases expire on their own (an expired lease is recorded as an `unclaimed` event and raises an issue).
 
 ```bash
 narada task add Subsume "wire up the export button"     # prints t_xxxxxxxx
@@ -72,7 +74,8 @@ narada log Subsume --type blocked --summary "need API key" --agent grok --event-
 narada unclaim <claim-id> --done                        # finish (omit --done to just release)
 narada attention                                        # projects that are blocked or have open warn/error issues
 narada events Subsume --since 120                       # tail the log
-narada import                                           # one-time, idempotent: load existing dashboard history
+narada import                                           # optional, idempotent: import all dashboards/handoffs/timelines now (projection also does this per project on first use)
+narada rebuild --all                                    # regenerate the markdown from the store
 ```
 
 `--event-id` makes retries safe: the same id is recorded once. Set `NARADA_SKIP_STORE=1` to disable event recording.

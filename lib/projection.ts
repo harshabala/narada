@@ -187,9 +187,9 @@ export function handoffBlock(h: Entry): string {
   if (h.rawBlock !== null) return h.rawBlock;
   return `# 🤝 Active Agent Handoff
 
-> **Status:** 🔵 **ACTIVE HANDOFF**
-> **Handed off by:** ${h.agent}
-> **Intended for:** ${h.to}
+> **Status:** 🔵 **ACTIVE HANDOFF**  
+> **Handed off by:** ${h.agent}  
+> **Intended for:** ${h.to}  
 > **Timestamp:** \`${h.stamp}\`
 
 ### What was accomplished
@@ -222,7 +222,7 @@ ${GENERATED_MARKER}
 
 # 🚦 Project Dashboard: ${project}
 
-> **Overall Status:** ${STATUS_BADGE[status]}
+> **Overall Status:** ${STATUS_BADGE[status]}  
 > **Last Updated:** \`${stamp}\` by **${shownAgent}**
 
 ## 🎯 Active Focus
