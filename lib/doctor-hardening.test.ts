@@ -42,7 +42,7 @@ describe("doctor hardening checks", () => {
     expect(c["store-perms"]!.ok).toBe(true);
     expect(c["audit-log"]!.ok).toBe(true);
     expect(c["token-prev"]!.ok).toBe(true);
-    expect(c["projection-mode"]!.detail).toContain("markdown");
+    expect(c["projection-mode"]!.detail).toContain("store");
     expect(c["rate-limit"]!.detail).toContain("600 reads / 120 writes");
   });
 

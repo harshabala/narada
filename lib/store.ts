@@ -23,6 +23,21 @@ export const DEFAULT_LEASE_SECONDS = 900;
 export const MAX_LEASE_SECONDS = 24 * 3600;
 const STATUS_EVENTS = ["blocked", "needs_review", "done", "progress", "cycle_started", "artifact", "handoff"];
 
+/**
+ * Post-append hooks. Fired after an event (or issue change) is committed, once per project per outermost write,
+ * never inside a transaction. Hooks must not throw into the caller: failures are reported on stderr and swallowed.
+ */
+export type AppendHook = (store: Store, project: string) => void;
+const appendHooks: AppendHook[] = [];
+
+export function onEventsAppended(hook: AppendHook): () => void {
+  appendHooks.push(hook);
+  return () => {
+    const i = appendHooks.indexOf(hook);
+    if (i >= 0) appendHooks.splice(i, 1);
+  };
+}
+
 export class ClaimConflictError extends Error {
   constructor(
     public owner: string,
@@ -106,6 +121,10 @@ function clip(value: string, max: number, label: string): string {
 export class Store {
   readonly db: Database;
   clock: () => number = () => Date.now();
+  private txDepth = 0;
+  private quietDepth = 0;
+  private flushing = false;
+  private dirty = new Set<string>();
 
   constructor(readonly file: string) {
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -191,6 +210,78 @@ export class Store {
       INSERT INTO meta (key, value) VALUES ('schema_version', '${SCHEMA_VERSION}')
         ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE CAST(value AS INTEGER) < ${SCHEMA_VERSION};
     `);
+  }
+
+  /** Runs fn in an immediate transaction; append hooks fire once, after the outermost commit. */
+  private tx<T>(fn: () => T): T {
+    this.txDepth++;
+    let out: T;
+    try {
+      out = this.db.transaction(fn).immediate();
+    } catch (err) {
+      this.txDepth--;
+      if (this.txDepth === 0) this.dirty.clear();
+      throw err;
+    }
+    this.txDepth--;
+    if (this.txDepth === 0) this.flush();
+    return out;
+  }
+
+  /** Suppresses append hooks while fn runs (bulk imports project once at the end). */
+  quiet<T>(fn: () => T): T {
+    this.quietDepth++;
+    try {
+      return fn();
+    } finally {
+      this.quietDepth--;
+      if (this.quietDepth === 0 && this.txDepth === 0) this.dirty.clear();
+    }
+  }
+
+  private touch(project: string): void {
+    if (this.quietDepth > 0) return;
+    this.dirty.add(project);
+    if (this.txDepth === 0) this.flush();
+  }
+
+  private flush(): void {
+    if (this.flushing || this.quietDepth > 0) return;
+    this.flushing = true;
+    try {
+      // A hook may itself record a warning issue; give those one follow-up round.
+      for (let round = 0; round < 2 && this.dirty.size > 0; round++) {
+        const projects = [...this.dirty];
+        this.dirty.clear();
+        for (const project of projects) {
+          for (const hook of [...appendHooks]) {
+            try {
+              hook(this, project);
+            } catch (err: any) {
+              console.error(`narada: post-append hook failed for ${project}: ${err?.message || err}`);
+            }
+          }
+        }
+      }
+      this.dirty.clear();
+    } finally {
+      this.flushing = false;
+    }
+  }
+
+  countEvents(project: string): number {
+    assertProject(project);
+    return (this.db.query("SELECT COUNT(*) AS n FROM events WHERE project = ?").get(project) as { n: number }).n;
+  }
+
+  /** Deletes imported events written by an older, lossy importer (payload.v < 2) so they can be re-imported faithfully. */
+  purgeLegacyImports(project: string): number {
+    assertProject(project);
+    return this.db
+      .query(
+        "DELETE FROM events WHERE project = ? AND json_extract(payload, '$.imported') = 1 AND COALESCE(json_extract(payload, '$.v'), 0) < 2",
+      )
+      .run(project).changes;
   }
 
   appendAudit(r: Omit<AuditRow, "id">): number {
@@ -285,7 +376,9 @@ export class Store {
       const res = this.db
         .query("INSERT INTO events (ts, project, actor, type, summary, payload, client_event_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(e.ts ?? this.nowIso(), e.project, actor, e.type, summary, payload, clientEventId);
-      return { id: Number(res.lastInsertRowid), deduped: false };
+      const id = Number(res.lastInsertRowid);
+      this.touch(e.project);
+      return { id, deduped: false };
     } catch (err: any) {
       const raced = existing();
       if (raced) return { id: raced.id, deduped: true };
@@ -341,15 +434,13 @@ export class Store {
 
   /** Runs fn once per key; a retry with the same key returns the first result. */
   once<T>(key: string, fn: () => T): T {
-    return this.db
-      .transaction(() => {
-        const hit = this.db.query("SELECT value FROM meta WHERE key = ?").get(`once:${key}`) as { value: string } | null;
-        if (hit) return JSON.parse(hit.value) as T;
-        const out = fn();
-        this.db.query("INSERT INTO meta (key, value) VALUES (?, ?)").run(`once:${key}`, JSON.stringify(out ?? null));
-        return out;
-      })
-      .immediate();
+    return this.tx(() => {
+      const hit = this.db.query("SELECT value FROM meta WHERE key = ?").get(`once:${key}`) as { value: string } | null;
+      if (hit) return JSON.parse(hit.value) as T;
+      const out = fn();
+      this.db.query("INSERT INTO meta (key, value) VALUES (?, ?)").run(`once:${key}`, JSON.stringify(out ?? null));
+      return out;
+    });
   }
 
   /** Appends an event and extends the lease of a live claim in one transaction. */
@@ -358,16 +449,14 @@ export class Store {
     e: { project: string; actor: string; type: EventType; summary?: string; payload?: unknown; clientEventId?: string },
     ttlSeconds?: number,
   ): { id: number; deduped: boolean; expiresAt: string } {
-    return this.db
-      .transaction(() => {
+    return this.tx(() => {
         const row = this.db.query("SELECT * FROM tasks WHERE claim_id = ?").get(claimId) as any;
         if (!row || row.claim_until <= this.nowIso() || row.project !== e.project) throw new ClaimExpiredError();
         const { until } = this.leaseUntil(ttlSeconds);
         const res = this.appendEvent({ ...e, payload: { ...(e.payload as object | undefined), claim_id: claimId, task_id: row.id } });
         if (!res.deduped) this.db.query("UPDATE tasks SET claim_until = ? WHERE id = ?").run(until, row.id);
         return { ...res, expiresAt: until };
-      })
-      .immediate();
+      });
   }
 
   createTask(project: string, title: string): string {
@@ -409,8 +498,7 @@ export class Store {
     if (!agent) throw new Error("agent cannot be empty");
     const { until } = this.leaseUntil(opts.ttlSeconds);
 
-    return this.db
-      .transaction(() => {
+    return this.tx(() => {
         const row = this.db.query("SELECT * FROM tasks WHERE id = ? AND project = ?").get(opts.taskId, opts.project) as any;
         if (!row) throw new Error(`Task "${opts.taskId}" does not exist in project "${opts.project}".`);
         if (row.status === "done") throw new Error(`Task "${opts.taskId}" is already done.`);
@@ -434,25 +522,21 @@ export class Store {
           payload: { task_id: row.id, expires_at: until },
         });
         return { claimId, expiresAt: until, taskId: row.id as string };
-      })
-      .immediate();
+      });
   }
 
   heartbeat(claimId: string, ttlSeconds?: number): { expiresAt: string } {
     const { until } = this.leaseUntil(ttlSeconds);
-    return this.db
-      .transaction(() => {
+    return this.tx(() => {
         const row = this.db.query("SELECT * FROM tasks WHERE claim_id = ?").get(claimId) as any;
         if (!row || row.claim_until <= this.nowIso()) throw new ClaimExpiredError();
         this.db.query("UPDATE tasks SET claim_until = ? WHERE id = ?").run(until, row.id);
         return { expiresAt: until };
-      })
-      .immediate();
+      });
   }
 
   releaseClaim(claimId: string, opts: { done?: boolean; actor?: string } = {}): { taskId: string } {
-    return this.db
-      .transaction(() => {
+    return this.tx(() => {
         const row = this.db.query("SELECT * FROM tasks WHERE claim_id = ?").get(claimId) as any;
         if (!row || row.claim_until <= this.nowIso()) throw new ClaimExpiredError();
         this.db
@@ -466,8 +550,7 @@ export class Store {
           payload: { task_id: row.id },
         });
         return { taskId: row.id as string };
-      })
-      .immediate();
+      });
   }
 
   private expireRow(row: any, now: string): void {
@@ -491,16 +574,14 @@ export class Store {
   }
 
   sweepExpired(project?: string): number {
-    return this.db
-      .transaction(() => {
+    return this.tx(() => {
         const now = this.nowIso();
         const rows = (project
           ? this.db.query("SELECT * FROM tasks WHERE claim_id IS NOT NULL AND claim_until <= ? AND project = ?").all(now, project)
           : this.db.query("SELECT * FROM tasks WHERE claim_id IS NOT NULL AND claim_until <= ?").all(now)) as any[];
         for (const row of rows) this.expireRow(row, now);
         return rows.length;
-      })
-      .immediate();
+      });
   }
 
   openIssue(opts: {
@@ -516,8 +597,7 @@ export class Store {
     const title = clip(opts.title.trim(), 500, "title");
     if (!title) throw new Error("Issue title cannot be empty");
     const evidence = opts.evidence ? clip(opts.evidence, 8000, "evidence") : null;
-    return this.db
-      .transaction(() => {
+    return this.tx(() => {
         if (opts.clientEventId) {
           const seen = this.eventByClientId(opts.clientEventId);
           const prior = (seen?.payload as { issue_id?: number } | undefined)?.issue_id;
@@ -536,13 +616,14 @@ export class Store {
           clientEventId: opts.clientEventId,
         });
         return id;
-      })
-      .immediate();
+      });
   }
 
   closeIssue(id: number): void {
+    const row = this.db.query("SELECT project FROM issues WHERE id = ?").get(id) as { project: string } | null;
     const res = this.db.query("UPDATE issues SET status = 'closed' WHERE id = ? AND status = 'open'").run(id);
     if (res.changes === 0) throw new Error(`Issue ${id} does not exist or is already closed.`);
+    if (row) this.touch(row.project);
   }
 
   listIssues(opts: { project?: string; status?: "open" | "closed" } = {}): IssueRow[] {
