@@ -27,7 +27,8 @@ serialised per project by the existing directory lock.**
   explicitly to the vault path they were given.
 * The hook only projects for the live store (`store.file === storePath()`), only when the project folder already exists in the
   vault (events for a project with no folder are kept but no folder is invented; archived projects are not resurrected), and only in
-  store mode.
+  store mode. Under `bun test` (NODE_ENV=test) it additionally requires `OBSIDIAN_VAULT_PATH` to be set, so a test that forgot to
+  isolate its vault cannot write into a real one.
 * **Failure never fails the append.** A projection error is written to stderr, recorded as an info issue
   (`Projection failed: ...`, one open at a time) and in meta `projection_error:<project>`; the event stays committed. The next
   successful projection closes that issue. `narada rebuild <project>` retries by hand.

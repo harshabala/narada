@@ -480,6 +480,8 @@ onEventsAppended((store, project) => {
   if (projecting > 0 || suppressed > 0 || projectionMode() !== "store") return;
   // Only the live store projects into the live vault: a scratch Store opened on another file never writes markdown.
   if (store.file !== storePath()) return;
+  // Safety net for `bun test`: a test that has not pointed OBSIDIAN_VAULT_PATH at a scratch vault must never reach a real one.
+  if (process.env.NODE_ENV === "test" && !process.env.OBSIDIAN_VAULT_PATH) return;
   try {
     const vault = resolveVaultPath();
     const dir = getProjectDir(project, vault);
