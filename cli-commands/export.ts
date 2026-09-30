@@ -125,10 +125,34 @@ export function runExportLink(opts: {
   };
 }
 
+export function runExportUnlinkObsidian(opts: {
+  yes?: boolean;
+  dryRun?: boolean;
+  env?: NodeJS.ProcessEnv;
+}): { configPath: string; removed: boolean; previousVault?: string; dryRun: boolean } {
+  const env = opts.env ?? process.env;
+  const cfgPath = configPath(env);
+  const cfg = loadConfig(env);
+  const previousVault = cfg.obsidian_vault;
+  const dryRun = !opts.yes || Boolean(opts.dryRun);
+
+  if (!previousVault) {
+    return { configPath: cfgPath, removed: false, dryRun };
+  }
+
+  if (!dryRun) {
+    delete cfg.obsidian_vault;
+    writeConfig(cfg, env);
+    return { configPath: cfgPath, removed: true, previousVault, dryRun: false };
+  }
+
+  return { configPath: cfgPath, removed: false, previousVault, dryRun: true };
+}
+
 export const command = {
   name: "export",
-  help: "narada export link <folder> [--dry-run] [--yes]        Link an export folder (or Obsidian vault) and project store markdown",
-  run(args: string[]): ExportLinkResult {
+  help: "narada export link <folder> [--dry-run] [--yes]        Link an export folder (or Obsidian vault)\n  narada export unlink-obsidian [--dry-run] [--yes]    Remove obsidian_vault from config.toml",
+  run(args: string[]): ExportLinkResult | { configPath: string; removed: boolean; previousVault?: string; dryRun: boolean } {
     let yes = false;
     let dryRun = false;
     const positional: string[] = [];
@@ -141,9 +165,28 @@ export const command = {
     }
 
     const sub = positional[0];
+    if (sub === "unlink-obsidian" || sub === "unlink") {
+      const res = runExportUnlinkObsidian({ yes, dryRun });
+      if (res.dryRun) {
+        if (!res.previousVault) {
+          console.log(`Config (${res.configPath}) has no obsidian_vault configured.`);
+        } else {
+          console.log(`Dry run: would remove obsidian_vault = "${res.previousVault}" from ${res.configPath}`);
+          console.log("Run with --yes to update config.toml.");
+        }
+      } else {
+        if (res.removed) {
+          console.log(`Unlinked Obsidian vault "${res.previousVault}" from ${res.configPath}.`);
+        } else {
+          console.log(`No obsidian_vault was configured in ${res.configPath}.`);
+        }
+      }
+      return res;
+    }
+
     const folderArg = sub === "link" ? positional[1] : sub;
     if (!folderArg || (sub !== "link" && positional.length > 1)) {
-      throw new Error("Usage: narada export link <folder> [--dry-run] [--yes]");
+      throw new Error("Usage: narada export link <folder> [--dry-run] [--yes] or narada export unlink-obsidian [--yes]");
     }
 
     const res = runExportLink({ folder: folderArg, yes, dryRun });

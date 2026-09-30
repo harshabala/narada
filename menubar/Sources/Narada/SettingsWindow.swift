@@ -286,12 +286,26 @@ struct IntegrationsSettingsSection: View {
                         .frame(width: 8, height: 8)
                     Text(configured ? "Obsidian vault configured" : "No Obsidian vault configured (optional)")
                         .font(.system(size: 11, weight: .medium))
+                    Spacer()
+                    if configured {
+                        Button("Unlink Vault") {
+                            projectStore.clearObsidianVaultConfig()
+                        }
+                        .buttonStyle(NaradaActionStyle(kind: .secondary))
+                        .font(.system(size: 11))
+                    }
                 }
                 .padding(.vertical, 4)
 
                 Toggle("Enable Obsidian integration shortcuts in UI", isOn: Binding(
-                    get: { projectStore.enableObsidianIntegration },
-                    set: { projectStore.enableObsidianIntegration = $0 }
+                    get: { projectStore.enableObsidianIntegration && configured },
+                    set: { newVal in
+                        if !newVal {
+                            projectStore.clearObsidianVaultConfig()
+                        } else {
+                            projectStore.enableObsidianIntegration = true
+                        }
+                    }
                 ))
                 .toggleStyle(.checkbox)
                 .disabled(!configured)

@@ -703,6 +703,16 @@ final class ProjectStore: ObservableObject {
         refresh()
     }
 
+    func clearObsidianVaultConfig() {
+        let status = runCLI(["export", "unlink-obsidian", "--yes"])
+        if status == 0 {
+            enableObsidianIntegration = false
+            refresh()
+        } else {
+            lastError = "Failed to unlink Obsidian vault from configuration."
+        }
+    }
+
     @discardableResult
     func runCLI(_ args: [String]) -> Int32 {
         let proc = Process()

@@ -43,7 +43,7 @@ export function childEnv(vendorVars: string[], extra: Record<string, string> = {
 /** The Narada stdio MCP server, as an executor should be given it. */
 export function naradaMcpServer(claimEnv: Record<string, string> = {}) {
   const env: Record<string, string> = {};
-  for (const k of ["NARADA_HOME", "OBSIDIAN_VAULT_PATH", "NARADA_SKIP_VAULT_GIT"]) if (process.env[k]) env[k] = process.env[k]!;
+  for (const k of ["NARADA_HOME", "NARADA_EXPORT_DIR", "OBSIDIAN_VAULT_PATH", "NARADA_SKIP_VAULT_GIT"]) if (process.env[k]) env[k] = process.env[k]!;
   for (const [k, v] of Object.entries(claimEnv)) if (k.startsWith("NARADA_")) env[k] = v;
   return { command: process.execPath, args: ["run", path.join(REPO_ROOT, "server.ts")], env };
 }

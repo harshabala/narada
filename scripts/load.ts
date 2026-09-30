@@ -76,8 +76,8 @@ async function main() {
 
   const home = process.env.NARADA_HOME || fs.mkdtempSync(path.join(os.tmpdir(), "narada-load-home-"));
   if (path.resolve(home) === path.join(os.homedir(), ".narada") || port === 4040) throw new Error("refusing to run against the real ~/.narada or port 4040");
-  const vault = process.env.OBSIDIAN_VAULT_PATH || fs.mkdtempSync(path.join(os.tmpdir(), "narada-load-vault-"));
-  const env = { ...process.env, NARADA_HOME: home, OBSIDIAN_VAULT_PATH: vault, NARADA_SKIP_VAULT_GIT: "1", PORT: String(port), NARADA_RATE_READ: "1000000", NARADA_RATE_WRITE: "1000000" } as Record<string, string>;
+  const vault = process.env.NARADA_EXPORT_DIR || process.env.OBSIDIAN_VAULT_PATH || fs.mkdtempSync(path.join(os.tmpdir(), "narada-load-vault-"));
+  const env = { ...process.env, NARADA_HOME: home, NARADA_EXPORT_DIR: vault, NARADA_SKIP_VAULT_GIT: "1", PORT: String(port), NARADA_RATE_READ: "1000000", NARADA_RATE_WRITE: "1000000" } as Record<string, string>;
   delete env.NARADA_DB_PATH;
 
   const bridge = spawn("bun", ["run", "http-server.ts"], { cwd: ROOT, env, stdio: "ignore" });

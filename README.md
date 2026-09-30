@@ -23,6 +23,8 @@ Rebuild the menubar app later with:
 ./scripts/build-app.sh
 ```
 
+`build-app.sh` automatically probes your installed macOS SDKs (default `xcrun --show-sdk-path` and CommandLineTools `MacOSX*.sdk`), falling back to the newest working SDK (e.g. `MacOSX26.5.sdk` when preview SDKs lack external macro plugins). You can also specify an explicit SDK with `SDKROOT=/path/to/MacOSX.sdk ./scripts/build-app.sh`. Run `narada doctor` to inspect your active Swift toolchain and SDK.
+
 ## First run
 
 Narada runs out of the box with its SQLite store (`~/.narada/narada.db`) and needs no external editor or cloud drive. Markdown projections are written to the first configured export location: `NARADA_EXPORT_DIR`, `config.toml` (`export_dir`), `OBSIDIAN_VAULT_PATH` (deprecated backward-compatible alias), an existing export folder (if present), then `~/.narada/export`. `narada doctor` shows which source is active. Optional integration with Obsidian is available via Settings or `narada export link`.

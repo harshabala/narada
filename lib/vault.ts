@@ -1490,6 +1490,26 @@ export async function runDoctor(opts: {
     detail: fs.existsSync(bunPath) ? bunPath : `bun not found at ${bunPath}`,
   });
 
+  if (process.platform === "darwin") {
+    try {
+      const swiftProc = Bun.spawnSync(["swift", "--version"]);
+      const swiftVer = swiftProc.stdout.toString().split("\n")[0]?.trim() || "unknown";
+      const sdkProc = Bun.spawnSync(["xcrun", "--show-sdk-path"]);
+      const sdkPath = sdkProc.stdout.toString().trim() || "unknown";
+      checks.push({
+        name: "toolchain",
+        ok: swiftProc.exitCode === 0,
+        detail: `swift: ${swiftVer} | sdk: ${sdkPath}`,
+      });
+    } catch (err: any) {
+      checks.push({
+        name: "toolchain",
+        ok: false,
+        detail: `toolchain check failed: ${err.message || err}`,
+      });
+    }
+  }
+
   if (opts.httpServerSource && fs.existsSync(opts.httpServerSource)) {
     const src = fs.readFileSync(opts.httpServerSource, "utf-8");
     const boundLocal = /hostname:\s*["']127\.0\.0\.1["']/.test(src);

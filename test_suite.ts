@@ -8,8 +8,9 @@ import { getBridgeToken } from "./lib/security.ts";
 import { openStore } from "./lib/store.ts";
 
 const DEFAULT_VAULT_PATH =
+  process.env.NARADA_EXPORT_DIR ||
   process.env.OBSIDIAN_VAULT_PATH ||
-  path.join(os.homedir(), "Library/Mobile Documents/iCloud~md~obsidian/Documents");
+  path.join(os.homedir(), ".narada", "export");
 const PROJECTS_DIR = path.join(DEFAULT_VAULT_PATH, "My Projects");
 const CLI_PATH = path.join(import.meta.dir, "cli.ts");
 const AUTH = { Authorization: `Bearer ${getBridgeToken()}` };
@@ -40,7 +41,7 @@ function assert(condition: boolean, testName: string, errorDetail?: unknown) {
 function runCLI(args: string[]) {
   return spawnSync("bun", ["run", CLI_PATH, ...args], {
     encoding: "utf-8",
-    env: { ...process.env, OBSIDIAN_VAULT_PATH: DEFAULT_VAULT_PATH },
+    env: { ...process.env, NARADA_EXPORT_DIR: DEFAULT_VAULT_PATH },
   });
 }
 
@@ -62,7 +63,7 @@ async function ensureBridge(): Promise<void> {
 
   const httpServer = path.join(import.meta.dir, "http-server.ts");
   bridgeChild = spawn("bun", ["run", httpServer], {
-    env: { ...process.env, OBSIDIAN_VAULT_PATH: DEFAULT_VAULT_PATH, PORT: TEST_PORT },
+    env: { ...process.env, NARADA_EXPORT_DIR: DEFAULT_VAULT_PATH, PORT: TEST_PORT },
     stdio: "ignore",
   });
 
