@@ -2,13 +2,32 @@ import { DEFAULT_APPROVAL_TIMEOUT_MS, waitForApproval, type ApprovalRow } from "
 import { openStore, type Store } from "../store.ts";
 import { clip, Group, parseJson, readLines, type PermissionPolicy } from "./stream.ts";
 
+export function isAuthFailureText(text: string): boolean {
+  return /not logged in|please run \/?login|run \/login|authentication failed|invalid api key|unauthorized|auth error|login required/i.test(text);
+}
+
 export class AcpError extends Error {
+  readonly reason?: "needs_login";
   constructor(
     message: string,
     public code?: number,
   ) {
     super(message);
+    if (isAuthFailureText(message)) {
+      this.reason = "needs_login";
+    }
   }
+}
+
+export function checkAcpAuthGuard(agentName: string, text: string): { ok: false; reason: "needs_login"; summary: string } | null {
+  if (isAuthFailureText(text)) {
+    return {
+      ok: false,
+      reason: "needs_login",
+      summary: `${agentName} requires authentication: ${text.trim() || "Not logged in"}`,
+    };
+  }
+  return null;
 }
 
 export interface AcpApprovalOptions {

@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { ExecutorRunInput } from "../executor.ts";
 import type { EventType } from "../store.ts";
+import { AcpError, checkAcpAuthGuard } from "./acp.ts";
 import { AgyExecutor } from "./agy.ts";
 import { ClaudeExecutor } from "./claude.ts";
 import { GrokAcpExecutor } from "./grok-acp.ts";
@@ -164,6 +165,16 @@ describe("grok (ACP)", () => {
     const allowed = new Set(["PATH", "HOME", "LANG", "TERM", "XAI_API_KEY", "GROK_API_KEY", "GROK_HOME", "XDG_CONFIG_HOME", "PWD", "SHLVL", "_", "OLDPWD"]);
     for (const k of Object.keys(env)) expect(allowed.has(k) || k.startsWith("NARADA_") || k.startsWith("__CF")).toBe(true);
   });
+
+  test("auth failure in ACP results in ok:false and reason:needs_login", () => {
+    const r = checkAcpAuthGuard("grok", "Not logged in · Please run /login");
+    expect(r).not.toBeNull();
+    expect(r!.ok).toBe(false);
+    expect(r!.reason).toBe("needs_login");
+
+    const err = new AcpError("Not logged in · Please run /login");
+    expect(err.reason).toBe("needs_login");
+  });
 });
 
 describe("claude (stream-json)", () => {
@@ -257,6 +268,20 @@ describe("claude (stream-json)", () => {
     expect(env.OPENAI_API_KEY).toBeUndefined();
     expect(env.ANTHROPIC_API_KEY).toBe("anth");
   });
+
+  test("claude returns ok:false with reason needs_login when output contains 'Not logged in'", async () => {
+    const fakeScript = path.join(tmp, "fake-claude-login.sh");
+    fs.writeFileSync(
+      fakeScript,
+      `#!/bin/sh\necho '{"type":"result","subtype":"success","is_error":false,"result":"Not logged in · Please run /login"}'\nexit 0\n`,
+      { mode: 0o755 },
+    );
+    const h = harness("claude", "ok");
+    const r = await new ClaudeExecutor({ cmd: [fakeScript] }).run(h.input, h.emit);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toBe("needs_login");
+    expect(r.summary).toContain("Not logged in");
+  });
 });
 
 describe("agy (stream-json)", () => {
@@ -313,13 +338,29 @@ describe("agy (stream-json)", () => {
     h = harness("agy", "crash");
     expect((await mk(h).run(h.input, h.emit)).ok).toBe(false);
   });
+
+  test("agy returns ok:false with reason needs_login when output contains 'Not logged in'", async () => {
+    const fakeScript = path.join(tmp, "fake-agy-login.sh");
+    fs.writeFileSync(
+      fakeScript,
+      `#!/bin/sh\necho '{"event":"result","result":{"status":"SUCCESS","response":"Not logged in · Please run login"}}'\nexit 0\n`,
+      { mode: 0o755 },
+    );
+    const h = harness("agy", "ok");
+    const r = await new AgyExecutor({ cmd: [fakeScript] }).run(h.input, h.emit);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toBe("needs_login");
+    expect(r.summary).toContain("Not logged in");
+  });
 });
 
 describe("binary resolution", () => {
   test("missing binary lists what was searched instead of crashing", async () => {
     expect(() => resolveBinary("definitely-not-a-real-cli-xyz")).toThrow(BinaryNotFoundError);
     const saved = process.env.PATH;
+    const savedHome = process.env.HOME;
     process.env.PATH = tmp;
+    process.env.HOME = tmp;
     try {
       const h = harness("acp", "ok");
       const r = await new GrokAcpExecutor().run(h.input, h.emit);
@@ -328,6 +369,7 @@ describe("binary resolution", () => {
       expect(r.summary).toContain(tmp);
     } finally {
       process.env.PATH = saved;
+      process.env.HOME = savedHome;
     }
   });
 });

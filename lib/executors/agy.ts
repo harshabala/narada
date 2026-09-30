@@ -22,6 +22,10 @@ export interface AgyOptions {
   killGraceMs?: number;
 }
 
+export function isAuthFailureText(text: string): boolean {
+  return /not logged in|please run \/?login|run \/login|authentication failed|invalid api key|unauthorized|auth error|login required/i.test(text);
+}
+
 export function agyArgs(policy: PermissionPolicy): string[] {
   // NOTE: agy's flag parser treats `-p`/`--print` as a string flag that always consumes the
   // NEXT token as its value (verified: `-p --input-format ...` fails with "-p took
@@ -93,9 +97,20 @@ export class AgyExecutor implements Executor {
     }
     if (!result) {
       const why = run.exitCode === 0 ? "no result event in stream" : `exited with code ${run.exitCode}`;
-      return { ok: false, summary: clip(`agy executor failed: ${why}${run.stderr ? ` (stderr: ${clip(run.stderr, 200)})` : ""}`) };
+      const summary = clip(`agy executor failed: ${why}${run.stderr ? ` (stderr: ${clip(run.stderr, 200)})` : ""}`);
+      if (isAuthFailureText(summary) || isAuthFailureText(run.stderr)) {
+        return { ok: false, reason: "needs_login", summary };
+      }
+      return { ok: false, summary };
     }
     const text = clip(typeof result.response === "string" && result.response ? result.response : tail.text()) || "agy finished";
+    if (isAuthFailureText(text) || isAuthFailureText(String(result.error ?? "")) || isAuthFailureText(run.stderr)) {
+      return {
+        ok: false,
+        reason: "needs_login",
+        summary: clip(`agy requires authentication: ${text || result.error || "Not logged in"}`),
+      };
+    }
     const ok = result.status === "SUCCESS" && run.exitCode === 0;
     return { ok, summary: ok ? text : clip(`agy reported ${result.status ?? "error"}${result.error ? `: ${result.error}` : ""}. ${text}`) };
   }

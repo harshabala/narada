@@ -21,10 +21,20 @@ let tmpBinDir = "";
 
 function createFakeVendorBin(name: string, logFile: string): string {
   const binPath = path.join(tmpBinDir, name);
-  const script = `#!/bin/sh
+  // Claude fake: outputs {"loggedIn":true} when called as "claude auth status"
+  // so that the new checkAuth() real-CLI auth detection works in tests.
+  const claudeScript = `#!/bin/sh
+echo "${name} $*" >> "${logFile}"
+if [ "$1 $2" = "auth status" ]; then
+  echo '{"loggedIn":true,"authMethod":"oauth"}'
+fi
+exit 0
+`;
+  const genericScript = `#!/bin/sh
 echo "${name} $*" >> "${logFile}"
 exit 0
 `;
+  const script = name === "claude" ? claudeScript : genericScript;
   fs.writeFileSync(binPath, script, { mode: 0o755 });
   fs.chmodSync(binPath, 0o755);
   return binPath;
@@ -365,7 +375,8 @@ describe("narada connect", () => {
     const table = formatStatusTable(status);
     expect(table).toContain("agent  | installed | authenticated | registered      | last_mcp_call");
     expect(table).toContain("claude | yes       | yes           | yes             | 2026-09-30T07:25:00.000Z");
-    expect(table).toContain("grok   | yes       | no            | legacy (run.sh) | 2026-09-30T07:15:00.000Z");
+    expect(table).toContain("grok   | yes       | unknown       | legacy (run.sh) | 2026-09-30T07:15:00.000Z");
+
 
     // Also test CLI invocation `narada connect --status --json`
     const cliRun = Bun.spawnSync(["bun", "cli.ts", "connect", "--status", "--json"], {

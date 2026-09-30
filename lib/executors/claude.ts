@@ -58,6 +58,16 @@ export function claudeArgs(policy: PermissionPolicy | "ask", mcpConfigPath: stri
   return a;
 }
 
+declare module "../executor.ts" {
+  interface ExecutorResult {
+    reason?: string;
+  }
+}
+
+export function isAuthFailureText(text: string): boolean {
+  return /not logged in|please run \/?login|run \/login|authentication failed|invalid api key|unauthorized|auth error|login required/i.test(text);
+}
+
 export class ClaudeExecutor implements Executor {
   readonly name = "claude";
   constructor(private opts: ClaudeOptions = {}) {}
@@ -163,9 +173,20 @@ export class ClaudeExecutor implements Executor {
 
       if (!result) {
         const why = run.exitCode === 0 ? "no result event in stream" : `exited with code ${run.exitCode}`;
-        return { ok: false, summary: clip(`claude executor failed: ${why}${run.stderr ? ` (stderr: ${clip(run.stderr, 200)})` : ""}`) };
+        const summary = clip(`claude executor failed: ${why}${run.stderr ? ` (stderr: ${clip(run.stderr, 200)})` : ""}`);
+        if (isAuthFailureText(summary) || isAuthFailureText(run.stderr)) {
+          return { ok: false, reason: "needs_login", summary };
+        }
+        return { ok: false, summary };
       }
       const text = clip(typeof result.result === "string" && result.result ? result.result : tail.text()) || "claude finished";
+      if (isAuthFailureText(text) || isAuthFailureText(run.stderr)) {
+        return {
+          ok: false,
+          reason: "needs_login",
+          summary: clip(`claude requires authentication: ${text || "Not logged in"}`),
+        };
+      }
       const ok = result.is_error !== true && result.subtype === "success" && run.exitCode === 0;
       return { ok, summary: ok ? text : clip(`claude reported ${result.subtype ?? "error"}: ${text}`) };
     } finally {
