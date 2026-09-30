@@ -32,7 +32,7 @@ struct NewProjectSheet: View {
             KolamRule()
 
             VStack(alignment: .leading, spacing: 16) {
-                Text("Creates PRD, dashboard, and handoff notes in your Obsidian vault.")
+                Text("Initializes a project in your local Narada store and export folder.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -66,7 +66,7 @@ struct NewProjectSheet: View {
                         .keyboardShortcut(.cancelAction)
                     Spacer()
                     ActionButton(
-                        title: "Create in Obsidian",
+                        title: "Create project",
                         systemName: "plus",
                         kind: .primary
                     ) {
@@ -103,7 +103,7 @@ struct ArchiveConfirmLayer: View {
                 Text(project.name)
                     .font(.system(size: 14, weight: .semibold))
                     .tracking(-0.2)
-                Text("Moves this project to My Projects/.archive. It leaves the hub. Restore it from that folder if you need it back.")
+                Text("Moves this project to .archive. It leaves the hub. Restore it from that folder if you need it back.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -162,7 +162,9 @@ struct SettingsLayer: View {
                             ForEach(NaradaAppearance.allCases) { mode in
                                 let selected = store.appearanceMode == mode
                                 Button {
-                                    store.setAppearance(mode)
+                                    withAnimation(Motion.animation(.state)) {
+                                        store.setAppearance(mode)
+                                    }
                                 } label: {
                                     VStack(spacing: 6) {
                                         Text(mode.label)
@@ -178,31 +180,47 @@ struct SettingsLayer: View {
                                 .accessibilityAddTraits(selected ? [.isSelected] : [])
                             }
                         }
+                        .animation(Motion.animation(.state), value: store.appearanceMode)
                         Text("Accent stays cinnabar.")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.secondary)
                     }
 
-                    settingsSection("Vault") {
+                    settingsSection("Project Folder") {
                         Text(NaradaPaths.projects)
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
-                        Button(action: store.openVaultInObsidian) {
-                            HStack(spacing: 7) {
-                                ObsidianShard()
-                                Text("Open vault in Obsidian")
-                                    .font(.system(size: 12, weight: .medium))
+                        HStack(spacing: 12) {
+                            Button(action: store.openExportFolder) {
+                                HStack(spacing: 7) {
+                                    Image(systemName: "folder")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
+                                    Text("Open project folder")
+                                        .font(.system(size: 12, weight: .medium))
+                                }
+                            }
+                            .buttonStyle(.plain)
+
+                            if NaradaPaths.isObsidianConfigured {
+                                Button(action: store.openVaultInObsidian) {
+                                    HStack(spacing: 6) {
+                                        ObsidianShard()
+                                        Text("Open in Obsidian")
+                                            .font(.system(size: 12, weight: .medium))
+                                    }
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
-                        .buttonStyle(.plain)
                     }
 
                     settingsSection("About") {
                         Text("Narada \(store.appVersion)")
                             .font(.system(size: 12, weight: .medium))
-                        Text("Personal local relay. No telemetry.")
+                        Text("Local agent bus. No telemetry.")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.secondary)
                     }

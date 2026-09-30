@@ -12,7 +12,9 @@ enum HubTab: String, CaseIterable, Identifiable {
     case timeline = "Timeline"
     case claims = "Claims"
     case issues = "Issues"
+    case approvals = "Approvals"
     case goal = "Goal"
+    case agents = "Agents"
     var id: String { rawValue }
 }
 
@@ -25,15 +27,21 @@ final class HubStore: ObservableObject {
     @Published var tasks: [TaskDTO] = []
     @Published var issues: [IssueDTO] = []
     @Published var events: [StoreEvent] = []
+    @Published var approvals: [ApprovalDTO] = []
+    @Published var agents: [AgentStatusDTO] = []
+    @Published var highlightedEventId: Int?
+    @Published var isLoading = false
     @Published var isDispatching = false
     @Published var dispatchOutput: String?
     @Published var selectedExecutor: DispatchExecutor = .claude
     @Published var lastError: String?
+    @Published var lastErrorIsAuth = false
     @Published var tick = Date() // drives the lease countdown
 
     let client: BridgeClient
     private var refreshTimer: Timer?
     private var tickTimer: Timer?
+    var eventBatcher = EventAnimationBatcher(windowSeconds: 0.25)
 
     init(client: BridgeClient) {
         self.client = client
@@ -43,6 +51,7 @@ final class HubStore: ObservableObject {
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: true) { [weak self] _ in
             Task { await self?.refreshAll() }
         }
+        Task { await refreshAgents() }
     }
 
     deinit {
@@ -50,13 +59,24 @@ final class HubStore: ObservableObject {
         tickTimer?.invalidate()
     }
 
-    func select(project: String) {
-        guard selectedProject != project else { return }
-        selectedProject = project
-        tasks = []
-        issues = []
-        events = []
-        Task { await refreshAll() }
+    func select(project: String, tab: HubTab? = nil) {
+        let projectChanged = selectedProject != project
+        withAnimation(Motion.animation(.state)) {
+            if let tab {
+                selectedTab = tab
+            }
+            if projectChanged {
+                selectedProject = project
+                tasks = []
+                issues = []
+                events = []
+                approvals = []
+                isLoading = true
+            }
+        }
+        if projectChanged {
+            Task { await refreshAll() }
+        }
     }
 
     func refreshAll() async {
@@ -65,14 +85,61 @@ final class HubStore: ObservableObject {
             async let t = client.tasks(project: project)
             async let i = client.issues(project: project, status: nil)
             async let e = client.storeEvents(project: project, since: 0, limit: 500)
-            let (loadedTasks, loadedIssues, loadedEvents) = try await (t, i, e)
+            async let a = try? client.approvals(project: project, status: "pending")
+            let (loadedTasks, loadedIssues, loadedEvents, loadedApprovals) = try await (t, i, e, a)
             guard selectedProject == project else { return }
-            tasks = loadedTasks
-            issues = loadedIssues.sorted { $0.ts > $1.ts }
-            events = loadedEvents.sorted { $0.id > $1.id } // newest first
-            lastError = nil
+            withAnimation(Motion.animation(.state)) {
+                tasks = loadedTasks
+                issues = loadedIssues.sorted { $0.ts > $1.ts }
+                events = loadedEvents.sorted { $0.id > $1.id } // newest first
+                approvals = loadedApprovals ?? []
+                isLoading = false
+                lastError = nil
+                lastErrorIsAuth = false
+            }
+        } catch BridgeError.http(401), BridgeError.noToken {
+            isLoading = false
+            lastError = "Authentication failed."
+            lastErrorIsAuth = true
         } catch {
+            isLoading = false
             lastError = "Could not reach the bridge."
+            lastErrorIsAuth = false
+        }
+    }
+
+    func resolveApproval(id: String, approve: Bool) {
+        Task {
+            do {
+                try await client.resolveApproval(id: id, approve: approve)
+                await refreshAll()
+            } catch {
+                lastError = "Failed to resolve approval."
+            }
+        }
+    }
+
+    func refreshAgents() async {
+        let binary = NaradaPaths.naradaCLIBinary
+        let loaded = await Task.detached {
+            Self.loadAgentStatuses(binary: binary)
+        }.value
+        withAnimation(Motion.animation(.state)) {
+            agents = loaded
+        }
+    }
+
+    func logTestEvent() {
+        guard let project = selectedProject else { return }
+        let binary = NaradaPaths.naradaCLIBinary
+        Task.detached { [weak self] in
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: binary)
+            proc.arguments = ["progress", project, "PM", "Logged a test event from Narada Hub"]
+            proc.standardInput = FileHandle.nullDevice
+            try? proc.run()
+            proc.waitUntilExit()
+            await self?.refreshAll()
         }
     }
 
@@ -89,16 +156,20 @@ final class HubStore: ObservableObject {
 
     func dispatch() {
         guard let project = selectedProject, !isDispatching else { return }
-        isDispatching = true
-        dispatchOutput = nil
+        withAnimation(Motion.animation(.state)) {
+            isDispatching = true
+            dispatchOutput = nil
+        }
         let executor = selectedExecutor.rawValue
         let binary = NaradaPaths.naradaCLIBinary
         Task.detached { [weak self] in
             let output = Self.runDispatch(binary: binary, project: project, executor: executor)
             guard let self else { return }
             await MainActor.run {
-                self.dispatchOutput = output
-                self.isDispatching = false
+                withAnimation(Motion.animation(.state)) {
+                    self.dispatchOutput = output
+                    self.isDispatching = false
+                }
             }
             await self.refreshAll()
         }
@@ -127,6 +198,77 @@ final class HubStore: ObservableObject {
             return "Failed to launch narada: \(error.localizedDescription)"
         }
     }
+
+    private nonisolated static func loadAgentStatuses(binary: String) -> [AgentStatusDTO] {
+        if FileManager.default.isExecutableFile(atPath: binary) {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: binary)
+            proc.arguments = ["connect", "--status", "--json"]
+            let pipe = Pipe()
+            proc.standardOutput = pipe
+            proc.standardError = FileHandle.nullDevice
+            proc.standardInput = FileHandle.nullDevice
+            if (try? proc.run()) != nil {
+                proc.waitUntilExit()
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                if proc.terminationStatus == 0,
+                   let decoded = try? JSONDecoder().decode([AgentStatusDTO].self, from: data),
+                   !decoded.isEmpty {
+                    return decoded
+                }
+                struct WrappedAgents: Codable { let agents: [AgentStatusDTO] }
+                if proc.terminationStatus == 0,
+                   let wrapped = try? JSONDecoder().decode(WrappedAgents.self, from: data),
+                   !wrapped.agents.isEmpty {
+                    return wrapped.agents
+                }
+            }
+        }
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let searchDirs = NaradaPaths.defaultSearchDirs
+        let claudeConfig = (try? String(contentsOfFile: "\(home)/.claude.json", encoding: .utf8)) ?? ""
+        let grokConfig = (try? String(contentsOfFile: "\(home)/.grok/config.toml", encoding: .utf8)) ?? ""
+        let codexConfig = (try? String(contentsOfFile: "\(home)/.codex/config.toml", encoding: .utf8)) ?? ""
+
+        func hasBinary(_ name: String) -> Bool {
+            searchDirs.contains { FileManager.default.isExecutableFile(atPath: "\($0)/\(name)") }
+        }
+
+        return [
+            AgentStatusDTO(
+                id: "claude",
+                name: "Claude Code",
+                installed: hasBinary("claude"),
+                authenticated: FileManager.default.fileExists(atPath: "\(home)/.claude"),
+                registered: claudeConfig.contains("narada"),
+                lastSeen: nil
+            ),
+            AgentStatusDTO(
+                id: "codex",
+                name: "Codex",
+                installed: hasBinary("codex"),
+                authenticated: FileManager.default.fileExists(atPath: "\(home)/.codex"),
+                registered: codexConfig.contains("narada"),
+                lastSeen: nil
+            ),
+            AgentStatusDTO(
+                id: "grok",
+                name: "Grok",
+                installed: hasBinary("grok"),
+                authenticated: !grokConfig.isEmpty,
+                registered: grokConfig.contains("narada"),
+                lastSeen: nil
+            ),
+            AgentStatusDTO(
+                id: "agy",
+                name: "Antigravity (agy)",
+                installed: hasBinary("agy"),
+                authenticated: hasBinary("agy"),
+                registered: false,
+                lastSeen: nil
+            ),
+        ]
+    }
 }
 
 struct HubRootView: View {
@@ -139,7 +281,7 @@ struct HubRootView: View {
             HubProjectList(projectStore: projectStore, hubStore: hubStore)
                 .frame(width: 220)
             Rectangle().fill(Color.primary.opacity(0.10)).frame(width: 1)
-            HubDetail(hubStore: hubStore, streamConnected: eventStream.isConnected)
+            HubDetail(projectStore: projectStore, hubStore: hubStore, streamConnected: eventStream.isConnected)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 720, minHeight: 440)
@@ -192,6 +334,7 @@ struct HubProjectList: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        .animation(Motion.animation(.state), value: hubStore.selectedProject)
                     }
                 }
                 .padding(.horizontal, 6)
@@ -206,6 +349,7 @@ struct HubProjectList: View {
 }
 
 struct HubDetail: View {
+    @ObservedObject var projectStore: ProjectStore
     @ObservedObject var hubStore: HubStore
     let streamConnected: Bool
 
@@ -222,12 +366,14 @@ struct HubDetail: View {
                 Text(streamConnected ? "Live" : "Reconnecting")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.secondary)
+                    .contentTransition(.opacity)
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
             .padding(.bottom, 6)
+            .animation(Motion.animation(.state), value: streamConnected)
 
-            Picker("", selection: $hubStore.selectedTab) {
+            Picker("", selection: $hubStore.selectedTab.animation(Motion.animation(.state))) {
                 ForEach(HubTab.allCases) { tab in
                     Text(tab.rawValue).tag(tab)
                 }
@@ -240,14 +386,45 @@ struct HubDetail: View {
             Divider()
 
             Group {
-                switch hubStore.selectedTab {
-                case .timeline: TimelineTab(events: hubStore.events)
-                case .claims: ClaimsTab(hubStore: hubStore)
-                case .issues: IssuesTab(issues: hubStore.issues)
-                case .goal: GoalTab(event: hubStore.lastGoalCheck, now: hubStore.tick)
+                if hubStore.isLoading {
+                    StateView(state: .loadingSkeleton)
+                } else if hubStore.lastError != nil, hubStore.selectedTab != .agents {
+                    StateView(
+                        state: hubStore.lastErrorIsAuth ? .bridgeAuthFailed : .bridgeDown
+                    ) {
+                        if hubStore.lastErrorIsAuth {
+                            _ = hubStore.client.currentToken(forceReload: true)
+                            Task { await hubStore.refreshAll() }
+                        } else {
+                            Task {
+                                await projectStore.startBridge()
+                                await hubStore.refreshAll()
+                            }
+                        }
+                    }
+                } else {
+                    switch hubStore.selectedTab {
+                    case .timeline:
+                        TimelineTab(
+                            events: hubStore.events,
+                            highlightedEventId: hubStore.highlightedEventId,
+                            onLogTestEvent: { hubStore.logTestEvent() }
+                        )
+                    case .claims:
+                        ClaimsTab(hubStore: hubStore)
+                    case .issues:
+                        IssuesTab(issues: hubStore.issues)
+                    case .approvals:
+                        ApprovalsTab(hubStore: hubStore)
+                    case .goal:
+                        GoalTab(event: hubStore.lastGoalCheck, now: hubStore.tick)
+                    case .agents:
+                        AgentsTab(hubStore: hubStore, projectStore: projectStore)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .animation(Motion.animation(.state), value: hubStore.selectedTab)
 
             Divider()
             DispatchBar(hubStore: hubStore)
@@ -257,14 +434,13 @@ struct HubDetail: View {
 
 struct TimelineTab: View {
     let events: [StoreEvent]
+    var highlightedEventId: Int? = nil
+    var onLogTestEvent: (() -> Void)? = nil
     private let cap = 1000
 
     var body: some View {
         if events.isEmpty {
-            Text("No events yet for this project.")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .padding(16)
+            StateView(state: .projectNoEvents, onPrimaryAction: onLogTestEvent)
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -294,6 +470,12 @@ struct TimelineTab: View {
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 6)
+                        .background(
+                            highlightedEventId == event.id
+                                ? NaradaTheme.accent.opacity(0.10)
+                                : Color.clear
+                        )
+                        .animation(Motion.animation(.ambient), value: highlightedEventId == event.id)
                     }
                 }
             }
@@ -316,10 +498,7 @@ struct ClaimsTab: View {
 
     var body: some View {
         if hubStore.tasks.isEmpty {
-            Text("No tasks yet for this project.")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .padding(16)
+            StateView(state: .noTasks(hasGoal: hubStore.lastGoalCheck != nil))
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -339,10 +518,12 @@ struct ClaimsTab: View {
                                             .foregroundStyle(.secondary)
                                     }
                                     if let until = task.claimUntil {
-                                        Text("· \(LeaseFormatter.countdown(claimUntil: until, now: hubStore.tick))")
+                                        let formatted = LeaseCountdownFormatter.format(claimUntil: until, now: hubStore.tick)
+                                        Text("· \(formatted.text)")
                                             .font(.system(size: 10))
                                             .monospacedDigit()
-                                            .foregroundStyle(LeaseFormatter.isExpired(claimUntil: until, now: hubStore.tick) ? NaradaTheme.blocked : .secondary)
+                                            .contentTransition(.numericText())
+                                            .foregroundStyle(urgencyColor(formatted.urgency))
                                     }
                                 }
                             }
@@ -355,6 +536,14 @@ struct ClaimsTab: View {
             }
         }
     }
+
+    private func urgencyColor(_ tier: LeaseCountdownFormatter.UrgencyTier) -> Color {
+        switch tier {
+        case .expired: return NaradaTheme.blocked
+        case .warning: return NaradaTheme.planning
+        case .normal: return .secondary
+        }
+    }
 }
 
 struct IssuesTab: View {
@@ -362,10 +551,7 @@ struct IssuesTab: View {
 
     var body: some View {
         if issues.isEmpty {
-            Text("No issues for this project.")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .padding(16)
+            StateView(state: .noIssues)
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -398,6 +584,116 @@ struct IssuesTab: View {
         case "error": return NaradaTheme.blocked
         case "warn": return NaradaTheme.planning
         default: return NaradaTheme.statusIdle
+        }
+    }
+}
+
+struct ApprovalsTab: View {
+    @ObservedObject var hubStore: HubStore
+
+    var body: some View {
+        if hubStore.approvals.isEmpty {
+            StateView(state: .allClear(lastActivity: nil))
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(hubStore.approvals) { approval in
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(approval.summary)
+                                    .font(.system(size: 12, weight: .semibold))
+                                HStack(spacing: 6) {
+                                    Text(approval.agent)
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                    if let expires = approval.expiresAt {
+                                        Text("· expires \(LeaseFormatter.countdown(claimUntil: expires, now: hubStore.tick))")
+                                            .font(.system(size: 10))
+                                            .monospacedDigit()
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                            Spacer(minLength: 8)
+                            ActionButton(
+                                title: "Approve",
+                                systemName: "checkmark.shield",
+                                kind: .primary
+                            ) {
+                                hubStore.resolveApproval(id: approval.id, approve: true)
+                            }
+                            ActionButton(
+                                title: "Deny",
+                                systemName: "xmark.shield",
+                                kind: .secondary
+                            ) {
+                                hubStore.resolveApproval(id: approval.id, approve: false)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                    }
+                }
+                .padding(.vertical, 8)
+            }
+        }
+    }
+}
+
+struct AgentsTab: View {
+    @ObservedObject var hubStore: HubStore
+    @ObservedObject var projectStore: ProjectStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Coding agent integrations")
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                ActionButton(
+                    title: "Connect agents",
+                    systemName: "link.badge.plus",
+                    kind: .secondary
+                ) {
+                    projectStore.connectAgents()
+                    Task { await hubStore.refreshAgents() }
+                }
+            }
+
+            if hubStore.agents.isEmpty {
+                StateView(state: .loadingSkeleton)
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(hubStore.agents) { agent in
+                        HStack(spacing: 12) {
+                            Text(agent.name)
+                                .font(.system(size: 12, weight: .medium))
+                                .frame(width: 130, alignment: .leading)
+                            MetricChip(label: "CLI", value: agent.installed ? "Installed" : "Missing")
+                            MetricChip(label: "Auth", value: agent.authenticated ? "Ready" : "Login needed")
+                            MetricChip(label: "MCP", value: agent.registered ? "Connected" : "Unregistered")
+                            if let lastSeen = agent.lastSeen, !lastSeen.isEmpty {
+                                Text("Last seen \(relativeStamp(lastSeen))")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 4)
+
+                        if agent.installed && !agent.authenticated {
+                            StateView(state: .executorNotReady(commandHint: "\(agent.id) /login")) {
+                                NSPasteboard.copyText("\(agent.id) /login")
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .onAppear {
+            Task { await hubStore.refreshAgents() }
         }
     }
 }
@@ -443,9 +739,9 @@ struct GoalTab: View {
                         .foregroundStyle(.secondary)
                 }
             } else {
-                Text("No goal check has run yet for this project.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                StateView(state: .noGoalCheckSet) {
+                    NSPasteboard.copyText(NaradaEmptyState.goalConfigSnippet)
+                }
             }
             Spacer()
         }
@@ -485,6 +781,7 @@ struct DispatchBar: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .transition(Motion.transition(.state))
             }
             Spacer(minLength: 0)
         }
@@ -524,8 +821,14 @@ final class HubWindowController: NSWindowController, NSWindowDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("unavailable") }
 
-    func focus(project: String) {
-        hubStore.select(project: project)
+    func focus(project: String, tab: HubTab? = nil) {
+        hubStore.select(project: project, tab: tab)
+    }
+
+    func selectTab(_ tab: HubTab) {
+        withAnimation(Motion.animation(.state)) {
+            hubStore.selectedTab = tab
+        }
     }
 
     func setStreamConnected(_ connected: Bool) {
@@ -534,9 +837,18 @@ final class HubWindowController: NSWindowController, NSWindowDelegate {
 
     func ingest(storeEvent: StoreEvent) {
         guard hubStore.selectedProject == storeEvent.project else { return }
-        hubStore.events.insert(storeEvent, at: 0)
-        if hubStore.events.count > 1000 {
-            hubStore.events.removeLast(hubStore.events.count - 1000)
+        let animate = hubStore.eventBatcher.shouldAnimate(at: Date())
+        let insertBlock = {
+            self.hubStore.events.insert(storeEvent, at: 0)
+            if self.hubStore.events.count > 1000 {
+                self.hubStore.events.removeLast(self.hubStore.events.count - 1000)
+            }
+            self.hubStore.highlightedEventId = storeEvent.id
+        }
+        if animate {
+            withAnimation(Motion.animation(.panel), insertBlock)
+        } else {
+            insertBlock()
         }
     }
 }

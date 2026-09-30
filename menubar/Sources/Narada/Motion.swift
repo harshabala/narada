@@ -1,0 +1,173 @@
+import AppKit
+import Foundation
+import SwiftUI
+
+enum MotionToken: String, CaseIterable, Equatable {
+    /// 100 ms ease-out (hover, focus, press)
+    case micro
+    /// 180 ms ease-in-out (badge/status change, tab switch)
+    case state
+    /// 240 ms spring (response: 0.28, dampingFraction: 0.85) (insert/remove/reorder, sheet, Hub open)
+    case panel
+    /// 750 ms opacity fade only ("new event" highlight)
+    case ambient
+
+    var baseDurationSeconds: TimeInterval {
+        switch self {
+        case .micro: return 0.10
+        case .state: return 0.18
+        case .panel: return 0.24
+        case .ambient: return 0.75
+        }
+    }
+
+    var isLayoutAffecting: Bool {
+        self != .ambient
+    }
+}
+
+enum Motion {
+    /// Testable override for reduce-motion preference.
+    nonisolated(unsafe) static var forceReduceMotion: Bool?
+    /// Testable override for motion scale.
+    nonisolated(unsafe) static var forceScale: Double?
+
+    static let reducedBaseDuration: TimeInterval = 0.05
+
+    static func parseScale(from environment: [String: String] = ProcessInfo.processInfo.environment) -> Double {
+        if let raw = environment["NARADA_MOTION_SCALE"],
+           let parsed = Double(raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+           parsed > 0 {
+            return parsed
+        }
+        return 1.0
+    }
+
+    static var scale: Double {
+        if let override = forceScale, override > 0 {
+            return override
+        }
+        return parseScale()
+    }
+
+    static var reduce: Bool {
+        if let override = forceReduceMotion {
+            return override
+        }
+        return NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    static func effectiveDuration(
+        _ token: MotionToken,
+        reduceMotion: Bool? = nil,
+        scale: Double? = nil
+    ) -> TimeInterval {
+        let shouldReduce = reduceMotion ?? reduce
+        let effectiveScale = scale ?? Self.scale
+        if shouldReduce {
+            return reducedBaseDuration * effectiveScale
+        }
+        return token.baseDurationSeconds * effectiveScale
+    }
+
+    static func animation(_ token: MotionToken) -> Animation {
+        let s = scale
+        if reduce {
+            return .linear(duration: reducedBaseDuration * s)
+        }
+        switch token {
+        case .micro:
+            return .easeOut(duration: token.baseDurationSeconds * s)
+        case .state:
+            return .easeInOut(duration: token.baseDurationSeconds * s)
+        case .panel:
+            return .spring(response: 0.28 * s, dampingFraction: 0.85)
+        case .ambient:
+            return .easeOut(duration: token.baseDurationSeconds * s)
+        }
+    }
+
+    static func transition(_ token: MotionToken) -> AnyTransition {
+        if reduce {
+            return .opacity
+        }
+        switch token {
+        case .micro, .state, .ambient:
+            return .opacity
+        case .panel:
+            return .opacity.combined(with: .move(edge: .top))
+        }
+    }
+}
+
+/// Enforces max one animation per 250 ms window so a burst of store events
+/// never thrashes layout.
+struct EventAnimationBatcher: Equatable {
+    let windowSeconds: TimeInterval
+    private(set) var lastAnimatedAt: Date?
+
+    init(windowSeconds: TimeInterval = 0.25) {
+        self.windowSeconds = windowSeconds
+    }
+
+    mutating func shouldAnimate(at now: Date = Date()) -> Bool {
+        if let last = lastAnimatedAt, now.timeIntervalSince(last) < windowSeconds {
+            return false
+        }
+        lastAnimatedAt = now
+        return true
+    }
+
+    mutating func reset() {
+        lastAnimatedAt = nil
+    }
+}
+
+/// Formats lease countdown seconds and classifies urgency tiers (<60s warning, <=0 expired).
+enum LeaseCountdownFormatter {
+    enum UrgencyTier: String, Equatable, CaseIterable {
+        case normal
+        case warning
+        case expired
+    }
+
+    static let warningThresholdSeconds: TimeInterval = 60
+
+    static func urgency(remainingSeconds: TimeInterval) -> UrgencyTier {
+        if remainingSeconds <= 0 {
+            return .expired
+        }
+        if remainingSeconds < warningThresholdSeconds {
+            return .warning
+        }
+        return .normal
+    }
+
+    static func urgency(claimUntil: String, now: Date = Date()) -> UrgencyTier {
+        guard let until = LeaseFormatter.parse(claimUntil) else { return .normal }
+        return urgency(remainingSeconds: until.timeIntervalSince(now))
+    }
+
+    static func format(remainingSeconds: TimeInterval) -> (text: String, urgency: UrgencyTier) {
+        let tier = urgency(remainingSeconds: remainingSeconds)
+        if tier == .expired {
+            return ("expired", .expired)
+        }
+        let totalSeconds = Int(remainingSeconds.rounded())
+        let minutes = totalSeconds / 60
+        let seconds = totalSeconds % 60
+        if minutes >= 60 {
+            let hours = minutes / 60
+            let remMinutes = minutes % 60
+            return (String(format: "%dh %02dm", hours, remMinutes), tier)
+        }
+        return (String(format: "%dm %02ds", minutes, seconds), tier)
+    }
+
+    static func format(claimUntil: String, now: Date = Date()) -> (text: String, urgency: UrgencyTier) {
+        guard let until = LeaseFormatter.parse(claimUntil) else {
+            return ("—", .normal)
+        }
+        return format(remainingSeconds: until.timeIntervalSince(now))
+    }
+}

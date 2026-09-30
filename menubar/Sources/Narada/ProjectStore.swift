@@ -29,8 +29,14 @@ final class ProjectStore: ObservableObject {
     @Published var isPopoverPinned: Bool = UserDefaults.standard.bool(forKey: "narada.popoverPinned")
     @Published var isStreamConnected = false
     @Published private(set) var bridgeAttention: [AttentionEntry] = []
+    @Published private(set) var pendingApprovals: [ApprovalDTO] = []
+    @Published private(set) var runningExecutors: Set<String> = []
+    @Published private(set) var hasCompletedInitialLoad = false
+    @Published private(set) var hasConnectedAgent = false
+    @Published private(set) var hasAnyStoreEvent = false
 
     private var bridgeProcess: Process?
+    private var executorProcesses: [String: Process] = [:]
     private var notifiedAttention: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "narada.notifiedAttention") ?? [])
     private var attentionSeeded = false
     private var adoptedBridgePid: Int32?
@@ -47,7 +53,13 @@ final class ProjectStore: ObservableObject {
             Task { @MainActor in self?.applyBridgeAttention(entries) }
         }
         stream.onStoreEvent = { [weak self] event in
-            Task { @MainActor in self?.hubWindowController?.ingest(storeEvent: event) }
+            Task { @MainActor in
+                self?.hasAnyStoreEvent = true
+                self?.hubWindowController?.ingest(storeEvent: event)
+                if event.type.contains("approval") {
+                    await self?.refreshApprovals()
+                }
+            }
         }
         stream.onConnectionChange = { [weak self] connected in
             Task { @MainActor in
@@ -66,15 +78,21 @@ final class ProjectStore: ObservableObject {
 
     init() {
         refresh()
+        hasCompletedInitialLoad = true
         applyAppearance()
         Task { await startBridge() }
         eventStream.start()
         startAttentionPolling()
-        Task { await refreshBridgeAttention() }
+        Task {
+            await refreshBridgeAttention()
+            await refreshApprovals()
+            await refreshOnboardingStatus()
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.refresh()
                 await self?.syncBridgeStatus()
+                await self?.refreshApprovals()
             }
         }
     }
@@ -98,8 +116,82 @@ final class ProjectStore: ObservableObject {
         applyBridgeAttention(entries)
     }
 
+    func refreshApprovals() async {
+        if let list = try? await bridgeClient.approvals(status: "pending") {
+            withAnimation(Motion.animation(.state)) {
+                pendingApprovals = list
+            }
+        }
+    }
+
+    func refreshOnboardingStatus() async {
+        let auditPath = "\(NaradaPaths.naradaHome)/audit.jsonl"
+        if let content = try? String(contentsOfFile: auditPath, encoding: .utf8), !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            hasConnectedAgent = true
+        }
+        if let events = try? await bridgeClient.storeEvents(limit: 1), !events.isEmpty {
+            hasAnyStoreEvent = true
+        }
+    }
+
+    func pendingApprovalId(for project: ProjectItem) -> String? {
+        if let direct = project.pendingApprovalId { return direct }
+        return pendingApprovals.first { $0.project == project.name && $0.status == "pending" }?.id
+    }
+
+    func isExecutorRunning(for project: ProjectItem) -> Bool {
+        project.isExecutorRunning || runningExecutors.contains(project.name)
+    }
+
+    func resolveApproval(id: String, approve: Bool) {
+        Task {
+            do {
+                try await bridgeClient.resolveApproval(id: id, approve: approve)
+                await refreshApprovals()
+                await refreshBridgeAttention()
+            } catch {
+                lastError = "Could not resolve approval: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func dispatch(project: ProjectItem) {
+        guard !isExecutorRunning(for: project) else { return }
+        runningExecutors.insert(project.name)
+        let binary = NaradaPaths.naradaCLIBinary
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: binary)
+        proc.arguments = ["supervise", project.name, "--once"]
+        proc.standardInput = FileHandle.nullDevice
+        executorProcesses[project.name] = proc
+        proc.terminationHandler = { [weak self] _ in
+            Task { @MainActor in
+                self?.runningExecutors.remove(project.name)
+                self?.executorProcesses.removeValue(forKey: project.name)
+                self?.refresh()
+            }
+        }
+        do {
+            try proc.run()
+        } catch {
+            runningExecutors.remove(project.name)
+            executorProcesses.removeValue(forKey: project.name)
+            lastError = "Failed to dispatch \(project.name): \(error.localizedDescription)"
+        }
+    }
+
+    func stopExecutor(for project: ProjectItem) {
+        if let proc = executorProcesses[project.name], proc.isRunning {
+            proc.terminate()
+        }
+        runningExecutors.remove(project.name)
+        executorProcesses.removeValue(forKey: project.name)
+    }
+
     private func applyBridgeAttention(_ entries: [AttentionEntry]) {
-        bridgeAttention = entries
+        withAnimation(Motion.animation(.state)) {
+            bridgeAttention = entries
+        }
         notifyAttentionTransitions()
     }
 
@@ -109,6 +201,7 @@ final class ProjectStore: ObservableObject {
         var reasonsByProject: [String: Set<String>] = [:]
         for item in projects {
             var reasons: Set<String> = []
+            if pendingApprovalId(for: item) != nil { reasons.insert("approval_pending") }
             if item.status == .blocked { reasons.insert("blocked") }
             if item.status == .needsReview { reasons.insert("needs_review") }
             if item.staleHandoff { reasons.insert("stale_handoff") }
@@ -121,22 +214,26 @@ final class ProjectStore: ObservableObject {
     }
 
     func needsAttentionEffective(_ project: ProjectItem) -> Bool {
-        if project.needsAttention { return true }
+        if project.needsAttention || pendingApprovalId(for: project) != nil { return true }
         return bridgeAttention.contains { $0.project == project.name && !$0.reasons.isEmpty }
     }
 
     func togglePin() {
-        isPopoverPinned.toggle()
+        withAnimation(Motion.animation(.state)) {
+            isPopoverPinned.toggle()
+        }
         UserDefaults.standard.set(isPopoverPinned, forKey: "narada.popoverPinned")
     }
 
-    func openHub(focusOn project: ProjectItem? = nil) {
+    func openHub(focusOn project: ProjectItem? = nil, tab: HubTab? = nil) {
         if hubWindowController == nil {
             hubWindowController = HubWindowController(projectStore: self, client: bridgeClient)
             hubWindowController?.setStreamConnected(isStreamConnected)
         }
         if let name = project?.name {
-            hubWindowController?.focus(project: name)
+            hubWindowController?.focus(project: name, tab: tab)
+        } else if let tab {
+            hubWindowController?.selectTab(tab)
         }
         NSApp.activate(ignoringOtherApps: true)
         hubWindowController?.showWindow(nil)
@@ -422,7 +519,7 @@ final class ProjectStore: ObservableObject {
         let handoff = readFile("\(dir)/02-Handoff.md")
         let prompt = """
         [PROJECT CONTEXT: \(project.name)]
-        Tracked in the Obsidian vault via Narada.
+        Tracked in Narada.
 
         === PRD & SPECIFICATIONS ===
         \(prd)
@@ -461,12 +558,34 @@ final class ProjectStore: ObservableObject {
         triggerFeedback(id: "handoff-\(project.id)")
     }
 
+    func openProjectFolder(_ project: ProjectItem) {
+        let dir = "\(NaradaPaths.projects)/\(project.name)"
+        NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: dir)
+    }
+
+    func openExportFolder() {
+        let dir = FileManager.default.fileExists(atPath: NaradaPaths.projects) ? NaradaPaths.projects : NaradaPaths.vault
+        NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: dir)
+    }
+
     func openProjectInObsidian(_ project: ProjectItem) {
         openObsidian(file: "My Projects/\(project.name)/01-Dashboard.md")
     }
 
     func openVaultInObsidian() {
         openObsidian(file: "My Projects")
+    }
+
+    func connectAgents() {
+        _ = runCLI(["connect", "--yes"])
+        Task { await refreshOnboardingStatus() }
+    }
+
+    func sendTestEvent(project: String? = nil) {
+        let target = project ?? projects.first?.name ?? "Demo"
+        _ = runCLI(["progress", target, "PM", "Test event from Narada onboarding"])
+        hasAnyStoreEvent = true
+        refresh()
     }
 
     func archive(_ project: ProjectItem) {
