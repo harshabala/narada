@@ -2,7 +2,16 @@ import { describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { readProjectToml, sanitizeProjectId, serializeProjectToml, validateProjectToml, writeProjectToml } from "./project.ts";
+import {
+  DEFAULT_SUPERVISOR_CONFIG,
+  initRepoProject,
+  parseProjectToml,
+  readProjectToml,
+  sanitizeProjectId,
+  serializeProjectToml,
+  validateProjectToml,
+  writeProjectToml,
+} from "./project.ts";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "narada-proj-"));
 const put = (root: string, text: string) => {
@@ -11,22 +20,33 @@ const put = (root: string, text: string) => {
 };
 
 describe("project.toml", () => {
-  test("round-trips the fixed schema", () => {
+  test("round-trips the fixed schema including supervisor.autostart", () => {
     const root = tmp();
     const data = {
       id: "narada",
       name: "Narada",
       goal: { description: 'say "hi" \\ there', check: "bun test" },
-      supervisor: { max_cycles: 20, max_minutes: 240, claim_ttl_s: 900 },
+      supervisor: { autostart: true, max_cycles: 20, max_minutes: 240, claim_ttl_s: 900 },
     };
     writeProjectToml(root, data);
     expect(readProjectToml(root)).toEqual(data);
   });
 
+  test("DEFAULT_SUPERVISOR_CONFIG defaults autostart to false", () => {
+    expect(DEFAULT_SUPERVISOR_CONFIG.autostart).toBe(false);
+    const root = tmp();
+    const vault = tmp();
+    const repo = initRepoProject(root, { vaultPath: vault });
+    const text = fs.readFileSync(path.join(repo.root, ".narada", "project.toml"), "utf-8");
+    expect(text).toContain("autostart = false");
+    expect(readProjectToml(repo.root)?.supervisor?.autostart).toBe(false);
+  });
+
   test("parses the documented example with comments", () => {
     const root = tmp();
-    put(root, `id = "narada"            # name\nname = "Narada"\n[goal]\ndescription = "one sentence"\ncheck = "bun test"\n[supervisor]\nmax_cycles = 20\nmax_minutes = 240\nclaim_ttl_s = 900\n`);
+    put(root, `id = "narada"            # name\nname = "Narada"\n[goal]\ndescription = "one sentence"\ncheck = "bun test"\n[supervisor]\nautostart = false\nmax_cycles = 20\nmax_minutes = 240\nclaim_ttl_s = 900\n`);
     expect(readProjectToml(root)?.supervisor?.claim_ttl_s).toBe(900);
+    expect(readProjectToml(root)?.supervisor?.autostart).toBe(false);
   });
 
   test("missing file is null; write never overwrites", () => {
@@ -47,6 +67,9 @@ describe("project.toml", () => {
     expect(() => validateProjectToml({ id: "ok", goal: { description: "a\u0001" } })).toThrow(/control/);
     expect(() => validateProjectToml({ id: "ok", supervisor: { max_cycles: "20" } })).toThrow(/integer/);
     expect(() => validateProjectToml({ id: "ok", supervisor: { max_cycles: 0 } })).toThrow(/integer/);
+    expect(() => validateProjectToml({ id: "ok", supervisor: { autostart: "yes" } })).toThrow(/supervisor\.autostart must be a boolean/);
+    expect(() => parseProjectToml('id = "ok"\n[supervisor]\nautostart = 1\n')).toThrow(/supervisor\.autostart must be a boolean/);
+    expect(() => validateProjectToml({ id: "ok", supervisor: { unknown_key: true } })).toThrow(/unknown supervisor key/);
     const root = tmp();
     put(root, "id = [");
     expect(() => readProjectToml(root)).toThrow(/not valid TOML/);
