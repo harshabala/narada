@@ -12,14 +12,9 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), "narada-sse-home-"));
 const vault = fs.mkdtempSync(path.join(os.tmpdir(), "narada-sse-vault-"));
 const dbPath = path.join(home, "narada.db");
 
-process.env.NARADA_HOME = home;
-process.env.OBSIDIAN_VAULT_PATH = vault;
-process.env.NARADA_SKIP_VAULT_GIT = "1";
-process.env.PORT = String(PORT);
-
 const { getBridgeToken } = await import("./security.ts");
 const { Store } = await import("./store.ts");
-const token = getBridgeToken();
+const token = getBridgeToken({ NARADA_HOME: home });
 const authHeaders = { Authorization: `Bearer ${token}` };
 
 let bridge: ChildProcess;
@@ -31,7 +26,7 @@ beforeAll(async () => {
   const env: Record<string, string> = {
     ...process.env,
     NARADA_HOME: home,
-    OBSIDIAN_VAULT_PATH: vault,
+    NARADA_EXPORT_DIR: vault,
     NARADA_SKIP_VAULT_GIT: "1",
     PORT: String(PORT),
     NARADA_SSE_KEEPALIVE_MS: "300",

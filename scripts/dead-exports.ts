@@ -112,6 +112,9 @@ const ALLOWED_TEST_OR_INTERNAL_EXPORTS = new Set([
   "inspectAgentRegistration",
   "readLastMcpCalls",
   "isAgentAuthenticated",
+  "checkAuth",
+  "extractJsonFromOutput",
+  "AuthStatus",
   "AgentId",
   "RegistrationState",
   "ConnectAction",
@@ -122,6 +125,19 @@ const ALLOWED_TEST_OR_INTERNAL_EXPORTS = new Set([
   "ConnectResult",
   "AgentStatus",
   "ConnectStatusResult",
+
+  // lib/setup.ts
+  "SetupMode",
+  "McpAgentSetupResult",
+  "SetupChecklistItem",
+  "SetupChecklistReport",
+  "SetupOptions",
+  "createUnifiedDiff",
+  "createBackupPath",
+  "writeAtomic0600",
+  "findLatestBackup",
+  "restoreLatestBackup",
+  "resolveHookSettingsPath",
 
   // lib/paths.ts
   "resolveObsidianVault",
@@ -167,6 +183,7 @@ const ALLOWED_TEST_OR_INTERNAL_EXPORTS = new Set([
   "SessionStartOptions",
   "SessionEndOptions",
   "InstallSessionHooksOptions",
+  "ClaudeHookSettingsStatus",
 
   // lib/ingest.ts
   "MAX_LINE_BYTES",
