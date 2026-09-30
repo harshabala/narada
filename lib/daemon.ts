@@ -48,6 +48,8 @@ export interface DaemonInstallResult {
   statePath: string;
   content: string;
   launchctlSkipped: boolean;
+  backupPath?: string | null;
+  diff?: string;
 }
 
 export interface DaemonStatus {
@@ -252,8 +254,24 @@ export function installDaemon(opts: {
         });
 
   const skipLaunchctl = env.NARADA_SKIP_LAUNCHCTL === "1" || paths.platform !== "darwin";
+  const unitExists = fs.existsSync(paths.unitPath);
+  const existingContent = unitExists ? fs.readFileSync(paths.unitPath, "utf-8") : null;
+
+  let diff = "";
+  if (existingContent === null) {
+    const lines = content.split(/\r?\n/);
+    if (lines.length > 0 && lines.at(-1) === "") lines.pop();
+    diff = `--- /dev/null\n+++ b/${paths.unitPath}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => `+${l}`).join("\n")}`;
+  } else if (existingContent !== content) {
+    const oldLines = existingContent.split(/\r?\n/);
+    const newLines = content.split(/\r?\n/);
+    if (oldLines.length > 0 && oldLines.at(-1) === "") oldLines.pop();
+    if (newLines.length > 0 && newLines.at(-1) === "") newLines.pop();
+    diff = `--- a/${paths.unitPath}\n+++ b/${paths.unitPath}\n@@ -1,${oldLines.length} +1,${newLines.length} @@\n${oldLines.map((l) => `-${l}`).join("\n")}\n${newLines.map((l) => `+${l}`).join("\n")}`;
+  }
 
   if (opts.dryRun) {
+    const projectedBackup = unitExists ? `${paths.unitPath}.narada.bak.${Date.now()}` : null;
     return {
       dryRun: true,
       installed: false,
@@ -264,7 +282,20 @@ export function installDaemon(opts: {
       statePath: paths.statePath,
       content,
       launchctlSkipped: skipLaunchctl,
+      backupPath: projectedBackup,
+      diff,
     };
+  }
+
+  let backupPath: string | null = null;
+  if (unitExists && existingContent !== content) {
+    const ts = Date.now();
+    backupPath = `${paths.unitPath}.narada.bak.${ts}`;
+    fs.mkdirSync(path.dirname(backupPath), { recursive: true });
+    fs.copyFileSync(paths.unitPath, backupPath);
+    try {
+      fs.chmodSync(backupPath, 0o600);
+    } catch {}
   }
 
   fs.mkdirSync(path.dirname(paths.unitPath), { recursive: true });
@@ -311,13 +342,16 @@ export function installDaemon(opts: {
     statePath: paths.statePath,
     content,
     launchctlSkipped: skipLaunchctl,
+    backupPath,
+    diff,
   };
 }
 
 export function uninstallDaemon(opts: {
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
-} = {}): { uninstalled: boolean; unitPath: string; statePath: string } {
+  restoreBackup?: boolean;
+} = {}): { uninstalled: boolean; unitPath: string; statePath: string; restoredBackupPath?: string | null } {
   const env = opts.env ?? process.env;
   const paths = resolveDaemonPaths({ env, platform: opts.platform });
   const skipLaunchctl = env.NARADA_SKIP_LAUNCHCTL === "1" || paths.platform !== "darwin";
@@ -336,14 +370,38 @@ export function uninstallDaemon(opts: {
     } catch {}
   }
 
+  let restoredBackupPath: string | null = null;
+  if (opts.restoreBackup) {
+    const dir = path.dirname(paths.unitPath);
+    const base = path.basename(paths.unitPath);
+    if (fs.existsSync(dir)) {
+      const prefix = `${base}.narada.bak.`;
+      const backups = fs.readdirSync(dir)
+        .filter((e) => e.startsWith(prefix) && !e.includes(".tmp"))
+        .map((e) => ({
+          filename: e,
+          fullPath: path.join(dir, e),
+          ts: Number(e.slice(prefix.length)) || 0,
+        }))
+        .sort((a, b) => b.ts - a.ts);
+      if (backups.length > 0 && backups[0]) {
+        fs.copyFileSync(backups[0].fullPath, paths.unitPath);
+        restoredBackupPath = backups[0].fullPath;
+      }
+    }
+  }
+
   fs.rmSync(paths.pidPath, { force: true });
-  fs.rmSync(paths.unitPath, { force: true });
+  if (!restoredBackupPath) {
+    fs.rmSync(paths.unitPath, { force: true });
+  }
   fs.rmSync(paths.statePath, { force: true });
 
   return {
     uninstalled: true,
     unitPath: paths.unitPath,
     statePath: paths.statePath,
+    restoredBackupPath,
   };
 }
 

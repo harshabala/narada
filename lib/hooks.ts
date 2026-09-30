@@ -845,12 +845,111 @@ export function installRepoSessionHooks(
     };
   }
 
+  const ts = Date.now();
+  const bak = `${settingsPath}.narada.bak.${ts}`;
+  fs.copyFileSync(settingsPath, bak);
+  try {
+    fs.chmodSync(bak, 0o600);
+  } catch {}
+
   fs.writeFileSync(settingsPath, serialized, "utf-8");
   return {
     settingsPath,
     action: serialized === rawText ? "unchanged" : "updated",
     hooksRegistered: ["SessionStart", "Stop"],
   };
+}
+
+export function removeClaudeHookEvent(
+  hooksObj: Record<string, unknown>,
+  eventName: "SessionStart" | "Stop",
+  subcommandMarker: string,
+): boolean {
+  const existing = hooksObj[eventName];
+  if (!Array.isArray(existing)) return false;
+
+  let changed = false;
+  const filtered: any[] = [];
+
+  for (const item of existing) {
+    if (!item || typeof item !== "object") {
+      filtered.push(item);
+      continue;
+    }
+
+    if (Array.isArray(item.hooks)) {
+      const remainingHooks = item.hooks.filter(
+        (h: any) => !(h && typeof h === "object" && typeof h.command === "string" && h.command.includes(subcommandMarker)),
+      );
+      if (remainingHooks.length !== item.hooks.length) {
+        changed = true;
+        if (remainingHooks.length > 0) {
+          filtered.push({ ...item, hooks: remainingHooks });
+        }
+      } else {
+        filtered.push(item);
+      }
+    } else if (typeof item.command === "string" && item.command.includes(subcommandMarker)) {
+      changed = true;
+    } else {
+      filtered.push(item);
+    }
+  }
+
+  if (filtered.length > 0) {
+    hooksObj[eventName] = filtered;
+  } else {
+    delete hooksObj[eventName];
+  }
+
+  return changed;
+}
+
+export interface ClaudeHookSettingsStatus {
+  exists: boolean;
+  sessionStartEnabled: boolean;
+  sessionEndEnabled: boolean;
+  settingsPath: string;
+}
+
+export function inspectClaudeHookSettings(settingsPath: string): ClaudeHookSettingsStatus {
+  if (!fs.existsSync(settingsPath)) {
+    return {
+      exists: false,
+      sessionStartEnabled: false,
+      sessionEndEnabled: false,
+      settingsPath,
+    };
+  }
+
+  try {
+    const raw = fs.readFileSync(settingsPath, "utf-8");
+    const doc = JSON.parse(raw);
+    const hooks = doc?.hooks;
+    if (!hooks || typeof hooks !== "object") {
+      return { exists: true, sessionStartEnabled: false, sessionEndEnabled: false, settingsPath };
+    }
+
+    const hasHook = (list: any, marker: string): boolean => {
+      if (!Array.isArray(list)) return false;
+      return list.some((item: any) => {
+        if (!item || typeof item !== "object") return false;
+        if (Array.isArray(item.hooks)) {
+          return item.hooks.some((h: any) => typeof h?.command === "string" && h.command.includes(marker));
+        }
+        return typeof item.command === "string" && item.command.includes(marker);
+      });
+    };
+
+    return {
+      exists: true,
+      sessionStartEnabled: hasHook(hooks.SessionStart, "narada hook session-start"),
+      sessionEndEnabled: hasHook(hooks.Stop, "narada hook session-end"),
+      settingsPath,
+    };
+  } catch {
+    return { exists: true, sessionStartEnabled: false, sessionEndEnabled: false, settingsPath };
+  }
 }
 
 /**
