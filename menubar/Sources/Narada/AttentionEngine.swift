@@ -33,7 +33,15 @@ enum AttentionEngine {
         "blocked": "is blocked",
         "needs_review": "needs review",
         "stale_handoff": "handoff is stale",
+        "approval_pending": "has a pending approval",
+        "lease_expired": "task lease expired",
+        "goal_failed": "goal check failed",
+        "executor_failed": "executor run failed",
     ]
+
+    static func title(for reason: String) -> String {
+        reasonTitles[reason] ?? "needs attention (\(reason))"
+    }
 
     static func notificationTitle(project: String, reason: String) -> String {
         if let known = reasonTitles[reason] {

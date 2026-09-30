@@ -134,6 +134,152 @@ struct IssueDTO: Codable, Identifiable, Equatable {
 
 struct IssuesResponse: Codable { let issues: [IssueDTO] }
 
+struct ApprovalDTO: Codable, Identifiable, Equatable {
+    let id: String
+    let project: String
+    let agent: String
+    let summary: String
+    let status: String
+    let expiresAt: String?
+    let ts: String?
+
+    init(
+        id: String,
+        project: String,
+        agent: String,
+        summary: String,
+        status: String = "pending",
+        expiresAt: String? = nil,
+        ts: String? = nil
+    ) {
+        self.id = id
+        self.project = project
+        self.agent = agent
+        self.summary = summary
+        self.status = status
+        self.expiresAt = expiresAt
+        self.ts = ts
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case approvalId = "approval_id"
+        case approvalIdCamel = "approvalId"
+        case project
+        case agent
+        case actor
+        case summary
+        case actionSummary = "action_summary"
+        case actionSummaryCamel = "actionSummary"
+        case status
+        case expiresAt = "expires_at"
+        case expiresAtCamel = "expiresAt"
+        case ts
+        case createdAt = "created_at"
+        case createdAtCamel = "createdAt"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let v = try c.decodeIfPresent(String.self, forKey: .id) {
+            id = v
+        } else if let v = try c.decodeIfPresent(String.self, forKey: .approvalId) {
+            id = v
+        } else if let v = try c.decodeIfPresent(String.self, forKey: .approvalIdCamel) {
+            id = v
+        } else if let intId = try? c.decodeIfPresent(Int.self, forKey: .id) {
+            id = String(intId)
+        } else {
+            id = UUID().uuidString
+        }
+        project = (try? c.decodeIfPresent(String.self, forKey: .project)) ?? ""
+        agent = (try? c.decodeIfPresent(String.self, forKey: .agent))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .actor))
+            ?? "agent"
+        summary = (try? c.decodeIfPresent(String.self, forKey: .summary))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .actionSummary))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .actionSummaryCamel))
+            ?? "Permission requested"
+        status = (try? c.decodeIfPresent(String.self, forKey: .status)) ?? "pending"
+        expiresAt = (try? c.decodeIfPresent(String.self, forKey: .expiresAt))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .expiresAtCamel))
+        ts = (try? c.decodeIfPresent(String.self, forKey: .ts))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .createdAt))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .createdAtCamel))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(project, forKey: .project)
+        try c.encode(agent, forKey: .agent)
+        try c.encode(summary, forKey: .summary)
+        try c.encode(status, forKey: .status)
+        try c.encodeIfPresent(expiresAt, forKey: .expiresAt)
+        try c.encodeIfPresent(ts, forKey: .ts)
+    }
+}
+
+struct ApprovalsResponse: Codable { let approvals: [ApprovalDTO] }
+
+struct AgentStatusDTO: Codable, Identifiable, Equatable {
+    let id: String
+    let name: String
+    let installed: Bool
+    let authenticated: Bool
+    let registered: Bool
+    let lastSeen: String?
+
+    init(
+        id: String,
+        name: String,
+        installed: Bool,
+        authenticated: Bool,
+        registered: Bool,
+        lastSeen: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.installed = installed
+        self.authenticated = authenticated
+        self.registered = registered
+        self.lastSeen = lastSeen
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, agent, name, installed, authenticated, registered
+        case lastSeen = "last_seen"
+        case lastSeenCamel = "lastSeen"
+        case lastMcpCall = "last_mcp_call"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let rawName = (try? c.decodeIfPresent(String.self, forKey: .name))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .agent))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .id))
+            ?? "agent"
+        id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? rawName.lowercased()
+        name = rawName
+        installed = (try? c.decodeIfPresent(Bool.self, forKey: .installed)) ?? false
+        authenticated = (try? c.decodeIfPresent(Bool.self, forKey: .authenticated)) ?? false
+        registered = (try? c.decodeIfPresent(Bool.self, forKey: .registered)) ?? false
+        lastSeen = (try? c.decodeIfPresent(String.self, forKey: .lastSeen))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .lastSeenCamel))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .lastMcpCall))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(installed, forKey: .installed)
+        try c.encode(authenticated, forKey: .authenticated)
+        try c.encode(registered, forKey: .registered)
+        try c.encodeIfPresent(lastSeen, forKey: .lastSeen)
+    }
+}
+
 // MARK: - Token loading (pure, testable independent of the filesystem)
 
 /// Loads and caches the bridge bearer token, re-reading from disk on demand
@@ -220,13 +366,21 @@ struct SSELineParser {
 final class BridgeClient {
     let port: Int
     private let tokenPath: String
+    private let humanTokenPath: String
     private var tokenStore: TokenStore
+    private var humanTokenStore: TokenStore
     private let session: URLSession
 
-    init(port: Int = NaradaPaths.bridgePort, tokenPath: String = NaradaPaths.bridgeTokenPath) {
+    init(
+        port: Int = NaradaPaths.bridgePort,
+        tokenPath: String = NaradaPaths.bridgeTokenPath,
+        humanTokenPath: String = NaradaPaths.humanTokenPath
+    ) {
         self.port = port
         self.tokenPath = tokenPath
+        self.humanTokenPath = humanTokenPath
         self.tokenStore = TokenStore(path: tokenPath)
+        self.humanTokenStore = TokenStore(path: humanTokenPath)
         let config = URLSessionConfiguration.ephemeral
         config.waitsForConnectivity = false
         self.session = URLSession(configuration: config)
@@ -239,12 +393,27 @@ final class BridgeClient {
         tokenStore.token(forceReload: forceReload)
     }
 
-    private func makeRequest(path: String, query: [URLQueryItem], token: String) -> URLRequest {
+    func currentHumanToken(forceReload: Bool = false) -> String? {
+        humanTokenStore.token(forceReload: forceReload)
+    }
+
+    private func makeRequest(
+        path: String,
+        method: String = "GET",
+        query: [URLQueryItem] = [],
+        body: Data? = nil,
+        token: String
+    ) -> URLRequest {
         var components = URLComponents(url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { components.queryItems = query }
         var request = URLRequest(url: components.url!)
+        request.httpMethod = method
         request.timeoutInterval = 5
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let body {
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
         return request
     }
 
@@ -288,6 +457,55 @@ final class BridgeClient {
         if let project { query.append(URLQueryItem(name: "project", value: project)) }
         let data = try await send(path: "/api/store-events", query: query)
         return try JSONDecoder().decode(StoreEventsResponse.self, from: data).events
+    }
+
+    func approvals(project: String? = nil, status: String? = "pending") async throws -> [ApprovalDTO] {
+        var query: [URLQueryItem] = []
+        if let project { query.append(URLQueryItem(name: "project", value: project)) }
+        if let status { query.append(URLQueryItem(name: "status", value: status)) }
+        let data = try await send(path: "/api/approvals", query: query)
+        if let wrapped = try? JSONDecoder().decode(ApprovalsResponse.self, from: data) {
+            return wrapped.approvals
+        }
+        return (try? JSONDecoder().decode([ApprovalDTO].self, from: data)) ?? []
+    }
+
+    /// Resolves a pending approval using the human-only bearer token (`~/.narada/human.token`).
+    func resolveApproval(id: String, approve: Bool) async throws {
+        guard let humanToken = currentHumanToken() ?? currentHumanToken(forceReload: true) else {
+            throw BridgeError.noToken
+        }
+        let payload: [String: Any] = [
+            "id": id,
+            "approval_id": id,
+            "decision": approve ? "approved" : "denied",
+            "approved": approve,
+        ]
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        let req = makeRequest(
+            path: "/api/approvals/resolve",
+            method: "POST",
+            body: body,
+            token: humanToken
+        )
+        let (_, response) = try await session.data(for: req)
+        guard let http = response as? HTTPURLResponse else { throw BridgeError.invalidResponse }
+        if http.statusCode == 401, let reloaded = currentHumanToken(forceReload: true) {
+            let retryReq = makeRequest(
+                path: "/api/approvals/resolve",
+                method: "POST",
+                body: body,
+                token: reloaded
+            )
+            let (_, retryResp) = try await session.data(for: retryReq)
+            guard let retryHTTP = retryResp as? HTTPURLResponse, (200..<300).contains(retryHTTP.statusCode) else {
+                throw BridgeError.http((retryResp as? HTTPURLResponse)?.statusCode ?? -1)
+            }
+            return
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw BridgeError.http(http.statusCode)
+        }
     }
 
     /// Opens the SSE stream, one attempt. The caller (BridgeEventStream) owns

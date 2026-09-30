@@ -1,0 +1,255 @@
+import SwiftUI
+
+struct OnboardingChecklistStep: Equatable, Identifiable {
+    let id: String
+    let title: String
+    let completed: Bool
+    let actionTitle: String
+}
+
+enum NaradaEmptyState: Equatable {
+    case firstRunNoProjects(bridgeUp: Bool, agentConnected: Bool, firstProject: Bool, firstEvent: Bool)
+    case noProjectsMatchFilter
+    case allClear(lastActivity: String?)
+    case projectNoEvents
+    case noTasks(hasGoal: Bool)
+    case noIssues
+    case noGoalCheckSet
+    case bridgeDown
+    case bridgeAuthFailed
+    case storeIntegrityFailed
+    case exportDirMissing
+    case notificationsDenied
+    case executorNotReady(commandHint: String)
+    case loadingSkeleton
+
+    var symbol: String {
+        switch self {
+        case .firstRunNoProjects:
+            return "checklist"
+        case .noProjectsMatchFilter:
+            return "line.3.horizontal.decrease.circle"
+        case .allClear:
+            return "checkmark.circle"
+        case .projectNoEvents:
+            return "clock.arrow.circlepath"
+        case .noTasks:
+            return "tray"
+        case .noIssues:
+            return "checkmark.shield"
+        case .noGoalCheckSet:
+            return "flag.checkered"
+        case .bridgeDown:
+            return "bolt.slash"
+        case .bridgeAuthFailed:
+            return "key.slash"
+        case .storeIntegrityFailed:
+            return "externaldrive.badge.exclamationmark"
+        case .exportDirMissing:
+            return "folder.badge.questionmark"
+        case .notificationsDenied:
+            return "bell.slash"
+        case .executorNotReady:
+            return "terminal"
+        case .loadingSkeleton:
+            return "ellipsis"
+        }
+    }
+
+    var sentence: String {
+        switch self {
+        case .firstRunNoProjects:
+            return "Set up your local agent bus in four quick steps so agents can coordinate automatically."
+        case .noProjectsMatchFilter:
+            return "No projects match the current filter."
+        case .allClear(let lastActivity):
+            if let lastActivity, !lastActivity.isEmpty {
+                return "All clear — nothing needs your attention. Last activity \(lastActivity)."
+            }
+            return "All clear — nothing needs your attention right now."
+        case .projectNoEvents:
+            return "No events recorded for this project yet."
+        case .noTasks(let hasGoal):
+            if hasGoal {
+                return "No tasks yet. The supervisor will create the first task."
+            }
+            return "No tasks queued for this project yet."
+        case .noIssues:
+            return "No open issues reported for this project."
+        case .noGoalCheckSet:
+            return "No goal check has run yet. Add a [goal] check command in .narada/project.toml."
+        case .bridgeDown:
+            return "The local Narada bridge is offline."
+        case .bridgeAuthFailed:
+            return "The bridge is running, but token authentication failed."
+        case .storeIntegrityFailed:
+            return "The local SQLite store failed its integrity check. A backup will be kept before rebuilding."
+        case .exportDirMissing:
+            return "The configured export folder is missing or not writable."
+        case .notificationsDenied:
+            return "macOS notifications are disabled for Narada."
+        case .executorNotReady(let commandHint):
+            return "Executor CLI is missing or not signed in. Run `\(commandHint)` in your terminal."
+        case .loadingSkeleton:
+            return "Loading project state from the local store…"
+        }
+    }
+
+    var primaryActionTitle: String? {
+        switch self {
+        case .firstRunNoProjects(let bridgeUp, let agentConnected, let firstProject, let firstEvent):
+            if !bridgeUp { return "Start daemon" }
+            if !agentConnected { return "Connect agents" }
+            if !firstProject { return "Init a folder" }
+            if !firstEvent { return "Send a test event" }
+            return "Init a folder"
+        case .noProjectsMatchFilter:
+            return "Clear filter"
+        case .allClear:
+            return nil
+        case .projectNoEvents:
+            return "Log a test event"
+        case .noTasks(let hasGoal):
+            return hasGoal ? nil : "Add task"
+        case .noIssues:
+            return nil
+        case .noGoalCheckSet:
+            return "Set a goal check"
+        case .bridgeDown:
+            return "Start bridge"
+        case .bridgeAuthFailed:
+            return "Re-sync token"
+        case .storeIntegrityFailed:
+            return "Rebuild from events"
+        case .exportDirMissing:
+            return "Choose folder"
+        case .notificationsDenied:
+            return "Open System Settings"
+        case .executorNotReady(let commandHint):
+            return commandHint
+        case .loadingSkeleton:
+            return nil
+        }
+    }
+
+    var checklistSteps: [OnboardingChecklistStep] {
+        guard case let .firstRunNoProjects(bridgeUp, agentConnected, firstProject, firstEvent) = self else {
+            return []
+        }
+        return [
+            OnboardingChecklistStep(
+                id: "bridge",
+                title: "Bridge running",
+                completed: bridgeUp,
+                actionTitle: "Start daemon"
+            ),
+            OnboardingChecklistStep(
+                id: "agent",
+                title: "Agent connected",
+                completed: agentConnected,
+                actionTitle: "Connect agents"
+            ),
+            OnboardingChecklistStep(
+                id: "project",
+                title: "First project initialized",
+                completed: firstProject,
+                actionTitle: "Init a folder"
+            ),
+            OnboardingChecklistStep(
+                id: "event",
+                title: "First event logged",
+                completed: firstEvent,
+                actionTitle: "Send a test event"
+            ),
+        ]
+    }
+
+    static let goalConfigSnippet = """
+    [goal]
+    check = "bun test"
+    """
+}
+
+struct StateView: View {
+    let state: NaradaEmptyState
+    var onPrimaryAction: (() -> Void)? = nil
+    var onStepAction: ((String) -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if case .loadingSkeleton = state {
+                SkeletonRowsView()
+            } else {
+                HStack(spacing: 8) {
+                    Image(systemName: state.symbol)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(NaradaTheme.accent)
+                    Text(state.sentence)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if !state.checklistSteps.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(state.checklistSteps) { step in
+                            HStack(spacing: 8) {
+                                Image(systemName: step.completed ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(step.completed ? NaradaTheme.success : Color.secondary)
+                                Text(step.title)
+                                    .font(.system(size: 12, weight: step.completed ? .regular : .medium))
+                                    .foregroundStyle(step.completed ? .secondary : .primary)
+                                Spacer(minLength: 8)
+                                if !step.completed {
+                                    Button(step.actionTitle) {
+                                        if let onStepAction {
+                                            onStepAction(step.id)
+                                        } else {
+                                            onPrimaryAction?()
+                                        }
+                                    }
+                                    .buttonStyle(NaradaActionStyle(kind: .secondary))
+                                    .font(.system(size: 11, weight: .medium))
+                                }
+                            }
+                        }
+                    }
+                    .padding(.top, 4)
+                } else if let actionTitle = state.primaryActionTitle, let onPrimaryAction {
+                    ActionButton(
+                        title: actionTitle,
+                        systemName: state.symbol,
+                        kind: .secondary,
+                        action: onPrimaryAction
+                    )
+                    .padding(.top, 2)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .transition(Motion.transition(.state))
+    }
+}
+
+struct SkeletonRowsView: View {
+    var rowCount: Int = 3
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(0..<rowCount, id: \.self) { index in
+                VStack(alignment: .leading, spacing: 5) {
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                        .fill(Color.primary.opacity(0.08))
+                        .frame(width: index == 0 ? 160 : 120, height: 12)
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                        .fill(Color.primary.opacity(0.05))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 10)
+                }
+            }
+        }
+        .accessibilityLabel("Loading")
+    }
+}

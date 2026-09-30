@@ -145,11 +145,14 @@ struct StatusBadge: View {
             Text(status.label)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(ink)
+                .contentTransition(.opacity)
         }
         .padding(.horizontal, attention ? 11 : 9)
         .padding(.vertical, attention ? 6 : 4)
         .background(Capsule(style: .continuous).fill(status.color.opacity(attention ? 0.18 : 0.12)))
         .fixedSize()
+        .animation(Motion.animation(.state), value: status)
+        .animation(Motion.animation(.state), value: attention)
     }
 }
 
@@ -164,6 +167,8 @@ struct AttentionBadge: View {
                 .padding(.horizontal, 5)
                 .padding(.vertical, 1)
                 .background(Capsule().fill(NaradaTheme.accent))
+                .contentTransition(.numericText())
+                .animation(Motion.animation(.state), value: count)
         }
     }
 }
@@ -214,6 +219,7 @@ struct FilterPill: View {
             .foregroundStyle(isSelected ? NaradaTheme.accent : Color.secondary)
         }
         .buttonStyle(.plain)
+        .animation(Motion.animation(.state), value: isSelected)
     }
 }
 
@@ -227,6 +233,7 @@ struct NaradaFocusRing: ViewModifier {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .stroke(isFocused ? NaradaTheme.accent : Color.clear, lineWidth: 2)
             )
+            .animation(Motion.animation(.micro), value: isFocused)
     }
 }
 
@@ -268,7 +275,7 @@ struct NaradaActionStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
-        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduce = Motion.reduce
         configuration.label
             .foregroundStyle(kind == .primary ? Color.white : Color.primary.opacity(0.9))
             .background(
@@ -280,8 +287,8 @@ struct NaradaActionStyle: ButtonStyle {
                     .stroke(isFocused ? (kind == .primary ? Color.white : NaradaTheme.accent) : (kind == .primary ? Color.clear : Color.primary.opacity(0.12)), lineWidth: isFocused ? 2 : 1)
             )
             .scaleEffect((pressed && !reduce) ? 0.97 : 1)
-            .animation(reduce ? nil : .easeOut(duration: 0.12), value: pressed)
-            .animation(.easeInOut(duration: 0.1), value: isFocused)
+            .animation(Motion.animation(.micro), value: pressed)
+            .animation(Motion.animation(.micro), value: isFocused)
     }
 
     private func fill(pressed: Bool) -> Color {
@@ -322,6 +329,6 @@ struct IconButton: View {
         .focused($isFocused)
         .help(help)
         .accessibilityLabel(help)
-        .animation(.easeInOut(duration: 0.1), value: isFocused)
+        .animation(Motion.animation(.micro), value: isFocused)
     }
 }

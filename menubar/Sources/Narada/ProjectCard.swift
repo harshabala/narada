@@ -5,19 +5,27 @@ struct ProjectCard: View {
     let project: ProjectItem
     @ObservedObject var store: ProjectStore
     @FocusState private var isFocused: Bool
-    @FocusState private var isHandoffFocused: Bool
-    @FocusState private var isOpenFocused: Bool
+    @FocusState private var isSecondaryFocused: Bool
 
     private var hovered: Bool { store.hoveredProjectId == project.id }
     private var copiedContext: Bool { store.copiedFeedbackId == "context-\(project.id)" }
     private var copiedHandoff: Bool { store.copiedFeedbackId == "handoff-\(project.id)" }
     private var needsAttention: Bool { store.needsAttentionEffective(project) }
 
+    private var primaryAction: CardPrimaryAction {
+        CardActionStateMachine.resolve(
+            project: project,
+            pendingApprovalId: store.pendingApprovalId(for: project),
+            isExecutorRunning: store.isExecutorRunning(for: project)
+        )
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             Rectangle()
                 .fill(needsAttention ? project.railColor : Color.clear)
                 .frame(width: 3)
+                .animation(Motion.animation(.state), value: needsAttention)
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 10) {
@@ -63,56 +71,46 @@ struct ProjectCard: View {
                 .foregroundStyle(.secondary)
 
                 HStack(spacing: NaradaTheme.spaceSm) {
-                    ActionButton(
-                        title: copiedContext ? "Copied" : "Copy context",
-                        systemName: copiedContext ? "checkmark" : "doc.on.doc",
-                        kind: .primary
-                    ) {
-                        store.copyContext(for: project)
-                    }
-                    .help("Copy this project's context to the clipboard. Press Return to open the Hub instead.")
-
-                    Button(action: { store.copyHandoff(for: project) }) {
-                        Text(copiedHandoff ? "Copied" : "Handoff")
-                            .font(.system(size: 12, weight: .medium))
-                            .padding(.horizontal, NaradaTheme.spaceSm)
-                            .frame(height: NaradaTheme.buttonHeight)
-                            .contentShape(Rectangle())
-                            .overlay(
-                                RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
-                                    .stroke(isHandoffFocused ? NaradaTheme.accent : Color.clear, lineWidth: 2)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .focusable()
-                    .focused($isHandoffFocused)
-                    .help("Copy the live handoff")
-
-                    Button(action: { store.openProjectInObsidian(project) }) {
-                        HStack(spacing: 6) {
-                            ObsidianShard()
-                            Text("Open")
-                                .font(.system(size: 12, weight: .medium))
-                        }
-                        .padding(.horizontal, NaradaTheme.spaceSm)
-                        .frame(height: NaradaTheme.buttonHeight)
-                        .contentShape(Rectangle())
-                        .overlay(
-                            RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
-                                .stroke(isOpenFocused ? NaradaTheme.accent : Color.clear, lineWidth: 2)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .focusable()
-                    .focused($isOpenFocused)
-                    .help("Opens this project’s dashboard in Obsidian")
+                    primaryActionControl
+                    secondaryActionControl
 
                     Spacer(minLength: 0)
 
-                    IconButton(systemName: "ellipsis", help: "Archive \(project.name)") {
-                        store.pendingArchive = project
+                    Menu {
+                        Button(copiedContext ? "Copied context" : "Copy context (manual fallback)") {
+                            store.copyContext(for: project)
+                        }
+                        Button(copiedHandoff ? "Copied handoff" : "Copy handoff") {
+                            store.copyHandoff(for: project)
+                        }
+                        Divider()
+                        Button("Open project folder") {
+                            store.openProjectFolder(project)
+                        }
+                        if NaradaPaths.isObsidianConfigured {
+                            Button("Open in Obsidian") {
+                                store.openProjectInObsidian(project)
+                            }
+                        }
+                        Divider()
+                        Button("Archive \(project.name)…", role: .destructive) {
+                            store.pendingArchive = project
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
+                            .padding(7)
+                            .background(
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
+                                    .fill(Color.primary.opacity(0.06))
+                            )
                     }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("More actions for \(project.name)")
                 }
+                .animation(Motion.animation(.state), value: primaryAction)
             }
             .padding(.leading, 12)
             .padding(.trailing, NaradaTheme.spaceMd)
@@ -139,6 +137,113 @@ struct ProjectCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(project.staleHandoff ? "\(project.name), \(project.status.label), stale handoff" : "\(project.name), \(project.status.label)")
-        .animation(.easeInOut(duration: 0.1), value: isFocused)
+        .animation(Motion.animation(.micro), value: isFocused)
+        .animation(Motion.animation(.micro), value: hovered)
+    }
+
+    @ViewBuilder
+    private var primaryActionControl: some View {
+        switch primaryAction {
+        case .approveDeny(let approvalId):
+            ActionButton(
+                title: "Approve",
+                systemName: "checkmark.shield",
+                kind: .primary
+            ) {
+                store.resolveApproval(id: approvalId, approve: true)
+            }
+            .help("Approve pending permission request")
+
+            ActionButton(
+                title: "Deny",
+                systemName: "xmark.shield",
+                kind: .secondary
+            ) {
+                store.resolveApproval(id: approvalId, approve: false)
+            }
+            .help("Deny pending permission request")
+
+        case .openIssue:
+            ActionButton(
+                title: "Open",
+                systemName: "exclamationmark.bubble",
+                kind: .primary
+            ) {
+                store.openHub(focusOn: project, tab: .issues)
+            }
+            .help("Open Hub focused on \(project.name) issues")
+
+        case .dispatch:
+            ActionButton(
+                title: "Dispatch",
+                systemName: "play.fill",
+                kind: .primary
+            ) {
+                store.dispatch(project: project)
+            }
+            .help("Dispatch the next supervisor cycle for \(project.name)")
+
+        case .watch:
+            ActionButton(
+                title: "Watch",
+                systemName: "waveform.path.ecg",
+                kind: .primary
+            ) {
+                store.openHub(focusOn: project, tab: .timeline)
+            }
+            .help("Watch live timeline in Hub")
+
+        case .open:
+            ActionButton(
+                title: "Open",
+                systemName: "macwindow",
+                kind: .primary
+            ) {
+                store.openHub(focusOn: project)
+            }
+            .help("Open \(project.name) in the Narada Hub")
+        }
+    }
+
+    @ViewBuilder
+    private var secondaryActionControl: some View {
+        switch primaryAction {
+        case .approveDeny:
+            secondaryTextButton(title: "Open", help: "Inspect approval in Hub") {
+                store.openHub(focusOn: project, tab: .approvals)
+            }
+        case .openIssue, .dispatch:
+            secondaryTextButton(
+                title: copiedContext ? "Copied" : "Copy context",
+                help: "Copy context to clipboard (manual fallback)"
+            ) {
+                store.copyContext(for: project)
+            }
+        case .watch:
+            secondaryTextButton(title: "Stop", help: "Stop running executor") {
+                store.stopExecutor(for: project)
+            }
+        case .open:
+            EmptyView()
+        }
+    }
+
+    private func secondaryTextButton(title: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, NaradaTheme.spaceSm)
+                .frame(height: NaradaTheme.buttonHeight)
+                .contentShape(Rectangle())
+                .overlay(
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
+                        .stroke(isSecondaryFocused ? NaradaTheme.accent : Color.clear, lineWidth: 2)
+                )
+        }
+        .buttonStyle(.plain)
+        .focusable()
+        .focused($isSecondaryFocused)
+        .help(help)
+        .animation(Motion.animation(.micro), value: isSecondaryFocused)
     }
 }
