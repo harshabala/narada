@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { command as connectCliCommand } from "../cli-commands/connect.ts";
+import { resolveDaemonPaths } from "./daemon.ts";
 import {
   backupFileIfExists,
   createUnifiedDiff,
@@ -12,6 +13,7 @@ import {
   runSetupChecklist,
   writeAtomic0600,
 } from "./setup.ts";
+
 
 function runCliCapture(args: string[], envOverrides: Record<string, string>): { stdout: string; parsed?: any } {
   const logs: string[] = [];
@@ -296,9 +298,10 @@ describe("Setup Checklist Engine (F3 / R3)", () => {
     expect(hooksOnly.items.map((i) => i.id)).toEqual(["session-start", "session-end"]);
     expect(fs.existsSync(settingsPath)).toBe(true);
 
-    // Daemon plist was NOT created
-    const daemonUnit = path.join(tmpHome, "Library", "LaunchAgents", "com.harshabalakrishnan.narada.daemon.plist");
+    // Daemon plist was NOT created (check platform-specific path)
+    const daemonUnit = resolveDaemonPaths({ home: tmpHome, env }).unitPath;
     expect(fs.existsSync(daemonUnit)).toBe(false);
+
 
     // 2. Apply ONLY daemon step
     const daemonOnly = runSetupChecklist({
@@ -374,8 +377,9 @@ describe("Setup Checklist Engine (F3 / R3)", () => {
     // 3. narada connect --step daemon --yes
     const daemonApply = runCliCapture(["--step", "daemon", "--yes"], env);
     expect(daemonApply.stdout).toContain("Background daemon");
-    const daemonUnit = path.join(tmpHome, "Library", "LaunchAgents", "com.harshabalakrishnan.narada.daemon.plist");
+    const daemonUnit = resolveDaemonPaths({ home: tmpHome, env }).unitPath;
     expect(fs.existsSync(daemonUnit)).toBe(true);
+
 
     // 4. narada connect --status --json
     const statusCli = runCliCapture(["--status", "--json"], env);
