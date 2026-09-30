@@ -1,12 +1,12 @@
 # Narada
 
-A local relay between coding agents and an Obsidian vault. Three surfaces share the same markdown:
+Local agent bus: leases, events, and handoffs for your coding agents. Three surfaces share the same SQLite event store (`~/.narada/narada.db`) and optional markdown projections:
 
 - CLI: `narada`
 - HTTP + SSE bridge on `127.0.0.1:4040`
-- MCP stdio server (Claude Code, and anything else that speaks MCP)
+- MCP stdio & HTTP server (Claude Code, Codex, Cursor, Gemini, OpenCode, and anything else that speaks MCP)
 
-Each project lives at `My Projects/<name>/` inside the vault, with `00-PRD.md`, `01-Dashboard.md`, `02-Handoff.md`, and optional `03-Timeline.md` (screenshots). `My Projects/` is also a local git repo so a bad automated write can be rolled back with `git checkout`.
+When markdown projection is enabled, each project is exported under `My Projects/<name>/` in the export folder (`00-PRD.md`, `01-Dashboard.md`, `02-Handoff.md`, `04-Issues.md`, and optional `03-Timeline.md` for screenshots). `My Projects/` is also a local git repo so any automated write can be rolled back with `git checkout`.
 
 ## Install
 
@@ -15,7 +15,7 @@ bun install
 ./scripts/install.sh
 ```
 
-That links `~/.local/bin/narada`, keeps a one-release `obsidian-pm` shim, and builds `~/Applications/Narada.app`.
+That links `~/.local/bin/narada` and builds `~/Applications/Narada.app`.
 
 Rebuild the menubar app later with:
 
@@ -25,18 +25,19 @@ Rebuild the menubar app later with:
 
 ## First run
 
-Narada needs no Obsidian or iCloud. Project files are written to the first of: `OBSIDIAN_VAULT_PATH`, the iCloud Obsidian folder (if it exists), `NARADA_EXPORT_DIR`, then `~/.narada/export`. `narada doctor` shows which one won.
+Narada runs out of the box with its SQLite store (`~/.narada/narada.db`) and needs no external editor or cloud drive. Markdown projections are written to the first configured export location: `NARADA_EXPORT_DIR`, `config.toml` (`export_dir` / `obsidian_vault`), `OBSIDIAN_VAULT_PATH` (optional legacy alias), the iCloud Obsidian folder (if present), then `~/.narada/export`. `narada doctor` shows which source is active.
 
 ```bash
 cd ~/code/foo && narada init .     # writes .narada/project.toml, registers the project
-narada adopt ~/code/foo foo        # installs the commit hooks
+narada adopt ~/code/foo foo        # installs git + Claude session hooks
 narada discover --add              # or: find repos under ~ that have .narada/, AGENTS.md or CLAUDE.md
 narada projects                    # registry with root paths and status
+narada export link ~/Notes --yes   # optional: link a folder (or Obsidian vault) and project markdown
 ```
 
-`narada init <name> [goal]` (a name that is not a directory) still creates a vault-only project. An existing `.narada/project.toml` is never overwritten.
+`narada init <name> [goal]` (a name that is not a directory) initializes a tracked project directly in the store and export directory. An existing `.narada/project.toml` is never overwritten.
 
-**The markdown is generated.** By default the SQLite event store is the source of truth and `01-Dashboard.md`, `02-Handoff.md`, `03-Timeline.md` and `04-Issues.md` are projections of it, rewritten after every event. Existing projects are imported from their markdown automatically the first time they are projected (the old files are kept next to the new ones as `<file>.bak-<timestamp>`). Do not edit the generated files by hand: an edit is backed up and overwritten on the next event. `narada rebuild <project>|--all` regenerates them on demand, and `NARADA_PROJECTION=markdown` restores the old markdown-first writers. Details: [docs/projection.md](docs/projection.md).
+**The markdown is a projection.** By default (`NARADA_PROJECTION=store`) the SQLite event store is the source of truth and `01-Dashboard.md`, `02-Handoff.md`, `03-Timeline.md`, and `04-Issues.md` are projections of it, rewritten after every event. Set `NARADA_PROJECTION=off` (or `projection = "off"` in `~/.narada/config.toml`) to run purely from SQLite with zero `.md` files written to disk; `narada export link <folder> --yes` projects markdown on demand. `narada rebuild <project>|--all` regenerates projections on demand, and `NARADA_PROJECTION=markdown` restores the legacy markdown-first writers. Details: [docs/projection.md](docs/projection.md).
 
 ## CLI
 
@@ -49,16 +50,16 @@ narada search "backup pricing decision"
 narada snapshot Subsume --image ~/Desktop/gate.png --caption "First-inscription gate"
 narada progress Subsume --status in_progress --agent "Grok" --summary "…"
 narada handoff Subsume --to "Claude Code" --from "Grok" --summary "…" --next-steps "…"
+narada export link ~/Notes --dry-run
 narada archive Subsume
 narada doctor
 ```
 
-`narada adopt` installs a post-commit hook so every commit is logged to the dashboard without the agent remembering. `narada search` uses [QMD](https://github.com/tobi/qmd) when it is on your PATH, otherwise `grep`. Optional QMD setup:
+`narada adopt` installs git hooks (`post-commit`, `pre-push`) and repo-scoped Claude session hooks so every commit and session is logged automatically. `narada search` searches the SQLite store (`events`, `tasks`, `issues`), plus [QMD](https://github.com/tobi/qmd) when installed or `grep` over exported markdown. Optional QMD setup:
 
 ```bash
 bun install -g https://github.com/tobi/qmd
-# if `qmd` says it is not built: cd into the package and `bun run build`
-qmd collection add ~/Library/Mobile\ Documents/iCloud~md~obsidian/Documents/My\ Projects
+qmd collection add "${NARADA_EXPORT_DIR:-$HOME/.narada/export}/My Projects"
 qmd update
 ```
 

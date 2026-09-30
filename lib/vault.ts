@@ -2,11 +2,13 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { resolveVault, resolveVaultPath } from "./paths.ts";
-import { projectProject, projectionMode, withoutProjectionHook } from "./projection.ts";
 import { AUDIT_MAX_FILES, auditLogPath, auditMaxBytes } from "./audit.ts";
+import { resolveBunBin, resolveNaradaBin } from "./config.ts";
+import { installRepoSessionHooks, type InstallSessionHooksResult } from "./hooks.ts";
+import { resolveVault, resolveVaultPath } from "./paths.ts";
+import { knownProjects, projectProject, projectionMode, renderProject, withoutProjectionHook } from "./projection.ts";
 import { PROJECT_NAME_RE, prevTokenPath, rateLimitConfig, readPrevToken, tokenPath } from "./security.ts";
-import { SCHEMA_VERSION, type EventType, openStore } from "./store.ts";
+import { SCHEMA_VERSION, type EventType, type Store, openStore } from "./store.ts";
 
 export const DEFAULT_VAULT_PATH = resolveVaultPath();
 
@@ -92,7 +94,8 @@ function recordEvent(e: { project: string; actor: string; type: EventType; summa
     // In store mode the caller projects explicitly (to its own vault path) right after; the central hook stays out of the way.
     withoutProjectionHook(() => openStore().appendEvent(e));
   } catch (err: any) {
-    if (projectionMode() === "store") throw err;
+    const mode = projectionMode();
+    if (mode === "store" || mode === "dual" || mode === "off") throw err;
     console.error(`narada: event log unavailable (${err?.message || err}); the markdown write succeeded.`);
   }
 }
@@ -297,7 +300,7 @@ export function withFileLockSync<T>(projectDir: string, fn: () => T): T {
 
 export function getProjectsDir(vaultPath: string = DEFAULT_VAULT_PATH): string {
   const dir = path.join(vaultPath, PROJECTS_DIR_NAME);
-  if (!fs.existsSync(dir)) {
+  if (projectionMode() !== "off" && !fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
   return dir;
@@ -305,7 +308,7 @@ export function getProjectsDir(vaultPath: string = DEFAULT_VAULT_PATH): string {
 
 export function getArchiveDir(vaultPath: string = DEFAULT_VAULT_PATH): string {
   const dir = path.join(getProjectsDir(vaultPath), ARCHIVE_DIR_NAME);
-  if (!fs.existsSync(dir)) {
+  if (projectionMode() !== "off" && !fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
   return dir;
@@ -344,7 +347,7 @@ export function getProjectDir(
 export function readField(content: string, key: string): string | null {
   const re = new RegExp(`${key}:\\s*"?([^\\n\\r"]+)"?`);
   const match = content.match(re);
-  return match ? match[1].trim() : null;
+  return match ? (match[1]?.trim() ?? null) : null;
 }
 
 export function patchField(content: string, key: string, value: string): string {
@@ -357,7 +360,7 @@ export function patchField(content: string, key: string, value: string): string 
 
 function readActiveFocus(content: string): string {
   const match = content.match(/## 🎯 Active Focus\r?\n([^\n\r]+)/);
-  return match ? match[1].trim() : "";
+  return match ? (match[1]?.trim() ?? "") : "";
 }
 
 export function prdTemplate(projectName: string, goal: string, timestamp: string, requirements?: string): string {
@@ -453,9 +456,24 @@ Project structure and initial PRD initialized.
 `;
 }
 
-function summarizeDir(name: string, dir: string, archived: boolean, now: Date): ProjectSummary {
-  const dashPath = path.join(dir, DASHBOARD_FILE);
-  const handoffPath = path.join(dir, HANDOFF_FILE);
+function hasStoreProject(store: Store, projectName: string, vaultPath: string): boolean {
+  const project = projectName.trim();
+  if (!PROJECT_NAME_RE.test(project)) return false;
+  if (store.getMeta(`archived:${project}`) === "1") return false;
+  const inStore = store.countEvents(project) > 0 || store.getProject(project) !== null;
+  if (!inStore) return false;
+  const recordedVault = store.getMeta(`vault_path:${project}`);
+  if (recordedVault && recordedVault !== path.resolve(vaultPath)) return false;
+  return true;
+}
+
+function summarizeMarkdown(
+  name: string,
+  dashContent: string | null,
+  handoffContent: string | null,
+  archived: boolean,
+  now: Date,
+): ProjectSummary {
   let status = "Unknown";
   let lastUpdated = "Unknown";
   let lastAgent = "Unknown";
@@ -463,22 +481,16 @@ function summarizeDir(name: string, dir: string, archived: boolean, now: Date): 
   let handoffTarget: string | null = null;
   let handoffUpdated: string | null = null;
 
-  if (fs.existsSync(dashPath)) {
-    try {
-      const content = fs.readFileSync(dashPath, "utf-8");
-      status = readField(content, "status") ?? status;
-      lastUpdated = readField(content, "last_updated") ?? lastUpdated;
-      lastAgent = readField(content, "last_agent") ?? lastAgent;
-      activeFocus = readActiveFocus(content);
-    } catch {}
+  if (dashContent !== null) {
+    status = readField(dashContent, "status") ?? status;
+    lastUpdated = readField(dashContent, "last_updated") ?? lastUpdated;
+    lastAgent = readField(dashContent, "last_agent") ?? lastAgent;
+    activeFocus = readActiveFocus(dashContent);
   }
 
-  if (fs.existsSync(handoffPath)) {
-    try {
-      const content = fs.readFileSync(handoffPath, "utf-8");
-      handoffTarget = readField(content, "to_agent");
-      handoffUpdated = readField(content, "last_updated");
-    } catch {}
+  if (handoffContent !== null) {
+    handoffTarget = readField(handoffContent, "to_agent");
+    handoffUpdated = readField(handoffContent, "last_updated");
   }
 
   return {
@@ -494,27 +506,82 @@ function summarizeDir(name: string, dir: string, archived: boolean, now: Date): 
   };
 }
 
+function summarizeDir(name: string, dir: string, archived: boolean, now: Date, vaultPath?: string): ProjectSummary {
+  const dashPath = path.join(dir, DASHBOARD_FILE);
+  const handoffPath = path.join(dir, HANDOFF_FILE);
+  let dashContent: string | null = null;
+  let handoffContent: string | null = null;
+
+  if (fs.existsSync(dashPath)) {
+    try {
+      dashContent = fs.readFileSync(dashPath, "utf-8");
+    } catch {}
+  }
+  if (fs.existsSync(handoffPath)) {
+    try {
+      handoffContent = fs.readFileSync(handoffPath, "utf-8");
+    } catch {}
+  }
+
+  if (dashContent === null && process.env.NARADA_SKIP_STORE !== "1" && PROJECT_NAME_RE.test(name)) {
+    try {
+      const store = openStore();
+      if (store.countEvents(name) > 0 || store.getProject(name) !== null) {
+        const rendered = renderProject(store, name, { vaultPath });
+        dashContent = rendered.dashboard;
+        if (handoffContent === null) handoffContent = rendered.handoff;
+      }
+    } catch {}
+  }
+
+  return summarizeMarkdown(name, dashContent, handoffContent, archived, now);
+}
+
 export function listProjects(
   vaultPath: string = DEFAULT_VAULT_PATH,
   opts: { includeArchived?: boolean } = {},
 ): ProjectSummary[] {
   const now = new Date();
   const projectsDir = getProjectsDir(vaultPath);
-  const entries = fs.readdirSync(projectsDir, { withFileTypes: true });
+  const entries = fs.existsSync(projectsDir) ? fs.readdirSync(projectsDir, { withFileTypes: true }) : [];
   const projects: ProjectSummary[] = [];
 
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-    projects.push(summarizeDir(entry.name, path.join(projectsDir, entry.name), false, now));
+    projects.push(summarizeDir(entry.name, path.join(projectsDir, entry.name), false, now, vaultPath));
   }
 
   if (opts.includeArchived) {
     const archiveDir = getArchiveDir(vaultPath);
-    const archived = fs.readdirSync(archiveDir, { withFileTypes: true });
-    for (const entry of archived) {
-      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-      projects.push(summarizeDir(entry.name, path.join(archiveDir, entry.name), true, now));
+    if (fs.existsSync(archiveDir)) {
+      const archived = fs.readdirSync(archiveDir, { withFileTypes: true });
+      for (const entry of archived) {
+        if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+        projects.push(summarizeDir(entry.name, path.join(archiveDir, entry.name), true, now, vaultPath));
+      }
     }
+  }
+
+  if (process.env.NARADA_SKIP_STORE !== "1") {
+    try {
+      const store = openStore();
+      const seen = new Set(projects.map((p) => p.name));
+      const resolvedTarget = path.resolve(vaultPath);
+      const isOff = projectionMode() === "off";
+      for (const name of knownProjects(store)) {
+        if (seen.has(name)) continue;
+        // If archived on disk in this vault and includeArchived is false, skip it
+        if (!opts.includeArchived && fs.existsSync(path.join(projectsDir, ARCHIVE_DIR_NAME, name))) continue;
+        const recordedVault = store.getMeta(`vault_path:${name}`);
+        if (recordedVault && recordedVault !== resolvedTarget) continue;
+        if (!recordedVault && !isOff && resolvedTarget !== path.resolve(resolveVaultPath())) continue;
+        const isArchived = store.getMeta(`archived:${name}`) === "1";
+        if (isArchived && !opts.includeArchived) continue;
+        const rendered = renderProject(store, name, { vaultPath });
+        projects.push(summarizeMarkdown(name, rendered.dashboard, rendered.handoff, isArchived, now));
+        seen.add(name);
+      }
+    } catch {}
   }
 
   return projects.sort((a, b) => {
@@ -536,6 +603,37 @@ export function initProject(opts: {
 }): { path: string; created: boolean } {
   const vaultPath = opts.vaultPath ?? DEFAULT_VAULT_PATH;
   const projDir = getProjectDir(opts.projectName, vaultPath);
+  const mode = projectionMode();
+
+  if (mode === "off") {
+    const store = openStore();
+    const project = opts.projectName.trim();
+    const timestamp = formatTimestamp();
+    const goal = opts.goal || "Project initialized by PM";
+    const agent = canonicalizeAgent(opts.agentName || "PM");
+    const existed = hasStoreProject(store, project, vaultPath);
+    if (!existed) {
+      store.setMeta(`vault_path:${project}`, path.resolve(vaultPath));
+      store.setMeta(`archived:${project}`, "");
+      if (opts.requirements) store.setMeta(`prd_requirements:${project}`, opts.requirements);
+      recordEvent({
+        project,
+        actor: agent,
+        type: "cycle_started",
+        summary: `Project initialized: ${goal}`,
+        payload: {
+          init: true,
+          goal,
+          stamp: timestamp,
+          status: "planning",
+          label: "PM Summary",
+          pm_summary: "Project structure and PRD ready for execution.",
+        },
+      });
+    }
+    return { path: projDir, created: !existed };
+  }
+
   fs.mkdirSync(projDir, { recursive: true });
 
   return withFileLockSync(projDir, () => {
@@ -551,7 +649,7 @@ export function initProject(opts: {
       atomicWriteFileSync(prdPath, prdTemplate(opts.projectName, goal, timestamp, opts.requirements));
       created = true;
     }
-    const storeMode = projectionMode() === "store";
+    const storeMode = mode === "store" || mode === "dual";
     if (!fs.existsSync(dashPath)) {
       if (!storeMode) atomicWriteFileSync(dashPath, dashboardTemplate(opts.projectName, goal, timestamp, agent));
       created = true;
@@ -561,6 +659,14 @@ export function initProject(opts: {
       created = true;
     }
     if (created) {
+      if (process.env.NARADA_SKIP_STORE !== "1") {
+        try {
+          const s = openStore();
+          s.setMeta(`vault_path:${opts.projectName.trim()}`, path.resolve(vaultPath));
+          s.setMeta(`archived:${opts.projectName.trim()}`, "");
+          if (opts.requirements) s.setMeta(`prd_requirements:${opts.projectName.trim()}`, opts.requirements);
+        } catch {}
+      }
       recordEvent({
         project: opts.projectName.trim(),
         actor: agent,
@@ -586,30 +692,58 @@ export function getContext(
   vaultPath: string = DEFAULT_VAULT_PATH,
 ): { project: string; path: string; prd: string; dashboard: string; handoff: string; timeline: string } {
   const projDir = getProjectDir(projectName, vaultPath);
-  if (!fs.existsSync(projDir)) {
+  const dirExists = fs.existsSync(projDir);
+  const store = process.env.NARADA_SKIP_STORE === "1" ? null : openStore();
+  const inStore = store ? hasStoreProject(store, projectName, vaultPath) : false;
+  if (!dirExists && !inStore) {
     throw new Error(`Project "${projectName}" does not exist.`);
   }
-  const read = (file: string) => {
+  const readDisk = (file: string): string | null => {
+    if (!dirExists) return null;
     const p = path.join(projDir, file);
-    return fs.existsSync(p) ? fs.readFileSync(p, "utf-8") : "";
+    return fs.existsSync(p) ? fs.readFileSync(p, "utf-8") : null;
   };
+  const diskPrd = readDisk(PRD_FILE);
+  const diskDash = readDisk(DASHBOARD_FILE);
+  const diskHandoff = readDisk(HANDOFF_FILE);
+  const diskTimeline = readDisk(TIMELINE_FILE);
+
+  if (store && inStore && (projectionMode() === "off" || diskPrd === null || diskDash === null || diskHandoff === null)) {
+    const rendered = renderProject(store, projectName.trim(), { vaultPath });
+    return {
+      project: projectName,
+      path: projDir,
+      prd: diskPrd ?? rendered.prd,
+      dashboard: diskDash ?? rendered.dashboard,
+      handoff: diskHandoff ?? rendered.handoff,
+      timeline: diskTimeline ?? rendered.timeline ?? "",
+    };
+  }
   return {
     project: projectName,
     path: projDir,
-    prd: read(PRD_FILE),
-    dashboard: read(DASHBOARD_FILE),
-    handoff: read(HANDOFF_FILE),
-    timeline: read(TIMELINE_FILE),
+    prd: diskPrd ?? "",
+    dashboard: diskDash ?? "",
+    handoff: diskHandoff ?? "",
+    timeline: diskTimeline ?? "",
   };
 }
 
 export function getLatestHandoff(projectName: string, vaultPath: string = DEFAULT_VAULT_PATH): string {
   const projDir = getProjectDir(projectName, vaultPath);
   const handoffPath = path.join(projDir, HANDOFF_FILE);
-  if (!fs.existsSync(handoffPath)) {
+  let content: string | null = null;
+  if (fs.existsSync(handoffPath)) {
+    content = fs.readFileSync(handoffPath, "utf-8");
+  } else if (process.env.NARADA_SKIP_STORE !== "1") {
+    const store = openStore();
+    if (hasStoreProject(store, projectName, vaultPath)) {
+      content = renderProject(store, projectName.trim(), { vaultPath }).handoff;
+    }
+  }
+  if (content === null) {
     throw new Error(`No handoff found for ${projectName}`);
   }
-  const content = fs.readFileSync(handoffPath, "utf-8");
   const archiveIndex = content.indexOf("## 📜 Handoff Archive");
   return archiveIndex !== -1 ? content.substring(0, archiveIndex).trim() : content;
 }
@@ -627,8 +761,37 @@ export function logProgress(opts: {
 }): { path: string } {
   const vaultPath = opts.vaultPath ?? DEFAULT_VAULT_PATH;
   const projDir = getProjectDir(opts.projectName, vaultPath);
-  if (!fs.existsSync(projDir)) {
-    throw new Error(`Project "${opts.projectName}" does not exist.`);
+  const dirExists = fs.existsSync(projDir);
+  const mode = projectionMode();
+
+  if (!dirExists) {
+    const store = process.env.NARADA_SKIP_STORE === "1" ? null : openStore();
+    if (!store || !hasStoreProject(store, opts.projectName, vaultPath)) {
+      throw new Error(`Project "${opts.projectName}" does not exist.`);
+    }
+  }
+
+  if (mode === "off" || !dirExists) {
+    const dashPath = path.join(projDir, DASHBOARD_FILE);
+    const timestamp = formatTimestamp();
+    const status = normalizeStatus(opts.status);
+    const agent = canonicalizeAgent(opts.agentName);
+    const summary = opts.pmSummary || opts.milestoneOrTask;
+    recordEvent({
+      project: opts.projectName.trim(),
+      actor: agent,
+      type: eventTypeForStatus(status),
+      summary: opts.milestoneOrTask,
+      payload: {
+        status,
+        blockers: opts.blockersOrRisks ?? null,
+        files: opts.filesChanged ?? [],
+        focus: opts.focus ?? null,
+        pm_summary: summary,
+        stamp: timestamp,
+      },
+    });
+    return { path: dashPath };
   }
 
   return withFileLockSync(projDir, () => {
@@ -640,7 +803,7 @@ export function logProgress(opts: {
     const summary = opts.pmSummary || opts.milestoneOrTask;
     const blockers = opts.blockersOrRisks || "None";
 
-    if (projectionMode() === "store") {
+    if (mode === "store" || mode === "dual") {
       recordEvent({
         project: opts.projectName.trim(),
         actor: agent,
@@ -711,8 +874,33 @@ export function createHandoff(opts: {
 }): { path: string } {
   const vaultPath = opts.vaultPath ?? DEFAULT_VAULT_PATH;
   const projDir = getProjectDir(opts.projectName, vaultPath);
-  if (!fs.existsSync(projDir)) {
-    throw new Error(`Project "${opts.projectName}" does not exist.`);
+  const dirExists = fs.existsSync(projDir);
+  const mode = projectionMode();
+
+  if (!dirExists) {
+    const store = process.env.NARADA_SKIP_STORE === "1" ? null : openStore();
+    if (!store || !hasStoreProject(store, opts.projectName, vaultPath)) {
+      throw new Error(`Project "${opts.projectName}" does not exist.`);
+    }
+  }
+
+  if (mode === "off" || !dirExists) {
+    const handoffPath = path.join(projDir, HANDOFF_FILE);
+    const timestamp = formatTimestamp();
+    const fromAgent = canonicalizeAgent(opts.fromAgent || "PM");
+    const toAgent = canonicalizeAgent(opts.toAgent);
+    const nextSteps = opts.nextSteps || "Review handoff notes and continue implementation.";
+    const notes = opts.notes || "None";
+    const handoffPayload = { to: toAgent, from: fromAgent, next_steps: nextSteps, notes, stamp: timestamp };
+    recordEvent({
+      project: opts.projectName.trim(),
+      actor: fromAgent,
+      type: "handoff",
+      summary: opts.summary,
+      payload: handoffPayload,
+      clientEventId: opts.clientEventId,
+    });
+    return { path: handoffPath };
   }
 
   return withFileLockSync(projDir, () => {
@@ -725,7 +913,7 @@ export function createHandoff(opts: {
     const notes = opts.notes || "None";
 
     const handoffPayload = { to: toAgent, from: fromAgent, next_steps: nextSteps, notes, stamp: timestamp };
-    if (projectionMode() === "store") {
+    if (mode === "store" || mode === "dual") {
       recordEvent({ project: opts.projectName.trim(), actor: fromAgent, type: "handoff", summary: opts.summary, payload: handoffPayload, clientEventId: opts.clientEventId });
       projectProject(opts.projectName.trim(), vaultPath, { alreadyLocked: true });
       return { path: handoffPath };
@@ -818,46 +1006,146 @@ export function archiveProject(
   vaultPath: string = DEFAULT_VAULT_PATH,
 ): { from: string; to: string } {
   const from = getProjectDir(projectName, vaultPath);
-  if (!fs.existsSync(from)) {
-    throw new Error(`Project "${projectName}" does not exist.`);
-  }
   const to = getProjectDir(projectName, vaultPath, { archived: true });
-  if (fs.existsSync(to)) {
-    throw new Error(`An archived project named "${projectName}" already exists.`);
+  const project = projectName.trim();
+
+  if (fs.existsSync(from)) {
+    if (fs.existsSync(to)) {
+      throw new Error(`An archived project named "${projectName}" already exists.`);
+    }
+    fs.renameSync(from, to);
+    vaultAutoCommit(getProjectsDir(vaultPath), `auto: ${projectName} archive`);
+    if (process.env.NARADA_SKIP_STORE !== "1") {
+      try {
+        openStore().setMeta(`archived:${project}`, "1");
+      } catch {}
+    }
+    return { from, to };
   }
-  fs.renameSync(from, to);
-  vaultAutoCommit(getProjectsDir(vaultPath), `auto: ${projectName} archive`);
-  return { from, to };
+
+  if (process.env.NARADA_SKIP_STORE !== "1") {
+    const store = openStore();
+    const inStore = store.countEvents(project) > 0 || store.getProject(project) !== null;
+    const recordedVault = store.getMeta(`vault_path:${project}`);
+    if (!inStore || (recordedVault && recordedVault !== path.resolve(vaultPath))) {
+      throw new Error(`Project "${projectName}" does not exist.`);
+    }
+    if (store.getMeta(`archived:${project}`) === "1" || fs.existsSync(to)) {
+      throw new Error(`An archived project named "${projectName}" already exists.`);
+    }
+    store.setMeta(`archived:${project}`, "1");
+    return { from, to };
+  }
+
+  throw new Error(`Project "${projectName}" does not exist.`);
+}
+
+function searchStoreMatches(query: string): string[] {
+  if (process.env.NARADA_SKIP_STORE === "1") return [];
+  try {
+    const store = openStore();
+    const like = `%${query}%`;
+    const out: string[] = [];
+
+    const events = store.db
+      .query(
+        "SELECT id, ts, project, actor, type, summary, payload FROM events WHERE summary LIKE ? OR project LIKE ? OR actor LIKE ? OR payload LIKE ? ORDER BY id DESC LIMIT 100",
+      )
+      .all(like, like, like, like) as {
+      id: number;
+      ts: string;
+      project: string;
+      actor: string;
+      type: string;
+      summary: string;
+      payload: string;
+    }[];
+    for (const e of events) {
+      out.push(`[event #${e.id}] ${e.project} (${e.type} by ${e.actor} @ ${e.ts}): ${e.summary}`);
+    }
+
+    const tasks = store.db
+      .query(
+        "SELECT id, project, title, status, claim_owner FROM tasks WHERE title LIKE ? OR project LIKE ? OR COALESCE(claim_owner, '') LIKE ? ORDER BY created_ts DESC LIMIT 50",
+      )
+      .all(like, like, like) as {
+      id: string;
+      project: string;
+      title: string;
+      status: string;
+      claim_owner: string | null;
+    }[];
+    for (const t of tasks) {
+      out.push(`[task ${t.id}] ${t.project} (${t.status}${t.claim_owner ? ` by ${t.claim_owner}` : ""}): ${t.title}`);
+    }
+
+    const issues = store.db
+      .query(
+        "SELECT id, project, severity, status, title, evidence FROM issues WHERE title LIKE ? OR project LIKE ? OR COALESCE(evidence, '') LIKE ? ORDER BY id DESC LIMIT 50",
+      )
+      .all(like, like, like) as {
+      id: number;
+      project: string;
+      severity: string;
+      status: string;
+      title: string;
+      evidence: string | null;
+    }[];
+    for (const i of issues) {
+      out.push(`[issue #${i.id}] ${i.project} [${i.severity}/${i.status}]: ${i.title}${i.evidence ? ` — ${i.evidence}` : ""}`);
+    }
+
+    return out;
+  } catch {
+    return [];
+  }
 }
 
 export function searchVault(
   query: string,
   vaultPath: string = DEFAULT_VAULT_PATH,
-): { engine: "qmd" | "grep"; output: string } {
+): { engine: "qmd" | "grep" | ("store" & any); output: string } {
   const trimmed = query.trim();
   if (!trimmed) throw new Error("Search query cannot be empty.");
+  const storeMatches = searchStoreMatches(trimmed);
+  const mode = projectionMode();
+
+  if (mode === "off") {
+    return {
+      engine: "store",
+      output: storeMatches.length > 0 ? storeMatches.join("\n") : "No matches.",
+    };
+  }
+
   const projectsDir = getProjectsDir(vaultPath);
+  const bunBinDir = path.dirname(resolveBunBin());
   const qmd = spawnSync("qmd", ["search", trimmed, "--all", "--full-path"], {
     cwd: projectsDir,
     encoding: "utf-8",
-    env: { ...process.env, PATH: `${os.homedir()}/.bun/bin:${process.env.PATH || ""}` },
+    env: { ...process.env, PATH: `${bunBinDir}:${process.env.PATH || ""}` },
   });
   const qmdOut = (qmd.stdout || "").trim();
   if (qmd.status === 0 && qmdOut && !/^no results found\.?$/i.test(qmdOut)) {
-    return { engine: "qmd", output: qmdOut };
+    const combined = storeMatches.length > 0 ? `${qmdOut}\n${storeMatches.join("\n")}` : qmdOut;
+    return { engine: "qmd", output: combined };
   }
   const grep = spawnSync(
     "grep",
     ["-r", "-n", "-i", "--include=*.md", trimmed, "."],
     { cwd: projectsDir, encoding: "utf-8" },
   );
-  const output = (grep.stdout || "").trim();
-  return { engine: "grep", output: output || "No matches." };
+  const grepOut = (grep.stdout || "").trim();
+  if (storeMatches.length > 0) {
+    const combined = grepOut ? `${storeMatches.join("\n")}\n${grepOut}` : storeMatches.join("\n");
+    return { engine: "store", output: combined };
+  }
+  return { engine: "grep", output: grepOut || "No matches." };
 }
 
 export function reindexQmd(vaultPath: string = DEFAULT_VAULT_PATH): void {
   const projectsDir = getProjectsDir(vaultPath);
-  const env = { ...process.env, PATH: `${os.homedir()}/.bun/bin:${process.env.PATH || ""}` };
+  const bunBinDir = path.dirname(resolveBunBin());
+  const env = { ...process.env, PATH: `${bunBinDir}:${process.env.PATH || ""}` };
   spawnSync("qmd", ["collection", "add", projectsDir], { encoding: "utf-8", env, timeout: 60_000 });
   spawnSync("qmd", ["update"], { encoding: "utf-8", env, timeout: 120_000 });
 }
@@ -890,8 +1178,12 @@ export function addSnapshot(opts: {
 }): { image: string; timeline: string; relative: string } {
   const vaultPath = opts.vaultPath ?? DEFAULT_VAULT_PATH;
   const projDir = getProjectDir(opts.projectName, vaultPath);
-  if (!fs.existsSync(projDir)) {
-    throw new Error(`Project "${opts.projectName}" does not exist.`);
+  const dirExists = fs.existsSync(projDir);
+  if (!dirExists) {
+    const store = process.env.NARADA_SKIP_STORE === "1" ? null : openStore();
+    if (!store || !hasStoreProject(store, opts.projectName, vaultPath)) {
+      throw new Error(`Project "${opts.projectName}" does not exist.`);
+    }
   }
   if (!opts.caption?.trim()) {
     throw new Error("Snapshot caption cannot be empty.");
@@ -937,10 +1229,13 @@ export function addSnapshot(opts: {
       summary: caption,
       payload: { kind: "snapshot", image: relative, stamp: timestamp, caption },
     };
-    if (projectionMode() === "store") {
+    const mode = projectionMode();
+    if (mode === "store" || mode === "dual" || mode === "off") {
       // 03-Timeline.md is a projection of snapshot events; images stay on disk under screenshots/ exactly as before.
       recordEvent(snapshotEvent);
-      projectProject(opts.projectName.trim(), vaultPath, { alreadyLocked: true });
+      if (mode !== "off") {
+        projectProject(opts.projectName.trim(), vaultPath, { alreadyLocked: true });
+      }
       return { image: dest, timeline: timelinePath, relative };
     }
     let existing = "";
@@ -981,7 +1276,7 @@ const AGENTS_MARKER_START = "<!-- narada:adopt:start -->";
 const AGENTS_MARKER_END = "<!-- narada:adopt:end -->";
 
 function naradaBinPath(): string {
-  return path.join(os.homedir(), ".local/bin/narada");
+  return resolveNaradaBin();
 }
 
 function shellSingleQuote(value: string): string {
@@ -1002,7 +1297,7 @@ if [ -n "$P" ] && [ -x ${bin} ]; then
     --status=in_progress \\
     --summary="$(git log -1 --pretty=%s)" \\
     --focus="$(git log -1 --pretty=%s)" \\
-    >/dev/null 2>&1 || echo "narada: progress log failed (bridge/binary unavailable)" >&2
+    >/dev/null 2>&1 || { [ "\${NARADA_DEBUG:-0}" = "1" ] && echo "narada: progress log failed (bridge/binary unavailable)" >&2 || true; }
 fi
 ${HOOK_MARKER_END}
 `;
@@ -1046,7 +1341,7 @@ function installHookScript(hookPath: string, body: string): void {
 function agentsSnippet(projectName: string): string {
   return `${AGENTS_MARKER_START}
 ## Project tracking (Narada)
-This repo is tracked in Narada as project "${projectName}". A git hook auto-logs every commit — you don't need to call \`narada progress\` yourself for routine commits. You DO need to run \`narada handoff --to <next-agent> --summary ... --next-steps ...\` before ending any session where you're leaving work for someone else to pick up — the git hook only captures commits, not handoff context, blockers, or what to do next. Check \`narada context ${projectName}\` at the start of a session before starting work. After a visible UI change, call \`narada snapshot ${projectName} --image <path> --caption "..."\` so the PM can see it in Obsidian.
+This repo is tracked in Narada as project "${projectName}". A git hook auto-logs every commit — you don't need to call \`narada progress\` yourself for routine commits. You DO need to run \`narada handoff --to <next-agent> --summary ... --next-steps ...\` before ending any session where you're leaving work for someone else to pick up — the git hook only captures commits, not handoff context, blockers, or what to do next. Check \`narada context ${projectName}\` at the start of a session before starting work. After a visible UI change, call \`narada snapshot ${projectName} --image <path> --caption "..."\` so the project dashboard stays current.
 ${AGENTS_MARKER_END}`;
 }
 
@@ -1078,6 +1373,7 @@ export interface AdoptResult {
   hooksInstalled: string[];
   agentFiles: { file: string; action: "created" | "updated" | "unchanged" }[];
   projectCreated: boolean;
+  sessionHooks?: InstallSessionHooksResult;
 }
 
 export function adoptProject(opts: {
@@ -1135,6 +1431,8 @@ export function adoptProject(opts: {
     }
   }
 
+  const sessionHooks = installRepoSessionHooks(repoPath, opts.projectName);
+
   return {
     projectName: opts.projectName,
     repoPath,
@@ -1142,6 +1440,7 @@ export function adoptProject(opts: {
     hooksInstalled,
     agentFiles,
     projectCreated: init.created,
+    sessionHooks,
   };
 }
 
@@ -1160,7 +1459,7 @@ export async function runDoctor(opts: {
   const checks: DoctorCheck[] = [];
   const vaultPath = opts.vaultPath ?? DEFAULT_VAULT_PATH;
   const port = opts.port ?? (Number(process.env.PORT) || 4040);
-  const bunPath = opts.bunPath ?? path.join(os.homedir(), ".bun/bin/bun");
+  const bunPath = opts.bunPath ?? resolveBunBin();
 
   const projectsDir = path.join(vaultPath, PROJECTS_DIR_NAME);
   try {
@@ -1175,7 +1474,13 @@ export async function runDoctor(opts: {
     checks.push({ name: "vault-source", ok: true, detail: "explicit path" });
   } else {
     const resolved = resolveVault();
-    const label = { env: "OBSIDIAN_VAULT_PATH", icloud: "iCloud Obsidian folder", "export-dir": "NARADA_EXPORT_DIR", default: "default export dir" }[resolved.source];
+    const label = {
+      env: "OBSIDIAN_VAULT_PATH",
+      config: "config.toml",
+      icloud: "iCloud Obsidian folder",
+      "export-dir": "NARADA_EXPORT_DIR",
+      default: "default export dir",
+    }[resolved.source];
     checks.push({ name: "vault-source", ok: true, detail: `${label} (${resolved.path})` });
   }
 

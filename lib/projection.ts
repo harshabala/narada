@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { loadConfig } from "./config.ts";
 import { ensureImported } from "./importer.ts";
 import { resolveVaultPath } from "./paths.ts";
 import { PROJECT_NAME_RE } from "./security.ts";
@@ -10,6 +11,7 @@ import {
   DEFAULT_VAULT_PATH,
   HANDOFF_FILE,
   PRD_FILE,
+  PROJECTS_DIR_NAME,
   STATUS_BADGE,
   TIMELINE_FILE,
   atomicWriteFileSync,
@@ -17,6 +19,7 @@ import {
   getProjectDir,
   handoffTemplate,
   normalizeStatus,
+  prdTemplate,
   sanitizeYAML,
   withFileLockSync,
   type ProjectStatus,
@@ -29,10 +32,20 @@ export const ARCHIVE_HEADING = "## 📜 Handoff Archive";
 export const TIMELINE_INTRO = "Newest snapshots at the top. Images live in `screenshots/` inside this project folder.";
 export const IMPORT_SCHEMA = 2;
 
-/** Store mode is the default. NARADA_PROJECTION=markdown (or NARADA_SKIP_STORE=1) selects the legacy markdown-first writers. */
-export function projectionMode(): "store" | "markdown" {
-  if (process.env.NARADA_SKIP_STORE === "1") return "markdown";
-  return process.env.NARADA_PROJECTION === "markdown" ? "markdown" : "store";
+export type ProjectionMode = "vault" | "dual" | "store" | "off" | "markdown";
+
+/** Store mode is the default. Checks env.NARADA_PROJECTION first, then loadConfig(env).projection, defaulting to "store". */
+export function projectionMode(env: NodeJS.ProcessEnv = process.env): ProjectionMode {
+  if (env.NARADA_SKIP_STORE === "1") return "markdown";
+  const raw = env.NARADA_PROJECTION?.trim();
+  if (raw === "off" || raw === "vault" || raw === "dual" || raw === "store" || raw === "markdown") {
+    return raw;
+  }
+  try {
+    const cfg = loadConfig(env);
+    if (cfg.projection) return cfg.projection;
+  } catch {}
+  return "store";
 }
 
 /** Test seams; production code never sets these. */
@@ -171,7 +184,8 @@ function load(store: Store, project: string, dir: string) {
     feed.find((e) => e.focus)?.focus ?? store.getMeta(`import_focus:${project}`) ?? prdGoal(dir) ?? diskFocus(dir) ?? "No focus recorded yet";
   const init = feed.find((e) => e.init) ?? feed[feed.length - 1];
   const initStamp = init?.stamp ?? formatTimestamp();
-  return { entries, feed, latestStatus, focus: oneLine(focus), initStamp, initAgent: init?.agent ?? "PM" };
+  const initGoal = init?.focus ?? focus;
+  return { entries, feed, latestStatus, focus: oneLine(focus), initGoal: oneLine(initGoal), initStamp, initAgent: init?.agent ?? "PM" };
 }
 
 export function feedEntry(e: Entry): string {
@@ -204,7 +218,7 @@ ${h.notes}`;
 
 export function renderDashboard(project: string, opts: { vaultPath?: string; store?: Store } = {}): string {
   const store = opts.store ?? openStore();
-  const dir = getProjectDir(project, opts.vaultPath ?? DEFAULT_VAULT_PATH);
+  const dir = path.join(opts.vaultPath ?? DEFAULT_VAULT_PATH, PROJECTS_DIR_NAME, project.trim());
   const { feed, latestStatus, focus, initStamp } = load(store, project, dir);
   const top = feed[0];
   const status = latestStatus?.status ?? "planning";
@@ -244,7 +258,7 @@ export function withMarker(content: string): string {
 
 export function renderHandoff(project: string, opts: { vaultPath?: string; store?: Store } = {}): string {
   const store = opts.store ?? openStore();
-  const dir = getProjectDir(project, opts.vaultPath ?? DEFAULT_VAULT_PATH);
+  const dir = path.join(opts.vaultPath ?? DEFAULT_VAULT_PATH, PROJECTS_DIR_NAME, project.trim());
   const { entries, initStamp, initAgent } = load(store, project, dir);
   const handoffs = entries.filter((e) => e.kind === "handoff");
   const active = handoffs[0];
@@ -332,6 +346,54 @@ export function renderTimeline(project: string, opts: { store?: Store } = {}): s
     })
     .join("");
   return withMarker(`${header}${body}`);
+}
+
+export interface RenderedProject {
+  prd: string;
+  dashboard: string;
+  handoff: string;
+  timeline: string | null;
+  issues: string;
+}
+
+export function renderPrd(project: string, opts: { vaultPath?: string; store?: Store } = {}): string {
+  const store = opts.store ?? openStore();
+  const dir = path.join(opts.vaultPath ?? DEFAULT_VAULT_PATH, PROJECTS_DIR_NAME, project.trim());
+  const prdPath = path.join(dir, PRD_FILE);
+  const disk = readDisk(prdPath);
+  if (disk !== null) return disk;
+  const { initGoal, initStamp } = load(store, project, dir);
+  const reqs = store.getMeta(`prd_requirements:${project.trim()}`) || undefined;
+  return prdTemplate(project, initGoal, initStamp, reqs);
+}
+
+/** Pure in-memory rendering of a project's markdown files from the store without writing to disk. */
+export function renderProject(
+  storeOrProject: Store | string,
+  projectOrOpts?: string | { vaultPath?: string; store?: Store },
+  maybeOpts: { vaultPath?: string } = {},
+): RenderedProject {
+  let store: Store;
+  let project: string;
+  let vaultPath: string | undefined;
+  if (typeof storeOrProject === "string") {
+    project = storeOrProject;
+    const o = typeof projectOrOpts === "object" && projectOrOpts !== null ? projectOrOpts : {};
+    store = o.store ?? openStore();
+    vaultPath = o.vaultPath;
+  } else {
+    store = storeOrProject;
+    project = typeof projectOrOpts === "string" ? projectOrOpts : "";
+    vaultPath = maybeOpts.vaultPath;
+  }
+  const ro = { store, vaultPath };
+  return {
+    prd: renderPrd(project, ro),
+    dashboard: renderDashboard(project, ro),
+    handoff: renderHandoff(project, ro),
+    timeline: renderTimeline(project, { store }),
+    issues: renderIssues(project, { store }),
+  };
 }
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -442,6 +504,41 @@ export function projectProject(
   return opts.alreadyLocked ? run() : withFileLockSync(dir, run);
 }
 
+/** Projects a project from the store into `<vaultPath>/My Projects/<project>/`, creating 00-PRD.md if missing. */
+export function projectToVault(
+  storeOrProject: Store | string,
+  projectOrVaultPath: string,
+  vaultPathOrOpts?: string | { alreadyLocked?: boolean; store?: Store },
+): { written: string[] } {
+  let store: Store;
+  let project: string;
+  let vaultPath: string;
+  let alreadyLocked = false;
+  if (typeof storeOrProject === "string") {
+    project = storeOrProject;
+    vaultPath = projectOrVaultPath;
+    const o = typeof vaultPathOrOpts === "object" && vaultPathOrOpts !== null ? vaultPathOrOpts : {};
+    store = o.store ?? openStore();
+    alreadyLocked = Boolean(o.alreadyLocked);
+  } else {
+    store = storeOrProject;
+    project = projectOrVaultPath;
+    vaultPath = typeof vaultPathOrOpts === "string" ? vaultPathOrOpts : DEFAULT_VAULT_PATH;
+  }
+  const dir = getProjectDir(project, vaultPath);
+  fs.mkdirSync(dir, { recursive: true });
+  const prdPath = path.join(dir, PRD_FILE);
+  const createdPrd = !fs.existsSync(prdPath);
+  if (createdPrd) {
+    atomicWriteFileSync(prdPath, renderPrd(project, { store, vaultPath }));
+  }
+  const res = projectProject(project, vaultPath, { store, alreadyLocked });
+  if (createdPrd && !res.written.includes(PRD_FILE)) {
+    return { written: [PRD_FILE, ...res.written] };
+  }
+  return res;
+}
+
 /** Every project with store history or a dashboard under the vault. */
 export function knownProjects(store: Store = openStore(), vaultPath?: string): string[] {
   const names = new Set<string>();
@@ -477,11 +574,12 @@ function reportProjectionFailure(store: Store, project: string, err: unknown): v
  * the same bytes and the last projector always includes every earlier event. It never throws into the append.
  */
 onEventsAppended((store, project) => {
-  if (projecting > 0 || suppressed > 0 || projectionMode() !== "store") return;
+  const mode = projectionMode();
+  if (projecting > 0 || suppressed > 0 || (mode !== "store" && mode !== "dual")) return;
   // Only the live store projects into the live vault: a scratch Store opened on another file never writes markdown.
   if (store.file !== storePath()) return;
-  // Safety net for `bun test`: a test that has not pointed OBSIDIAN_VAULT_PATH at a scratch vault must never reach a real one.
-  if (process.env.NODE_ENV === "test" && !process.env.OBSIDIAN_VAULT_PATH) return;
+  // Safety net for `bun test`: a test that has not pointed OBSIDIAN_VAULT_PATH or NARADA_EXPORT_DIR at a scratch vault must never reach a real one.
+  if (process.env.NODE_ENV === "test" && !process.env.OBSIDIAN_VAULT_PATH && !process.env.NARADA_EXPORT_DIR) return;
   try {
     const vault = resolveVaultPath();
     const dir = getProjectDir(project, vault);
@@ -491,3 +589,4 @@ onEventsAppended((store, project) => {
     reportProjectionFailure(store, project, err);
   }
 });
+

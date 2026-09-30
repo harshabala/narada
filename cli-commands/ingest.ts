@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
+import { resolveNaradaBin } from "../lib/config.ts";
 import { ingestJsonl, parseFlags } from "../lib/ingest.ts";
 import { PROJECT_NAME_RE } from "../lib/security.ts";
 import { openStore } from "../lib/store.ts";
@@ -41,7 +41,7 @@ function installHookScript(hookPath: string, body: string): void {
   fs.chmodSync(hookPath, 0o755);
 }
 
-export function installIngestHooks(repo: string, bin: string = path.join(os.homedir(), ".local/bin/narada")): string[] {
+export function installIngestHooks(repo: string, bin: string = resolveNaradaBin()): string[] {
   const res = spawnSync("git", ["-C", repo, "rev-parse", "--git-path", "hooks"], { encoding: "utf-8" });
   if (res.status !== 0) throw new Error(`"${repo}" is not a git repository.`);
   const husky = path.join(repo, ".husky");

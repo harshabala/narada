@@ -3,15 +3,16 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { importVault, parseDashboardFeed } from "./importer.ts";
-import { GENERATED_MARKER, ISSUES_FILE, knownProjects, projectProject, projectionMode, renderIssues } from "./projection.ts";
+import { GENERATED_MARKER, ISSUES_FILE, knownProjects, projectProject, projectToVault, projectionMode, renderIssues, renderProject } from "./projection.ts";
 import { closeStore, openStore } from "./store.ts";
-import { createHandoff, getLatestHandoff, initProject, listProjects, logProgress } from "./vault.ts";
+import { archiveProject, createHandoff, getContext, getLatestHandoff, initProject, listProjects, logProgress } from "./vault.ts";
+import { runExportLink } from "../cli-commands/export.ts";
 
 const NAMES = ["Alpha", "Beta-2", "Gamma Project"];
 const saved: Record<string, string | undefined> = {};
 let vault: string;
 
-function useEnv(mode: "store" | "markdown") {
+function useEnv(mode: "store" | "markdown" | "off") {
   process.env.NARADA_PROJECTION = mode;
   process.env.NARADA_DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "narada-proj-db-")), "narada.db");
   process.env.NARADA_SKIP_VAULT_GIT = "1";
@@ -89,11 +90,15 @@ describe("golden: projection is readable by the existing parsers", () => {
 });
 
 describe("modes", () => {
-  test("defaults to store; markdown is the escape hatch", () => {
+  test("defaults to store; markdown is the escape hatch; off disables markdown writes", () => {
     delete process.env.NARADA_PROJECTION;
     expect(projectionMode()).toBe("store");
     process.env.NARADA_PROJECTION = "markdown";
     expect(projectionMode()).toBe("markdown");
+    process.env.NARADA_PROJECTION = "off";
+    expect(projectionMode()).toBe("off");
+    process.env.NARADA_PROJECTION = "dual";
+    expect(projectionMode()).toBe("dual");
     process.env.NARADA_PROJECTION = "store";
     expect(projectionMode()).toBe("store");
     process.env.NARADA_SKIP_STORE = "1";
@@ -114,6 +119,63 @@ describe("modes", () => {
     const st = run("store");
     expect(st.normalized).toEqual(md.normalized);
     expect(st.feeds).toEqual(md.feeds);
+  });
+
+  test("off mode writes zero .md files while listProjects, getContext, getLatestHandoff, and archiveProject work", () => {
+    useEnv("store");
+    buildFixtures();
+    const storeNormalized = listProjects(vault).map(({ lastUpdated, handoffUpdated, ...rest }) => rest);
+    closeStore();
+
+    useEnv("off");
+    buildFixtures();
+
+    const projectsRoot = path.join(vault, "My Projects");
+    expect(fs.existsSync(projectsRoot)).toBe(false);
+
+    const offNormalized = listProjects(vault).map(({ lastUpdated, handoffUpdated, ...rest }) => rest);
+    expect(offNormalized).toEqual(storeNormalized);
+
+    const ctx = getContext("Alpha", vault);
+    expect(ctx.prd).toContain("Ship the alpha");
+    expect(ctx.dashboard).toContain("wire the store");
+    expect(ctx.handoff).toContain("second handoff");
+
+    const handoff = getLatestHandoff("Alpha", vault);
+    expect(handoff).toContain("ACTIVE HANDOFF");
+    expect(handoff).toContain("second handoff");
+
+    archiveProject("Beta-2", vault);
+    expect(listProjects(vault).map((p) => p.name)).toEqual(["Alpha", "Gamma Project"]);
+    expect(listProjects(vault, { includeArchived: true }).find((p) => p.name === "Beta-2")?.archived).toBe(true);
+    expect(fs.existsSync(projectsRoot)).toBe(false);
+  });
+
+  test("projectToVault and narada export link project from store on demand", () => {
+    useEnv("off");
+    buildFixtures();
+    const targetFolder = fs.mkdtempSync(path.join(os.tmpdir(), "narada-export-link-"));
+    const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "narada-export-home-"));
+    const prevHome = process.env.NARADA_HOME;
+    process.env.NARADA_HOME = homeDir;
+    try {
+      const dryRunRes = runExportLink({ folder: targetFolder, dryRun: true });
+      expect(dryRunRes.dryRun).toBe(true);
+      expect(dryRunRes.applied).toBe(false);
+      expect(fs.existsSync(path.join(targetFolder, "My Projects", "Alpha", "01-Dashboard.md"))).toBe(false);
+
+      const yesRes = runExportLink({ folder: targetFolder, yes: true });
+      expect(yesRes.applied).toBe(true);
+      expect(fs.existsSync(path.join(targetFolder, "My Projects", "Alpha", "01-Dashboard.md"))).toBe(true);
+      expect(fs.readFileSync(path.join(targetFolder, "My Projects", "Alpha", "01-Dashboard.md"), "utf-8")).toContain("wire the store");
+      expect(fs.existsSync(path.join(homeDir, "config.toml"))).toBe(true);
+      expect(fs.readFileSync(path.join(homeDir, "config.toml"), "utf-8")).toContain(targetFolder);
+    } finally {
+      if (prevHome !== undefined) process.env.NARADA_HOME = prevHome;
+      else delete process.env.NARADA_HOME;
+      fs.rmSync(targetFolder, { recursive: true, force: true });
+      fs.rmSync(homeDir, { recursive: true, force: true });
+    }
   });
 
   test("store mode writes generated files, leaves the PRD alone, and reflects every append", () => {
