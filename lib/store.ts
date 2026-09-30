@@ -16,11 +16,14 @@ export const EVENT_TYPES = [
   "goal_check",
   "unclaimed",
   "done",
+  "approval.requested",
+  "approval.resolved",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
 export const DEFAULT_LEASE_SECONDS = 900;
 export const MAX_LEASE_SECONDS = 24 * 3600;
+export const DEFAULT_APPROVAL_TTL_SECONDS = 600;
 const STATUS_EVENTS = ["blocked", "needs_review", "done", "progress", "cycle_started", "artifact", "handoff"];
 
 /**
@@ -103,7 +106,74 @@ export interface AuditRow {
   bytesOut: number;
 }
 
-export const SCHEMA_VERSION = 2;
+export type ApprovalStatus = "pending" | "approved" | "denied" | "expired";
+export type ApprovalScope = "once" | "project";
+
+export interface ApprovalRow {
+  approvalId: string;
+  approval_id: string;
+  project: string;
+  agent: string;
+  actionSummary: string;
+  action_summary: string;
+  metadata: Record<string, unknown>;
+  metadataJson: string;
+  metadata_json: string;
+  status: ApprovalStatus;
+  scope: ApprovalScope;
+  createdAt: string;
+  created_at: string;
+  expiresAt: string;
+  expires_at: string;
+  resolvedAt: string | null;
+  resolved_at: string | null;
+  resolvedBy: string | null;
+  resolved_by: string | null;
+  decisionReason: string | null;
+  decision_reason: string | null;
+}
+
+export interface RequestApprovalOptions {
+  approvalId?: string;
+  approval_id?: string;
+  project: string;
+  agent: string;
+  actionSummary?: string;
+  action_summary?: string;
+  summary?: string;
+  metadata?: Record<string, unknown>;
+  ttlSeconds?: number;
+  ttl_seconds?: number;
+}
+
+export interface ResolveApprovalOptions {
+  approvalId?: string;
+  approval_id?: string;
+  id?: string;
+  decision: "approved" | "denied";
+  resolvedBy?: string;
+  resolved_by?: string;
+  reason?: string;
+  decisionReason?: string;
+  decision_reason?: string;
+  allowForProject?: boolean;
+  allow_for_project?: boolean;
+  scope?: ApprovalScope;
+  transport?: string;
+}
+
+export interface ListApprovalsOptions {
+  project?: string;
+  status?: ApprovalStatus | "all";
+}
+
+export interface WaitForApprovalOptions {
+  pollMs?: number;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+
+export const SCHEMA_VERSION = 3;
 
 export function storePath(): string {
   return process.env.NARADA_DB_PATH || path.join(naradaHome(), "narada.db");
@@ -207,6 +277,21 @@ export class Store {
       );
       CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
       CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
+      CREATE TABLE IF NOT EXISTS approvals (
+        approval_id TEXT PRIMARY KEY,
+        project TEXT NOT NULL,
+        agent TEXT NOT NULL,
+        action_summary TEXT NOT NULL,
+        metadata_json TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'pending',
+        scope TEXT NOT NULL DEFAULT 'once',
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        resolved_at TEXT,
+        resolved_by TEXT,
+        decision_reason TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_approvals_project_status ON approvals(project, status);
       INSERT INTO meta (key, value) VALUES ('schema_version', '${SCHEMA_VERSION}')
         ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE CAST(value AS INTEGER) < ${SCHEMA_VERSION};
     `);
@@ -672,6 +757,231 @@ export class Store {
     return out;
   }
 
+  private toApproval = (r: any): ApprovalRow => {
+    let metadata: Record<string, unknown> = {};
+    try {
+      const parsed = JSON.parse(r.metadata_json || "{}");
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) metadata = parsed;
+    } catch {}
+    const metadataJson = typeof r.metadata_json === "string" ? r.metadata_json : "{}";
+    return {
+      approvalId: r.approval_id,
+      approval_id: r.approval_id,
+      project: r.project,
+      agent: r.agent,
+      actionSummary: r.action_summary,
+      action_summary: r.action_summary,
+      metadata,
+      metadataJson,
+      metadata_json: metadataJson,
+      status: r.status as ApprovalStatus,
+      scope: r.scope as ApprovalScope,
+      createdAt: r.created_at,
+      created_at: r.created_at,
+      expiresAt: r.expires_at,
+      expires_at: r.expires_at,
+      resolvedAt: r.resolved_at ?? null,
+      resolved_at: r.resolved_at ?? null,
+      resolvedBy: r.resolved_by ?? null,
+      resolved_by: r.resolved_by ?? null,
+      decisionReason: r.decision_reason ?? null,
+      decision_reason: r.decision_reason ?? null,
+    };
+  };
+
+  private actionKeyOf(actionSummary: string, metadata: Record<string, unknown>): string | null {
+    const k = metadata?.kind ?? metadata?.action ?? metadata?.tool ?? metadata?.tool_name;
+    return typeof k === "string" && k.trim() ? k.trim() : null;
+  }
+
+  sweepExpiredApprovals(project?: string): number {
+    const now = this.nowIso();
+    const res = project
+      ? this.db
+          .query("UPDATE approvals SET status = 'expired', resolved_at = COALESCE(resolved_at, ?) WHERE status = 'pending' AND expires_at <= ? AND project = ?")
+          .run(now, now, project)
+      : this.db
+          .query("UPDATE approvals SET status = 'expired', resolved_at = COALESCE(resolved_at, ?) WHERE status = 'pending' AND expires_at <= ?")
+          .run(now, now);
+    return res.changes;
+  }
+
+  requestApproval(opts: RequestApprovalOptions): ApprovalRow {
+    assertProject(opts.project);
+    const agent = clip((opts.agent || "").trim(), 80, "agent");
+    if (!agent) throw new Error("agent cannot be empty");
+    const rawSummary = (opts.actionSummary ?? opts.action_summary ?? opts.summary ?? "").trim();
+    const actionSummary = clip(rawSummary, 2000, "actionSummary");
+    if (!actionSummary) throw new Error("actionSummary cannot be empty");
+    const metadata = opts.metadata && typeof opts.metadata === "object" && !Array.isArray(opts.metadata) ? opts.metadata : {};
+    const metadataJson = clip(JSON.stringify(metadata), 64_000, "metadata");
+    const ttl = Math.min(Math.max(Math.floor(opts.ttlSeconds ?? opts.ttl_seconds ?? DEFAULT_APPROVAL_TTL_SECONDS), 1), MAX_LEASE_SECONDS);
+    const createdAt = this.nowIso();
+    const expiresAt = new Date(this.clock() + ttl * 1000).toISOString();
+    const approvalId = opts.approvalId ?? opts.approval_id ?? `apr_${randomBytes(6).toString("hex")}`;
+
+    return this.tx(() => {
+      this.sweepExpiredApprovals(opts.project);
+      const reqKey = this.actionKeyOf(actionSummary, metadata);
+      const blankets = this.db
+        .query("SELECT * FROM approvals WHERE project = ? AND status = 'approved' AND scope = 'project' ORDER BY resolved_at DESC, created_at DESC")
+        .all(opts.project) as any[];
+      const matchedBlanket = blankets.find((b) => {
+        if (b.action_summary === actionSummary) return true;
+        let bMeta: Record<string, unknown> = {};
+        try {
+          bMeta = JSON.parse(b.metadata_json || "{}");
+        } catch {}
+        const bKey = this.actionKeyOf(b.action_summary, bMeta);
+        if (bKey !== null && reqKey !== null) return bKey === reqKey;
+        if (bKey === null && reqKey === null) return true;
+        return false;
+      });
+
+      if (matchedBlanket) {
+        const resolvedBy = matchedBlanket.resolved_by || "human";
+        const reason = matchedBlanket.decision_reason || "auto-approved by project scope";
+        this.db
+          .query(
+            `INSERT INTO approvals (approval_id, project, agent, action_summary, metadata_json, status, scope, created_at, expires_at, resolved_at, resolved_by, decision_reason)
+             VALUES (?, ?, ?, ?, ?, 'approved', 'project', ?, ?, ?, ?, ?)`,
+          )
+          .run(approvalId, opts.project, agent, actionSummary, metadataJson, createdAt, expiresAt, createdAt, resolvedBy, reason);
+        this.appendEvent({
+          project: opts.project,
+          actor: agent,
+          type: "approval.requested",
+          summary: actionSummary,
+          payload: { approval_id: approvalId, agent, action_summary: actionSummary, expires_at: expiresAt, metadata },
+        });
+        this.appendEvent({
+          project: opts.project,
+          actor: resolvedBy,
+          type: "approval.resolved",
+          summary: `approved: ${actionSummary}`,
+          payload: { approval_id: approvalId, decision: "approved", scope: "project", resolved_by: resolvedBy, auto: true },
+        });
+      } else {
+        this.db
+          .query(
+            `INSERT INTO approvals (approval_id, project, agent, action_summary, metadata_json, status, scope, created_at, expires_at)
+             VALUES (?, ?, ?, ?, ?, 'pending', 'once', ?, ?)`,
+          )
+          .run(approvalId, opts.project, agent, actionSummary, metadataJson, createdAt, expiresAt);
+        this.appendEvent({
+          project: opts.project,
+          actor: agent,
+          type: "approval.requested",
+          summary: actionSummary,
+          payload: { approval_id: approvalId, agent, action_summary: actionSummary, expires_at: expiresAt, metadata },
+        });
+      }
+      const row = this.db.query("SELECT * FROM approvals WHERE approval_id = ?").get(approvalId) as any;
+      return this.toApproval(row);
+    });
+  }
+
+  resolveApproval(opts: ResolveApprovalOptions): ApprovalRow {
+    const approvalId = (opts.approvalId ?? opts.approval_id ?? opts.id ?? "").trim();
+    if (!approvalId) throw new Error("approvalId cannot be empty");
+    if (opts.decision !== "approved" && opts.decision !== "denied") {
+      throw new Error(`Invalid approval decision: ${JSON.stringify(opts.decision)}`);
+    }
+    const resolvedBy = clip((opts.resolvedBy ?? opts.resolved_by ?? "human").trim(), 80, "resolvedBy") || "human";
+    const rawReason = opts.reason ?? opts.decisionReason ?? opts.decision_reason;
+    const reason = typeof rawReason === "string" && rawReason.trim() ? clip(rawReason.trim(), 2000, "reason") : null;
+    const allowForProject = Boolean(opts.allowForProject ?? opts.allow_for_project ?? opts.scope === "project");
+    const scope: ApprovalScope = opts.decision === "approved" && allowForProject ? "project" : "once";
+
+    return this.tx(() => {
+      this.sweepExpiredApprovals();
+      const existing = this.db.query("SELECT * FROM approvals WHERE approval_id = ?").get(approvalId) as any;
+      if (!existing) throw new Error(`Approval "${approvalId}" does not exist.`);
+      if (existing.status === "expired") throw new Error(`Approval "${approvalId}" has expired.`);
+      if (existing.status !== "pending") throw new Error(`Approval "${approvalId}" is already ${existing.status}.`);
+
+      const resolvedAt = this.nowIso();
+      this.db
+        .query("UPDATE approvals SET status = ?, scope = ?, resolved_at = ?, resolved_by = ?, decision_reason = ? WHERE approval_id = ?")
+        .run(opts.decision, scope, resolvedAt, resolvedBy, reason, approvalId);
+      this.appendEvent({
+        project: existing.project,
+        actor: resolvedBy,
+        type: "approval.resolved",
+        summary: `${opts.decision}: ${existing.action_summary}`,
+        payload: {
+          approval_id: approvalId,
+          decision: opts.decision,
+          scope,
+          resolved_by: resolvedBy,
+          ...(reason ? { reason } : {}),
+        },
+      });
+      this.appendAudit({
+        ts: resolvedAt,
+        transport: opts.transport ?? "local",
+        tool: "approval.resolve",
+        project: existing.project,
+        actor: resolvedBy,
+        ok: true,
+        errorCode: null,
+        durationMs: 0,
+        bytesIn: 0,
+        bytesOut: 0,
+      });
+      const updated = this.db.query("SELECT * FROM approvals WHERE approval_id = ?").get(approvalId) as any;
+      return this.toApproval(updated);
+    });
+  }
+
+  getApproval(approvalId: string): ApprovalRow | null {
+    this.sweepExpiredApprovals();
+    const row = this.db.query("SELECT * FROM approvals WHERE approval_id = ?").get(approvalId) as any;
+    return row ? this.toApproval(row) : null;
+  }
+
+  listApprovals(opts: ListApprovalsOptions = {}): ApprovalRow[] {
+    this.sweepExpiredApprovals(opts.project);
+    const where: string[] = [];
+    const args: string[] = [];
+    if (opts.project) {
+      assertProject(opts.project);
+      where.push("project = ?");
+      args.push(opts.project);
+    }
+    if (opts.status && opts.status !== "all") {
+      where.push("status = ?");
+      args.push(opts.status);
+    }
+    const sql = `SELECT * FROM approvals ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC, rowid DESC`;
+    return (this.db.query(sql).all(...args) as any[]).map(this.toApproval);
+  }
+
+  async waitForApproval(approvalId: string, opts: WaitForApprovalOptions = {}): Promise<ApprovalRow> {
+    const pollMs = Math.max(5, opts.pollMs ?? 50);
+    const timeoutMs = Math.max(1, opts.timeoutMs ?? DEFAULT_APPROVAL_TTL_SECONDS * 1000);
+    const startWall = Date.now();
+    const startClock = this.clock();
+
+    for (;;) {
+      const row = this.getApproval(approvalId);
+      if (!row) throw new Error(`Approval "${approvalId}" does not exist.`);
+      if (row.status !== "pending") return row;
+
+      const elapsedWall = Date.now() - startWall;
+      const elapsedClock = this.clock() - startClock;
+      if (opts.signal?.aborted || elapsedWall >= timeoutMs || elapsedClock >= timeoutMs) {
+        const now = this.nowIso();
+        this.db
+          .query("UPDATE approvals SET status = 'expired', resolved_at = COALESCE(resolved_at, ?) WHERE approval_id = ? AND status = 'pending'")
+          .run(now, approvalId);
+        return this.getApproval(approvalId)!;
+      }
+
+      await Bun.sleep(Math.min(pollMs, Math.max(1, timeoutMs - elapsedWall)));
+    }
+  }
+
   integrityCheck(): string {
     const row = this.db.query("PRAGMA integrity_check").get() as { integrity_check: string };
     return row.integrity_check;
@@ -680,7 +990,7 @@ export class Store {
   purgeProject(project: string): void {
     assertProject(project);
     this.db.transaction(() => {
-      for (const table of ["events", "tasks", "issues"]) this.db.query(`DELETE FROM ${table} WHERE project = ?`).run(project);
+      for (const table of ["events", "tasks", "issues", "approvals"]) this.db.query(`DELETE FROM ${table} WHERE project = ?`).run(project);
     })();
   }
 
