@@ -8,8 +8,56 @@ MACOS="$CONTENTS/MacOS"
 RESOURCES="$CONTENTS/Resources"
 
 echo "Building Narada (release)…"
-swift build -c release --package-path "$ROOT/menubar"
-BIN="$(swift build -c release --package-path "$ROOT/menubar" --show-bin-path)/Narada"
+
+# Collect candidate SDKs (explicit SDKROOT, default xcrun SDK, and system SDK installations)
+CANDIDATES=()
+if [[ -n "${SDKROOT:-}" ]]; then
+  CANDIDATES+=("$SDKROOT")
+fi
+
+DEFAULT_SDK=$(xcrun --show-sdk-path 2>/dev/null || echo "")
+if [[ -n "$DEFAULT_SDK" ]]; then
+  CANDIDATES+=("$DEFAULT_SDK")
+fi
+
+for sdk_dir in /Library/Developer/CommandLineTools/SDKs/MacOSX*.sdk /Applications/Xcode*.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX*.sdk; do
+  if [[ -d "$sdk_dir" ]]; then
+    REAL_SDK=$(cd "$sdk_dir" && pwd -P)
+    CANDIDATES+=("$REAL_SDK")
+  fi
+done
+
+# Deduplicate
+UNIQUE_CANDIDATES=()
+for c in "${CANDIDATES[@]}"; do
+  if [[ ! " ${UNIQUE_CANDIDATES[*]} " =~ " ${c} " ]]; then
+    UNIQUE_CANDIDATES+=("$c")
+  fi
+done
+
+CHOSEN_SDK=""
+BUILD_OK=false
+
+for sdk in "${UNIQUE_CANDIDATES[@]}"; do
+  echo "Attempting build with SDK: $sdk"
+  if swift build -c release --package-path "$ROOT/menubar" --sdk "$sdk" 2>/dev/null; then
+    CHOSEN_SDK="$sdk"
+    BUILD_OK=true
+    echo "✓ Build succeeded using SDK: $CHOSEN_SDK"
+    break
+  else
+    echo "  Notice: Build failed with $sdk; trying next candidate…"
+  fi
+done
+
+if [[ "$BUILD_OK" != "true" ]]; then
+  echo "error: All candidate SDKs failed to build menubar package." >&2
+  # Re-run once without suppression to print full compiler diagnostic
+  swift build -c release --package-path "$ROOT/menubar"
+  exit 1
+fi
+
+BIN="$(swift build -c release --package-path "$ROOT/menubar" --sdk "$CHOSEN_SDK" --show-bin-path)/Narada"
 
 if [[ ! -x "$BIN" ]]; then
   echo "error: expected binary at $BIN" >&2
