@@ -243,7 +243,7 @@ extension View {
     }
 }
 
-enum ActionKind { case primary, secondary, ghost }
+enum ActionKind { case primary, secondary, ghost, destructive }
 
 struct ActionButton: View {
     let title: String
@@ -277,7 +277,7 @@ struct NaradaActionStyle: ButtonStyle {
         let pressed = configuration.isPressed
         let reduce = Motion.reduce
         configuration.label
-            .foregroundStyle(kind == .primary ? Color.white : Color.primary.opacity(0.9))
+            .foregroundStyle((kind == .primary || kind == .destructive) ? Color.white : Color.primary.opacity(0.9))
             .background(
                 RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
                     .fill(fill(pressed: pressed))
@@ -299,6 +299,8 @@ struct NaradaActionStyle: ButtonStyle {
             return Color.primary.opacity(0.07)
         case .ghost:
             return Color.primary.opacity(0.04)
+        case .destructive:
+            return pressed ? NaradaTheme.blocked.opacity(0.85) : NaradaTheme.blocked
         }
     }
 }

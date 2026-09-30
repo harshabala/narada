@@ -546,6 +546,7 @@ final class BridgeEventStream {
     var onStoreEvent: ((StoreEvent) -> Void)?
     var onAttention: (([AttentionEntry]) -> Void)?
     var onConnectionChange: ((Bool) -> Void)?
+    var onHeartbeat: ((Date) -> Void)?
 
     private let minBackoff: TimeInterval
     private let maxBackoff: TimeInterval
@@ -606,6 +607,9 @@ final class BridgeEventStream {
         switch event.event {
         case "connected":
             setConnectedSync(true)
+        case "heartbeat":
+            setConnectedSync(true)
+            onHeartbeat?(Date())
         case "store_event":
             guard let data = event.data.data(using: .utf8),
                   let decoded = try? JSONDecoder().decode(StoreEvent.self, from: data) else { return }

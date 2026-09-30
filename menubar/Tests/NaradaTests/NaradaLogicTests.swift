@@ -276,4 +276,39 @@ final class NaradaLogicTests: XCTestCase {
         )
         XCTAssertEqual(resolved, "/usr/local/bin/narada")
     }
+
+    // MARK: - 7. H5 Hub Screens & Dispatch Flow
+
+    func testDispatchExecutorsAndLabels() {
+        let cases = DispatchExecutor.allCases
+        XCTAssertEqual(cases.count, 4)
+        XCTAssertEqual(DispatchExecutor.claude.label, "Claude Code")
+        XCTAssertEqual(DispatchExecutor.codex.label, "Codex")
+        XCTAssertEqual(DispatchExecutor.grok.label, "Grok")
+        XCTAssertEqual(DispatchExecutor.agy.label, "Antigravity")
+    }
+
+    func testHubConnectionStatusLabelsAndColors() {
+        let liveZero = HubConnectionStatus.live(heartbeatAge: 0)
+        XCTAssertEqual(liveZero.label, "Live")
+        XCTAssertEqual(liveZero.color, NaradaTheme.success)
+
+        let liveAge = HubConnectionStatus.live(heartbeatAge: 4)
+        XCTAssertEqual(liveAge.label, "Live · 4s ago")
+
+        let reconnecting = HubConnectionStatus.reconnecting
+        XCTAssertEqual(reconnecting.label, "Reconnecting…")
+        XCTAssertEqual(reconnecting.color, NaradaTheme.planning)
+
+        let down = HubConnectionStatus.down
+        XCTAssertEqual(down.label, "Bridge Down")
+        XCTAssertEqual(down.color, NaradaTheme.blocked)
+    }
+
+    func testRelativeStampWithDate() {
+        let now = Date()
+        XCTAssertEqual(relativeStamp(now), "Just now")
+        let tenMinsAgo = now.addingTimeInterval(-600)
+        XCTAssertEqual(relativeStamp(tenMinsAgo), "10m ago")
+    }
 }

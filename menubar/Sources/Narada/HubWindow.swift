@@ -3,9 +3,37 @@ import SwiftUI
 
 /// Fixed dispatch executor choices (see brief — no free-form executor input).
 enum DispatchExecutor: String, CaseIterable, Identifiable {
-    case grok, claude, agy
+    case claude, codex, grok, agy
     var id: String { rawValue }
-    var label: String { rawValue.capitalized }
+    var label: String {
+        switch self {
+        case .claude: return "Claude Code"
+        case .codex: return "Codex"
+        case .grok: return "Grok"
+        case .agy: return "Antigravity"
+        }
+    }
+}
+
+struct DispatchOutcome: Equatable {
+    let ok: Bool
+    let summary: String
+    let fixAction: String?
+    let fixCommand: String?
+    let needsApproval: Bool
+    let durationSeconds: Double
+    let timestamp: Date
+}
+
+struct DispatchHistoryItem: Identifiable, Codable, Equatable {
+    let id: UUID
+    let projectName: String
+    let executor: String
+    let startedAt: Date
+    let durationSeconds: Double
+    let status: String // "passed", "failed", "stopped"
+    let summary: String
+    let fixCommand: String?
 }
 
 enum HubTab: String, CaseIterable, Identifiable {
@@ -32,7 +60,11 @@ final class HubStore: ObservableObject {
     @Published var highlightedEventId: Int?
     @Published var isLoading = false
     @Published var isDispatching = false
-    @Published var dispatchOutput: String?
+    @Published var dispatchStartTime: Date?
+    @Published var dispatchElapsedSeconds: Double = 0.0
+    @Published var dispatchCurrentActivity: String?
+    @Published var dispatchOutcome: DispatchOutcome?
+    @Published var dispatchHistory: [DispatchHistoryItem] = []
     @Published var selectedExecutor: DispatchExecutor = .claude
     @Published var lastError: String?
     @Published var lastErrorIsAuth = false
@@ -41,6 +73,8 @@ final class HubStore: ObservableObject {
     let client: BridgeClient
     private var refreshTimer: Timer?
     private var tickTimer: Timer?
+    private var dispatchTimer: Timer?
+    private var activeDispatchProcess: Process?
     var eventBatcher = EventAnimationBatcher(windowSeconds: 0.25)
 
     init(client: BridgeClient) {
@@ -50,6 +84,10 @@ final class HubStore: ObservableObject {
         }
         if let savedTabStr = UserDefaults.standard.string(forKey: "narada.hubSelectedTab"), let tab = HubTab(rawValue: savedTabStr) {
             self.selectedTab = tab
+        }
+        if let data = UserDefaults.standard.data(forKey: "narada.hubDispatchHistory"),
+           let history = try? JSONDecoder().decode([DispatchHistoryItem].self, from: data) {
+            self.dispatchHistory = history
         }
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick = Date() }
@@ -63,6 +101,36 @@ final class HubStore: ObservableObject {
     deinit {
         refreshTimer?.invalidate()
         tickTimer?.invalidate()
+        dispatchTimer?.invalidate()
+        activeDispatchProcess?.terminate()
+    }
+
+    func addHistoryItem(_ item: DispatchHistoryItem) {
+        dispatchHistory.insert(item, at: 0)
+        if dispatchHistory.count > 10 {
+            dispatchHistory = Array(dispatchHistory.prefix(10))
+        }
+        if let data = try? JSONEncoder().encode(dispatchHistory) {
+            UserDefaults.standard.set(data, forKey: "narada.hubDispatchHistory")
+        }
+    }
+
+    func clearHistory() {
+        dispatchHistory = []
+        UserDefaults.standard.removeObject(forKey: "narada.hubDispatchHistory")
+    }
+
+    func selectNext(projects: [ProjectItem]) {
+        let remaining = projects.filter { $0.name != selectedProject }
+        if let next = remaining.first {
+            select(project: next.name)
+        } else {
+            selectedProject = nil
+            tasks = []
+            issues = []
+            events = []
+            approvals = []
+        }
     }
 
     func select(project: String, tab: HubTab? = nil) {
@@ -168,27 +236,128 @@ final class HubStore: ObservableObject {
         guard let project = selectedProject, !isDispatching else { return }
         withAnimation(Motion.animation(.state)) {
             isDispatching = true
-            dispatchOutput = nil
+            dispatchOutcome = nil
+            dispatchElapsedSeconds = 0.0
+            dispatchStartTime = Date()
+            dispatchCurrentActivity = "Initializing supervisor cycle…"
         }
         let executor = selectedExecutor.rawValue
         let binary = NaradaPaths.naradaCLIBinary
+
+        dispatchTimer?.invalidate()
+        dispatchTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self = self, let start = self.dispatchStartTime else { return }
+                self.dispatchElapsedSeconds = Date().timeIntervalSince(start)
+            }
+        }
+
         Task.detached { [weak self] in
-            let output = Self.runDispatch(binary: binary, project: project, executor: executor)
+            let (outcome, historyItem) = Self.executeDispatch(
+                binary: binary,
+                project: project,
+                executor: executor,
+                onActivity: { [weak self] line in
+                    Task { @MainActor in
+                        self?.dispatchCurrentActivity = line
+                    }
+                },
+                registerProcess: { [weak self] proc in
+                    Task { @MainActor in
+                        self?.activeDispatchProcess = proc
+                    }
+                }
+            )
             guard let self else { return }
             await MainActor.run {
+                self.dispatchTimer?.invalidate()
+                self.dispatchTimer = nil
+                self.activeDispatchProcess = nil
                 withAnimation(Motion.animation(.state)) {
-                    self.dispatchOutput = output
                     self.isDispatching = false
+                    self.dispatchOutcome = outcome
+                    self.dispatchCurrentActivity = nil
+                    if let historyItem {
+                        self.addHistoryItem(historyItem)
+                    }
                 }
             }
             await self.refreshAll()
         }
     }
 
-    private nonisolated static func runDispatch(binary: String, project: String, executor: String) -> String {
-        guard FileManager.default.isExecutableFile(atPath: binary) else {
-            return "narada CLI not found at \(binary)"
+    func stopDispatch() {
+        guard isDispatching else { return }
+        activeDispatchProcess?.terminate()
+        activeDispatchProcess = nil
+        dispatchTimer?.invalidate()
+        dispatchTimer = nil
+        let duration = max(0.1, dispatchElapsedSeconds)
+        let outcome = DispatchOutcome(
+            ok: false,
+            summary: "Dispatch stopped by user after \(String(format: "%.1f", duration))s.",
+            fixAction: nil,
+            fixCommand: nil,
+            needsApproval: false,
+            durationSeconds: duration,
+            timestamp: Date()
+        )
+        if let project = selectedProject {
+            let item = DispatchHistoryItem(
+                id: UUID(),
+                projectName: project,
+                executor: selectedExecutor.label,
+                startedAt: dispatchStartTime ?? Date(),
+                durationSeconds: duration,
+                status: "stopped",
+                summary: "Stopped by user",
+                fixCommand: nil
+            )
+            addHistoryItem(item)
         }
+        withAnimation(Motion.animation(.state)) {
+            self.isDispatching = false
+            self.dispatchOutcome = outcome
+            self.dispatchCurrentActivity = nil
+        }
+    }
+
+    private nonisolated static func executeDispatch(
+        binary: String,
+        project: String,
+        executor: String,
+        onActivity: @escaping @Sendable (String) -> Void,
+        registerProcess: @escaping @Sendable (Process) -> Void
+    ) -> (DispatchOutcome, DispatchHistoryItem?) {
+        guard FileManager.default.isExecutableFile(atPath: binary) else {
+            let out = DispatchOutcome(
+                ok: false,
+                summary: "narada CLI binary not found at \(binary).",
+                fixAction: "Install narada or set PATH",
+                fixCommand: "export PATH=\"$HOME/.local/bin:$PATH\"",
+                needsApproval: false,
+                durationSeconds: 0,
+                timestamp: Date()
+            )
+            return (out, nil)
+        }
+
+        final class OutputAccumulator: @unchecked Sendable {
+            private let lock = NSLock()
+            private var buffer = ""
+            func append(_ str: String) {
+                lock.lock()
+                buffer += str
+                lock.unlock()
+            }
+            func get() -> String {
+                lock.lock()
+                defer { lock.unlock() }
+                return buffer
+            }
+        }
+
+        let start = Date()
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: binary)
         proc.arguments = ["supervise", project, "--once", "--executor", executor]
@@ -196,17 +365,190 @@ final class HubStore: ObservableObject {
         proc.standardOutput = pipe
         proc.standardError = pipe
         proc.standardInput = FileHandle.nullDevice
+
+        registerProcess(proc)
+
+        let accumulator = OutputAccumulator()
+        pipe.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            guard !data.isEmpty else { return }
+            if let str = String(data: data, encoding: .utf8) {
+                accumulator.append(str)
+                let lines = str.split(separator: "\n").map(String.init)
+                if let last = lines.last?.trimmingCharacters(in: .whitespacesAndNewlines), !last.isEmpty {
+                    let clean = last.replacingOccurrences(of: "^\\[.*?\\]\\s*\(project):\\s*", with: "", options: .regularExpression)
+                    onActivity(clean)
+                }
+            }
+        }
+
         do {
             try proc.run()
             proc.waitUntilExit()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let text = String(data: data, encoding: .utf8) ?? ""
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            pipe.fileHandleForReading.readabilityHandler = nil
+            let duration = max(0.1, Date().timeIntervalSince(start))
+            let accumulatedOutput = accumulator.get()
+
+            let exitCode = proc.terminationStatus
+            let trimmed = accumulatedOutput.trimmingCharacters(in: .whitespacesAndNewlines)
             let lastLine = trimmed.split(separator: "\n").last.map(String.init) ?? trimmed
-            return lastLine.isEmpty ? "(no output, exit \(proc.terminationStatus))" : lastLine
+
+            let (isSuccess, humanSentence, fixAction, fixCmd, needsApproval) = parseDispatchResult(
+                exitCode: exitCode,
+                output: accumulatedOutput,
+                lastLine: lastLine,
+                executor: executor
+            )
+
+            let outcome = DispatchOutcome(
+                ok: isSuccess,
+                summary: humanSentence,
+                fixAction: fixAction,
+                fixCommand: fixCmd,
+                needsApproval: needsApproval,
+                durationSeconds: duration,
+                timestamp: Date()
+            )
+
+            let historyItem = DispatchHistoryItem(
+                id: UUID(),
+                projectName: project,
+                executor: executor.capitalized,
+                startedAt: start,
+                durationSeconds: duration,
+                status: isSuccess ? "passed" : "failed",
+                summary: humanSentence,
+                fixCommand: fixCmd
+            )
+
+            return (outcome, historyItem)
         } catch {
-            return "Failed to launch narada: \(error.localizedDescription)"
+            pipe.fileHandleForReading.readabilityHandler = nil
+            let duration = max(0.1, Date().timeIntervalSince(start))
+            let out = DispatchOutcome(
+                ok: false,
+                summary: "Failed to launch process: \(error.localizedDescription)",
+                fixAction: nil,
+                fixCommand: nil,
+                needsApproval: false,
+                durationSeconds: duration,
+                timestamp: Date()
+            )
+            return (out, nil)
         }
+    }
+
+    private nonisolated static func parseDispatchResult(
+        exitCode: Int32,
+        output: String,
+        lastLine: String,
+        executor: String
+    ) -> (isSuccess: Bool, sentence: String, fixAction: String?, fixCommand: String?, needsApproval: Bool) {
+        let lower = output.lowercased()
+
+        // 1. Auth failure
+        if lower.contains("not logged in") || lower.contains("needs_login") || lower.contains("authentication required") || lower.contains("auth failed") {
+            let cmd: String
+            switch executor {
+            case "claude": cmd = "claude /login"
+            case "codex": cmd = "codex login"
+            default: cmd = "\(executor) login"
+            }
+            return (
+                false,
+                "\(executor.capitalized) is not logged in. Complete authentication to dispatch tasks.",
+                "Log in to \(executor.capitalized)",
+                cmd,
+                false
+            )
+        }
+
+        // 2. Missing binary
+        if lower.contains("not found") || lower.contains("binarynotfounderror") || lower.contains("unknown executor") {
+            return (
+                false,
+                "The \(executor.capitalized) CLI binary was not found in your PATH.",
+                "Run agent setup checklist",
+                "narada connect --yes",
+                false
+            )
+        }
+
+        // 3. Approval needed
+        if lower.contains("waiting_on_human") || lower.contains("approval.requested") || lower.contains("requires human approval") {
+            return (
+                false,
+                "Supervisor paused: an action requires human approval before proceeding.",
+                "Review pending approval in Approvals tab",
+                nil,
+                true
+            )
+        }
+
+        // 4. Busy / Claimed
+        if lower.contains("busy") || lower.contains("claimed by") {
+            return (
+                false,
+                "Project currently has an active task claim held by an agent.",
+                "Wait for claim lease to expire or inspect in Claims",
+                nil,
+                false
+            )
+        }
+
+        // 5. Blocked
+        if lower.contains("blocked") {
+            return (
+                false,
+                "Project is currently blocked with open issues.",
+                "Inspect issues in Issues tab",
+                nil,
+                false
+            )
+        }
+
+        // 6. Halted
+        if lower.contains("halted: max_cycles") || lower.contains("halted: max_minutes") {
+            return (
+                false,
+                "Supervisor reached cycle cap without passing goal.",
+                "Inspect test results in Timeline",
+                nil,
+                false
+            )
+        }
+
+        // 7. Idle / nothing to do
+        if lower.contains("nothing to do") || (exitCode == 0 && (lower.contains("waiting_on_human") || output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)) {
+            return (
+                true,
+                "Nothing to do: no open tasks and no goal check pending.",
+                nil,
+                nil,
+                false
+            )
+        }
+
+        // 8. Success
+        if exitCode == 0 {
+            if lower.contains("goal_passed") {
+                return (true, "Supervisor completed: goal check passed successfully.", nil, nil, false)
+            } else if lower.contains("ok") || lower.contains("cycle") {
+                return (true, "Supervisor cycle completed successfully.", nil, nil, false)
+            } else {
+                return (true, "Dispatch finished: \(lastLine)", nil, nil, false)
+            }
+        }
+
+        // 9. Generic error
+        let cleanLast = lastLine.replacingOccurrences(of: "^\\[.*?\\]\\s*", with: "", options: .regularExpression)
+        return (
+            false,
+            cleanLast.isEmpty ? "Supervisor exited with code \(exitCode)." : "Supervisor failed: \(cleanLast)",
+            "Run doctor to verify health",
+            "narada doctor",
+            false
+        )
     }
 
     private nonisolated static func loadAgentStatuses(binary: String) -> [AgentStatusDTO] {
@@ -292,11 +634,39 @@ struct HubRootView: View {
             HubSidebar(projectStore: projectStore, hubStore: hubStore)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 320)
         } detail: {
-            HubDetail(projectStore: projectStore, hubStore: hubStore, streamConnected: eventStream.isConnected)
+            HubDetail(projectStore: projectStore, hubStore: hubStore, eventStream: eventStream)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 840, minHeight: 540)
         .background(VisualEffect())
+    }
+}
+
+enum HubConnectionStatus: Equatable {
+    case live(heartbeatAge: Int)
+    case reconnecting
+    case down
+
+    var label: String {
+        switch self {
+        case .live(let age):
+            return age <= 1 ? "Live" : "Live · \(age)s ago"
+        case .reconnecting:
+            return "Reconnecting…"
+        case .down:
+            return "Bridge Down"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .live:
+            return NaradaTheme.success
+        case .reconnecting:
+            return NaradaTheme.planning
+        case .down:
+            return NaradaTheme.blocked
+        }
     }
 }
 
@@ -306,6 +676,38 @@ struct HubRootView: View {
 @MainActor
 final class HubStreamBridge: ObservableObject {
     @Published var isConnected = false
+    @Published var lastHeartbeat: Date?
+    @Published var now = Date()
+    private var ticker: Timer?
+
+    init() {
+        ticker = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.now = Date() }
+        }
+    }
+
+    deinit {
+        ticker?.invalidate()
+    }
+
+    func recordHeartbeat(_ date: Date) {
+        lastHeartbeat = date
+        isConnected = true
+    }
+
+    var status: HubConnectionStatus {
+        if !isConnected {
+            return .reconnecting
+        }
+        guard let last = lastHeartbeat else {
+            return .live(heartbeatAge: 0)
+        }
+        let age = max(0, Int(now.timeIntervalSince(last).rounded()))
+        if age > 20 {
+            return .down
+        }
+        return .live(heartbeatAge: age)
+    }
 }
 
 struct HubSidebar: View {
@@ -501,27 +903,74 @@ struct HubSidebar: View {
 struct HubDetail: View {
     @ObservedObject var projectStore: ProjectStore
     @ObservedObject var hubStore: HubStore
-    let streamConnected: Bool
+    @ObservedObject var eventStream: HubStreamBridge
+    @State private var isShowingArchiveAlert = false
+
+    private var currentProject: ProjectItem? {
+        guard let name = hubStore.selectedProject else { return nil }
+        return projectStore.projects.first { $0.name == name }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            HStack(alignment: .center, spacing: 10) {
                 Text(hubStore.selectedProject ?? "No project selected")
                     .font(.system(size: 15, weight: .semibold))
                     .tracking(-0.2)
+
+                if let project = currentProject {
+                    Menu {
+                        Button("Copy Context") {
+                            projectStore.copyContext(for: project)
+                        }
+                        Button("Copy Handoff") {
+                            projectStore.copyHandoff(for: project)
+                        }
+                        Button("Reveal in Finder") {
+                            projectStore.openProjectFolder(project)
+                        }
+                        if projectStore.enableObsidianIntegration && NaradaPaths.isObsidianConfigured {
+                            Button("Open in Obsidian") {
+                                projectStore.openProjectInObsidian(project)
+                            }
+                        }
+                        Divider()
+                        Button("Archive Project…", role: .destructive) {
+                            isShowingArchiveAlert = true
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("Project options")
+                }
+
                 Spacer()
-                Circle()
-                    .fill(streamConnected ? NaradaTheme.success : NaradaTheme.planning)
-                    .frame(width: 6, height: 6)
-                Text(streamConnected ? "Live" : "Reconnecting")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .contentTransition(.opacity)
+
+                ConnectionPill(status: eventStream.status) {
+                    Task {
+                        await projectStore.startBridge()
+                        await hubStore.refreshAll()
+                    }
+                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
             .padding(.bottom, 6)
-            .animation(Motion.animation(.state), value: streamConnected)
+            .alert("Archive '\(hubStore.selectedProject ?? "")'?", isPresented: $isShowingArchiveAlert) {
+                Button("Archive Project", role: .destructive) {
+                    if let project = currentProject {
+                        projectStore.archive(project)
+                        hubStore.selectNext(projects: projectStore.projects)
+                    }
+                }
+                Button("Cancel", role: .cancel) { }
+            } message: {
+                Text("Archiving will remove this project from your active sidebar. Its events and handoff history remain intact in the Narada store.")
+            }
 
             Picker("", selection: $hubStore.selectedTab.animation(Motion.animation(.state))) {
                 ForEach(HubTab.allCases) { tab in
@@ -577,7 +1026,7 @@ struct HubDetail: View {
             .animation(Motion.animation(.state), value: hubStore.selectedTab)
 
             Divider()
-            DispatchBar(hubStore: hubStore)
+            DispatchSection(hubStore: hubStore, projectStore: projectStore)
         }
     }
 }
@@ -900,43 +1349,290 @@ struct GoalTab: View {
     }
 }
 
-struct DispatchBar: View {
-    @ObservedObject var hubStore: HubStore
+struct ConnectionPill: View {
+    let status: HubConnectionStatus
+    var onStartBridge: (() -> Void)? = nil
 
     var body: some View {
-        HStack(spacing: 10) {
-            Picker("", selection: $hubStore.selectedExecutor) {
-                ForEach(DispatchExecutor.allCases) { executor in
-                    Text(executor.label).tag(executor)
+        HStack(spacing: 5) {
+            Circle()
+                .fill(status.color)
+                .frame(width: 6, height: 6)
+            Text(status.label)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.secondary)
+
+            if case .down = status, let onStart = onStartBridge {
+                Button("Start Bridge") {
+                    onStart()
                 }
+                .font(.system(size: 10, weight: .semibold))
+                .buttonStyle(.plain)
+                .foregroundStyle(NaradaTheme.accent)
+                .padding(.leading, 2)
             }
-            .labelsHidden()
-            .frame(width: 120)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(
+            RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                .fill(status.color.opacity(0.10))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                .stroke(status.color.opacity(0.20), lineWidth: 1)
+        )
+        .animation(Motion.animation(.state), value: status)
+    }
+}
 
-            Button {
-                hubStore.dispatch()
-            } label: {
-                Text(hubStore.isDispatching ? "Dispatching…" : "Dispatch")
-                    .font(.system(size: 12, weight: .medium))
-                    .padding(.horizontal, 12)
-                    .frame(height: NaradaTheme.buttonHeight)
-            }
-            .buttonStyle(NaradaActionStyle(kind: .primary))
-            .disabled(hubStore.isDispatching || hubStore.hasLiveClaim || hubStore.selectedProject == nil)
-            .help(hubStore.hasLiveClaim ? "A claim is already live for this project" : "Run narada supervise --once")
+struct DispatchSection: View {
+    @ObservedObject var hubStore: HubStore
+    @ObservedObject var projectStore: ProjectStore
+    @State private var isShowingHistory: Bool = false
 
-            if let output = hubStore.dispatchOutput {
-                Text(output)
-                    .font(.system(size: 11, design: .monospaced))
+    var currentProjectItem: ProjectItem? {
+        guard let name = hubStore.selectedProject else { return nil }
+        return projectStore.projects.first { $0.name == name }
+    }
+
+    var nextTaskTitle: String {
+        if let openTask = hubStore.tasks.first(where: { $0.status == "open" || $0.status == "claimed" }) {
+            return openTask.title
+        }
+        return "No open task (supervisor will plan next task)"
+    }
+
+    var executorStatus: AgentStatusDTO? {
+        hubStore.agents.first { $0.id == hubStore.selectedExecutor.rawValue }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // Main Dispatch Bar
+            HStack(spacing: 10) {
+                Picker("", selection: $hubStore.selectedExecutor) {
+                    ForEach(DispatchExecutor.allCases) { executor in
+                        Text(executor.label).tag(executor)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 125)
+
+                if let status = executorStatus {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(status.authenticated ? NaradaTheme.success : NaradaTheme.blocked)
+                            .frame(width: 6, height: 6)
+                        Text(status.authenticated ? "Auth Ready" : "Needs Login")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(status.authenticated ? Color.secondary : NaradaTheme.blocked)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.04)))
+                }
+
+                Text(nextTaskTitle)
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .transition(Motion.transition(.state))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if hubStore.isDispatching {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(String(format: "%.1fs", hubStore.dispatchElapsedSeconds))
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.secondary)
+
+                        Button("Stop") {
+                            hubStore.stopDispatch()
+                        }
+                        .buttonStyle(NaradaActionStyle(kind: .destructive))
+                        .help("Stop running dispatch")
+                    }
+                } else {
+                    Button {
+                        hubStore.dispatch()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 8))
+                            Text("Dispatch")
+                        }
+                        .font(.system(size: 12, weight: .medium))
+                        .padding(.horizontal, 12)
+                        .frame(height: NaradaTheme.buttonHeight)
+                    }
+                    .buttonStyle(NaradaActionStyle(kind: .primary))
+                    .disabled(hubStore.hasLiveClaim || hubStore.selectedProject == nil)
+                    .help(hubStore.hasLiveClaim ? "A claim is already live for this project" : "Run narada supervise --once")
+                }
+
+                if !hubStore.dispatchHistory.isEmpty {
+                    Button {
+                        withAnimation(Motion.animation(.state)) {
+                            isShowingHistory.toggle()
+                        }
+                    } label: {
+                        Image(systemName: isShowingHistory ? "chevron.down" : "clock.arrow.circlepath")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Dispatch history (\(hubStore.dispatchHistory.count))")
+                }
             }
-            Spacer(minLength: 0)
+
+            // Live Activity Stream
+            if hubStore.isDispatching, let act = hubStore.dispatchCurrentActivity, !act.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "waveform")
+                        .font(.system(size: 10))
+                        .foregroundStyle(NaradaTheme.accent)
+                    Text(act)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .transition(Motion.transition(.state))
+            }
+
+            // Outcome Result Banner
+            if let outcome = hubStore.dispatchOutcome, !hubStore.isDispatching {
+                HStack(alignment: .center, spacing: 8) {
+                    Image(systemName: outcome.ok ? "checkmark.circle.fill" : (outcome.needsApproval ? "shield.fill" : "exclamationmark.triangle.fill"))
+                        .font(.system(size: 13))
+                        .foregroundStyle(outcome.ok ? NaradaTheme.success : (outcome.needsApproval ? NaradaTheme.planning : NaradaTheme.blocked))
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(outcome.summary)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Color.primary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        if let fix = outcome.fixAction {
+                            Text(fix)
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    Spacer(minLength: 8)
+
+                    if let cmd = outcome.fixCommand {
+                        Button {
+                            NSPasteboard.copyText(cmd)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "doc.on.doc")
+                                    .font(.system(size: 8))
+                                Text(cmd)
+                                    .font(.system(size: 9, design: .monospaced))
+                            }
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.06)))
+                        }
+                        .buttonStyle(.plain)
+                        .help("Click to copy: \(cmd)")
+                    }
+
+                    if outcome.needsApproval {
+                        Button("Review Approvals") {
+                            withAnimation(Motion.animation(.state)) {
+                                hubStore.selectedTab = .approvals
+                            }
+                        }
+                        .buttonStyle(NaradaActionStyle(kind: .primary))
+                    } else if outcome.ok {
+                        Button("View in Timeline") {
+                            withAnimation(Motion.animation(.state)) {
+                                hubStore.selectedTab = .timeline
+                            }
+                        }
+                        .buttonStyle(NaradaActionStyle(kind: .secondary))
+                    } else {
+                        Button("Retry") {
+                            hubStore.dispatch()
+                        }
+                        .buttonStyle(NaradaActionStyle(kind: .secondary))
+                    }
+
+                    Button {
+                        withAnimation(Motion.animation(.state)) {
+                            hubStore.dispatchOutcome = nil
+                        }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusMd)
+                        .fill(outcome.ok ? NaradaTheme.success.opacity(0.08) : (outcome.needsApproval ? NaradaTheme.planning.opacity(0.08) : NaradaTheme.blocked.opacity(0.08)))
+                )
+                .transition(Motion.transition(.panel))
+            }
+
+            // Collapsible History
+            if isShowingHistory && !hubStore.dispatchHistory.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("RECENT DISPATCHES (LAST \(hubStore.dispatchHistory.count))")
+                            .font(.system(size: 9, weight: .bold))
+                            .tracking(0.5)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Clear") {
+                            withAnimation(Motion.animation(.state)) {
+                                hubStore.clearHistory()
+                            }
+                        }
+                        .font(.system(size: 10))
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                    }
+
+                    ForEach(hubStore.dispatchHistory) { item in
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(item.status == "passed" ? NaradaTheme.success : (item.status == "stopped" ? Color.secondary : NaradaTheme.blocked))
+                                .frame(width: 6, height: 6)
+                            Text(item.executor)
+                                .font(.system(size: 10, weight: .medium))
+                            Text(String(format: "%.1fs", item.durationSeconds))
+                                .font(.system(size: 9, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                            Text(item.summary)
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            Spacer()
+                            Text(relativeStamp(item.startedAt))
+                                .font(.system(size: 9))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(.vertical, 1)
+                    }
+                }
+                .padding(8)
+                .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusMd).fill(Color.primary.opacity(0.03)))
+                .transition(Motion.transition(.panel))
+            }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
     }
 }
 
@@ -993,8 +1689,15 @@ final class HubWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
+    func recordHeartbeat(_ date: Date) {
+        streamBridge.recordHeartbeat(date)
+    }
+
     func setStreamConnected(_ connected: Bool) {
         streamBridge.isConnected = connected
+        if !connected {
+            streamBridge.lastHeartbeat = nil
+        }
     }
 
     func ingest(storeEvent: StoreEvent) {
