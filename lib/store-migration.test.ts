@@ -17,7 +17,7 @@ const V1_SCHEMA = `
   INSERT INTO meta (key, value) VALUES ('schema_version', '1');
 `;
 
-test("a v1 database migrates in place to v2 and keeps its data", () => {
+test("a v1 database migrates in place to v3 and keeps its data", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "narada-mig-"));
   const file = path.join(dir, "narada.db");
   const old = new Database(file, { create: true });
@@ -27,23 +27,30 @@ test("a v1 database migrates in place to v2 and keeps its data", () => {
   old.close();
 
   const store = new Store(file);
-  expect(store.getMeta("schema_version")).toBe("2");
+  expect(store.getMeta("schema_version")).toBe("3");
   expect(store.listEvents({ project: "Old" }).map((e) => e.summary)).toEqual(["kept"]);
   expect(store.listTasks("Old")).toHaveLength(1);
   expect(store.registerProject("Old", "/tmp/old")).toBe(true);
   expect(store.registerProject("Old", "/tmp/other")).toBe(false);
   expect(store.getProject("Old")?.rootPath).toBe("/tmp/old");
   expect(store.listProjects().map((p) => p.name)).toEqual(["Old"]);
+  expect(
+    store.db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'approvals'").get(),
+  ).toEqual({ name: "approvals" });
+  expect(store.listApprovals({ project: "Old" })).toEqual([]);
   store.close();
 
   const again = new Store(file);
-  expect(again.getMeta("schema_version")).toBe("2");
+  expect(again.getMeta("schema_version")).toBe("3");
   again.close();
 });
 
-test("a fresh database starts at v2", () => {
+test("a fresh database starts at v3", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "narada-mig-"));
   const store = new Store(path.join(dir, "n.db"));
-  expect(store.getMeta("schema_version")).toBe("2");
+  expect(store.getMeta("schema_version")).toBe("3");
+  expect(
+    store.db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'approvals'").get(),
+  ).toEqual({ name: "approvals" });
   store.close();
 });

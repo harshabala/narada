@@ -301,10 +301,10 @@ const narada: ToolDefinition[] = [
   }),
   tool({
     name: "narada_search",
-    title: "Search vault",
-    description: "Search historical project notes (QMD if installed, otherwise grep). Use for past decisions and archived handoffs.",
+    title: "Search projects",
+    description: "Search historical project notes and events (FTS5 store index, QMD if installed, or grep). Use for past decisions and archived handoffs.",
     input: z.object({ query: z.string().trim().min(1).max(500) }),
-    output: z.object({ engine: z.enum(["qmd", "grep"]), output: z.string() }),
+    output: z.object({ engine: z.string(), output: z.string() }),
     annotations: RO,
     run: ({ query }) => searchVault(query),
   }),
@@ -348,12 +348,12 @@ const legacy: ToolDefinition[] = [
   tool({
     name: "init_project",
     title: "Init project",
-    description: `${DEPRECATED}Initialize a new project in Obsidian with 00-PRD.md, 01-Dashboard.md, and 02-Handoff.md.`,
+    description: `${DEPRECATED}Initialize a new project in the Narada store with 00-PRD.md, 01-Dashboard.md, and 02-Handoff.md.`,
     input: z.object({ projectName: legacyName, goal: z.string(), requirements: z.string().optional() }),
     annotations: WRITE_IDEMPOTENT,
     run: ({ projectName, goal, requirements }) => {
       const r = initProject({ projectName, goal, requirements });
-      return { text: `Successfully initialized project "${projectName}" at: ${r.path}\nCreated 00-PRD.md, 01-Dashboard.md, and 02-Handoff.md` };
+      return { text: `Project "${projectName}" initialized at: ${r.path}\nCreated 00-PRD.md, 01-Dashboard.md, and 02-Handoff.md` };
     },
   }),
   tool({
@@ -367,7 +367,7 @@ const legacy: ToolDefinition[] = [
         const ctx = getContext(projectName);
         return { text: `# Context for Project: ${projectName}\n\n=== 00-PRD.md ===\n${ctx.prd || "(No 00-PRD.md found)"}\n\n=== 01-Dashboard.md ===\n${ctx.dashboard || "(No 01-Dashboard.md found)"}\n\n=== 02-Handoff.md ===\n${ctx.handoff || "(No 02-Handoff.md found)"}` };
       } catch (err: any) {
-        throw new Error(`Project "${projectName}" does not exist in Obsidian. Use init_project to create it. (${err.message})`);
+        throw new Error(`Project "${projectName}" does not exist in the Narada store. Use init_project to create it. (${err.message})`);
       }
     },
   }),

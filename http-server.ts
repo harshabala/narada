@@ -29,11 +29,12 @@ import {
 import { recordAudit, safeActor, safeProject } from "./lib/audit.ts";
 import { listTools } from "./lib/tools.ts";
 import { handleMcpRequest } from "./lib/mcp-http.ts";
+import { resolvePort } from "./lib/paths.ts";
 import { openStore, type ApprovalStatus } from "./lib/store.ts";
 import { eventToJson } from "./lib/tools.ts";
 
 const textEncoder = new TextEncoder();
-const PORT = Number(process.env.PORT) || 4040;
+const PORT = resolvePort();
 getBridgeToken();
 loadOrCreateHumanToken();
 const verifier = new TokenVerifier();
@@ -157,7 +158,7 @@ function setupWatcher() {
       console.warn("Watcher encountered an error:", err);
     });
 
-    console.log(`Watching for vault updates in: ${watchPath}`);
+    console.log(`Watching for project updates in: ${watchPath}`);
   } catch (err) {
     console.warn("Could not attach fs.watch to projects dir:", err);
   }
@@ -372,7 +373,7 @@ async function route(req: Request): Promise<Response> {
       }
 
       if (pathname === "/api/approvals/request" && req.method === "POST") {
-        const body = await req.json();
+        const body = (await req.json()) as Record<string, any>;
         const project = String(body?.project ?? body?.projectName ?? "");
         const agent = String(body?.agent ?? body?.agentName ?? "");
         const actionSummary = String(body?.actionSummary ?? body?.action_summary ?? body?.summary ?? "");
@@ -390,7 +391,7 @@ async function route(req: Request): Promise<Response> {
       }
 
       if (pathname === "/api/approvals/resolve" && req.method === "POST") {
-        const body = await req.json();
+        const body = (await req.json()) as Record<string, any>;
         const approvalId = String(body?.approvalId ?? body?.approval_id ?? body?.id ?? "");
         const rawDecision = body?.decision ?? (typeof body?.approved === "boolean" ? (body.approved ? "approved" : "denied") : "");
         if (!approvalId || (rawDecision !== "approved" && rawDecision !== "denied")) {
@@ -440,7 +441,7 @@ async function route(req: Request): Promise<Response> {
       }
 
       if (pathname === "/api/init" && req.method === "POST") {
-        const body = await req.json();
+        const body = (await req.json()) as Record<string, any>;
         const { projectName, goal } = body;
         if (!projectName) return json({ error: "Missing 'projectName'" }, 400);
         const result = initProject({ projectName, goal, agentName: "API" });
@@ -448,7 +449,7 @@ async function route(req: Request): Promise<Response> {
       }
 
       if (pathname === "/api/progress" && req.method === "POST") {
-        const body = await req.json();
+        const body = (await req.json()) as Record<string, any>;
         const { projectName, agentName, status, milestoneOrTask, pmSummary, blockersOrRisks, focus, filesChanged } =
           body;
         if (!projectName || !agentName || !milestoneOrTask) {
@@ -468,7 +469,7 @@ async function route(req: Request): Promise<Response> {
       }
 
       if (pathname === "/api/handoff" && req.method === "POST") {
-        const body = await req.json();
+        const body = (await req.json()) as Record<string, any>;
         const { projectName, toAgent, fromAgent, summary, nextSteps, notes } = body;
         if (!projectName || !toAgent) return json({ error: "Missing projectName or toAgent" }, 400);
         const result = createHandoff({
@@ -483,7 +484,7 @@ async function route(req: Request): Promise<Response> {
       }
 
       if (pathname === "/api/archive" && req.method === "POST") {
-        const body = await req.json();
+        const body = (await req.json()) as Record<string, any>;
         const { projectName } = body;
         if (!projectName) return json({ error: "Missing 'projectName'" }, 400);
         const result = archiveProject(projectName);
@@ -515,7 +516,7 @@ async function route(req: Request): Promise<Response> {
           });
           return json({ success: true, ...result });
         }
-        const body = await req.json();
+        const body = (await req.json()) as Record<string, any>;
         const { projectName, caption, agentName, imageBase64 } = body;
         if (!projectName || !caption) return json({ error: "Missing projectName or caption" }, 400);
         if (!imageBase64) return json({ error: "Missing imageBase64 (server-side file paths are not accepted over HTTP; use the CLI or MCP)" }, 400);
