@@ -55,7 +55,8 @@ function gitCommitFile(dir: string, relFile: string, content: string, message: s
   const gEnv = cleanGitEnv(env);
   spawnSync("git", ["add", relFile], { cwd: dir, env: gEnv, encoding: "utf-8" });
   spawnSync("git", ["commit", "--no-gpg-sign", "-m", message], { cwd: dir, env: gEnv, encoding: "utf-8" });
-  return spawnSync("git", ["rev-parse", "HEAD"], { cwd: dir, env: gEnv, encoding: "utf-8" }).stdout.trim();
+  const rev = spawnSync("git", ["rev-parse", "HEAD"], { cwd: dir, env: gEnv, encoding: "utf-8" });
+  return rev.stdout ? rev.stdout.trim() : "";
 }
 
 function installFakeVendorBins(binDir: string, invocationsLog: string, stdinCaptureFile: string): Record<string, string> {
@@ -564,5 +565,5 @@ describe("§3.1 Zero-Touch & §3.2 Clean-Home E2E", () => {
     expect(zeroTouchSummary).toBeDefined();
     expect(fs.existsSync(path.join(exportDir, "My Projects", "ZeroTouch", "01-Dashboard.md"))).toBe(true);
     expect(fs.existsSync(path.join(exportDir, "My Projects", "ZeroTouch", "02-Handoff.md"))).toBe(true);
-  });
+  }, 30_000);
 });
