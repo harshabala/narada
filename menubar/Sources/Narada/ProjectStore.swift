@@ -74,7 +74,21 @@ final class ProjectStore: ObservableObject {
         }
         return stream
     }()
-    private var hubWindowController: HubWindowController?
+    var hubWindowController: HubWindowController?
+    var settingsWindowController: SettingsWindowController?
+
+    @Published var showInDock: Bool = UserDefaults.standard.bool(forKey: "narada.showInDock") {
+        didSet {
+            UserDefaults.standard.set(showInDock, forKey: "narada.showInDock")
+            AppDelegate.shared?.updateActivationPolicy()
+        }
+    }
+
+    @Published var enableObsidianIntegration: Bool = UserDefaults.standard.bool(forKey: "narada.enableObsidianIntegration") {
+        didSet {
+            UserDefaults.standard.set(enableObsidianIntegration, forKey: "narada.enableObsidianIntegration")
+        }
+    }
 
     init() {
         refresh()
@@ -263,7 +277,7 @@ final class ProjectStore: ObservableObject {
         proc.executableURL = URL(fileURLWithPath: NaradaPaths.bun)
         proc.arguments = ["run", NaradaPaths.httpServer]
         var env = ProcessInfo.processInfo.environment
-        env["OBSIDIAN_VAULT_PATH"] = NaradaPaths.vault
+        env["NARADA_EXPORT_DIR"] = NaradaPaths.vault
         env["NARADA_ROOT"] = NaradaPaths.repoRoot
         proc.environment = env
         proc.standardInput = FileHandle.nullDevice
@@ -654,13 +668,43 @@ final class ProjectStore: ObservableObject {
         NSWorkspace.shared.open(URL(fileURLWithPath: NaradaPaths.vault))
     }
 
+    func toggleShowInDock() {
+        showInDock.toggle()
+    }
+
+    func openSettings(tab: SettingsTab? = nil) {
+        if settingsWindowController == nil {
+            settingsWindowController = SettingsWindowController(projectStore: self)
+        }
+        if let tab {
+            settingsWindowController?.selectTab(tab)
+        }
+        AppDelegate.shared?.updateActivationPolicy(hubWindowOpen: true)
+        settingsWindowController?.showWindow(nil)
+        settingsWindowController?.window?.makeKeyAndOrderFront(nil)
+    }
+
+    func updateExportFolder(_ newPath: String) {
+        let status = runCLI(["export", "link", newPath, "--yes"])
+        if status == 0 {
+            refresh()
+        } else {
+            lastError = "Failed to update export folder to \(newPath)"
+        }
+    }
+
+    func updateProjectionMode(_ mode: String) {
+        _ = runCLI(["export", "mode", mode])
+        refresh()
+    }
+
     @discardableResult
-    private func runCLI(_ args: [String]) -> Int32 {
+    func runCLI(_ args: [String]) -> Int32 {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: NaradaPaths.bun)
         proc.arguments = ["run", NaradaPaths.cli] + args
         var env = ProcessInfo.processInfo.environment
-        env["OBSIDIAN_VAULT_PATH"] = NaradaPaths.vault
+        env["NARADA_EXPORT_DIR"] = NaradaPaths.vault
         proc.environment = env
         do {
             try proc.run()
@@ -671,6 +715,28 @@ final class ProjectStore: ObservableObject {
             return 1
         }
     }
+
+    func runCLIOutput(_ args: [String]) -> (status: Int32, output: String) {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: NaradaPaths.bun)
+        proc.arguments = ["run", NaradaPaths.cli] + args
+        var env = ProcessInfo.processInfo.environment
+        env["NARADA_EXPORT_DIR"] = NaradaPaths.vault
+        proc.environment = env
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = pipe
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            let out = String(data: data, encoding: .utf8) ?? ""
+            return (proc.terminationStatus, out)
+        } catch {
+            return (1, error.localizedDescription)
+        }
+    }
+
 
     private func triggerFeedback(id: String) {
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default)
