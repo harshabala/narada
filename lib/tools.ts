@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PROJECT_NAME_RE } from "./security.ts";
+import { HumanTokenVerifier, PROJECT_NAME_RE } from "./security.ts";
 import {
   ClaimConflictError,
   ClaimExpiredError,
@@ -242,7 +242,12 @@ const narada: ToolDefinition[] = [
     input: z.object({
       project,
       agent,
-      type: z.enum(EVENT_TYPES.filter((t) => !["claimed", "unclaimed", "issue", "handoff"].includes(t)) as [string, ...string[]]),
+      type: z.enum(
+        EVENT_TYPES.filter((t) => !["claimed", "unclaimed", "issue", "handoff", "approval.requested", "approval.resolved"].includes(t)) as [
+          string,
+          ...string[],
+        ],
+      ),
       summary: z.string().max(8000),
       payload: z.record(z.string(), z.unknown()).optional(),
       claim_id: claimId.optional().describe("If set, must be a live claim on this project; its lease is extended."),
@@ -455,10 +460,126 @@ const legacy: ToolDefinition[] = [
   }),
 ];
 
+export const APPROVAL_TOOLS: ToolDefinition[] = [
+  tool({
+    name: "narada_request_approval",
+    title: "Request approval",
+    description: "Request human approval for a sensitive action on a project. If a blanket project approval already exists for the action type, it auto-approves immediately.",
+    input: z.object({
+      project,
+      agent,
+      action_summary: z.string().trim().min(1).max(2000).optional(),
+      actionSummary: z.string().trim().min(1).max(2000).optional(),
+      summary: z.string().trim().min(1).max(2000).optional(),
+      metadata: z.record(z.string(), z.unknown()).optional(),
+      ttl_seconds: ttl,
+      ttlSeconds: ttl,
+    }),
+    output: z.object({
+      approval_id: z.string(),
+      approvalId: z.string(),
+      status: z.enum(["pending", "approved", "denied", "expired"]),
+      scope: z.enum(["once", "project"]),
+      expires_at: z.string(),
+      approval: z.record(z.string(), z.unknown()),
+    }),
+    annotations: WRITE,
+    run: ({ project, agent: a, action_summary, actionSummary, summary, metadata, ttl_seconds, ttlSeconds }, { store }) => {
+      const sum = (action_summary ?? actionSummary ?? summary ?? "").trim();
+      if (!sum) throw new Error("Invalid input — action_summary: Required");
+      const r = store.requestApproval({
+        project,
+        agent: canonicalizeAgent(a),
+        actionSummary: sum,
+        metadata,
+        ttlSeconds: ttl_seconds ?? ttlSeconds,
+      });
+      return {
+        approval_id: r.approvalId,
+        approvalId: r.approvalId,
+        status: r.status,
+        scope: r.scope,
+        expires_at: r.expiresAt,
+        approval: r as unknown as Record<string, unknown>,
+      };
+    },
+  }),
+  tool({
+    name: "narada_list_approvals",
+    title: "List approvals",
+    description: "List approval requests, optionally filtered by project and status (pending, approved, denied, expired, or all). Expired pending approvals are automatically marked expired.",
+    input: z.object({
+      project: project.optional(),
+      status: z.enum(["pending", "approved", "denied", "expired", "all"]).optional(),
+    }),
+    output: z.object({
+      approvals: z.array(z.record(z.string(), z.unknown())),
+    }),
+    annotations: RO,
+    run: ({ project, status }, { store }) => ({
+      approvals: store.listApprovals({ project, status }) as unknown as Record<string, unknown>[],
+    }),
+  }),
+  tool({
+    name: "narada_resolve_approval",
+    title: "Resolve approval",
+    description: "Resolve a pending approval request (approved or denied). Requires a valid human_token from ~/.narada/human.token; agent tokens are rejected with 403.",
+    input: z.object({
+      approval_id: z.string().trim().min(1).max(128).optional(),
+      approvalId: z.string().trim().min(1).max(128).optional(),
+      decision: z.enum(["approved", "denied"]),
+      human_token: z.string().optional(),
+      humanToken: z.string().optional(),
+      resolved_by: z.string().trim().min(1).max(80).optional(),
+      resolvedBy: z.string().trim().min(1).max(80).optional(),
+      reason: z.string().max(2000).optional(),
+      allow_for_project: z.boolean().optional(),
+      allowForProject: z.boolean().optional(),
+    }),
+    output: z.object({
+      approval_id: z.string(),
+      approvalId: z.string(),
+      status: z.enum(["pending", "approved", "denied", "expired"]),
+      scope: z.enum(["once", "project"]),
+      resolved_at: z.string().nullable(),
+      approval: z.record(z.string(), z.unknown()),
+    }),
+    annotations: WRITE,
+    run: (
+      { approval_id, approvalId, decision, human_token, humanToken, resolved_by, resolvedBy, reason, allow_for_project, allowForProject },
+      { store, transport },
+    ) => {
+      const tok = (human_token ?? humanToken ?? "").trim();
+      if (!tok || !new HumanTokenVerifier().verify(tok)) {
+        throw new Error("403 Forbidden: human token required");
+      }
+      const id = (approval_id ?? approvalId ?? "").trim();
+      if (!id) throw new Error("Invalid input — approval_id: Required");
+      const r = store.resolveApproval({
+        approvalId: id,
+        decision,
+        resolvedBy: resolved_by ?? resolvedBy ?? "human",
+        reason,
+        allowForProject: allow_for_project ?? allowForProject,
+        transport,
+      });
+      return {
+        approval_id: r.approvalId,
+        approvalId: r.approvalId,
+        status: r.status,
+        scope: r.scope,
+        resolved_at: r.resolvedAt,
+        approval: r as unknown as Record<string, unknown>,
+      };
+    },
+  }),
+];
+
 export const TOOLS: ToolDefinition[] = [...narada, ...legacy];
+export const ALL_TOOLS: ToolDefinition[] = [...narada, ...APPROVAL_TOOLS, ...legacy];
 
 export function listTools(transport: Transport): ToolDefinition[] {
-  return TOOLS.filter((t) => !(t.stdioOnly && transport === "http"));
+  return ALL_TOOLS.filter((t) => !(t.stdioOnly && transport === "http"));
 }
 
 function ownedClaim(store: Store, claimIdValue: string, projectName: string, who: string): void {

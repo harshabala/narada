@@ -5,16 +5,24 @@ import * as path from "node:path";
 
 export const PROJECT_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$/;
 
-export function naradaHome(): string {
-  return process.env.NARADA_HOME || path.join(os.homedir(), ".narada");
+export function naradaHome(env: Record<string, string | undefined> = process.env): string {
+  return env.NARADA_HOME || path.join(os.homedir(), ".narada");
 }
 
-export function tokenPath(): string {
-  return path.join(naradaHome(), "token");
+export function tokenPath(env: Record<string, string | undefined> = process.env): string {
+  return path.join(naradaHome(env), "token");
 }
 
-export function prevTokenPath(): string {
-  return `${tokenPath()}.prev`;
+export function prevTokenPath(env: Record<string, string | undefined> = process.env): string {
+  return `${tokenPath(env)}.prev`;
+}
+
+export function humanTokenPath(env: Record<string, string | undefined> = process.env): string {
+  return path.join(naradaHome(env), "human.token");
+}
+
+export function prevHumanTokenPath(env: Record<string, string | undefined> = process.env): string {
+  return `${humanTokenPath(env)}.prev`;
 }
 
 export const ROTATE_GRACE_MS = 120_000;
@@ -46,8 +54,7 @@ export function readPrevToken(file: string = prevTokenPath()): PrevToken | null 
   }
 }
 
-export function getBridgeToken(): string {
-  const file = tokenPath();
+function loadOrCreateTokenAt(file: string, label: string): string {
   const read = () => readTokenFile(file);
   const existing = read();
   if (existing) return existing;
@@ -59,9 +66,21 @@ export function getBridgeToken(): string {
   }
   fs.chmodSync(file, 0o600);
   const created = read();
-  if (!created) throw new Error(`Bridge token at ${file} is invalid (too short or contains unexpected characters); run \`narada token rotate\` to replace it.`);
+  if (!created) throw new Error(`${label} at ${file} is invalid (too short or contains unexpected characters); run \`narada token rotate\` to replace it.`);
   return created;
 }
+
+export function getBridgeToken(env: Record<string, string | undefined> = process.env): string {
+  return loadOrCreateTokenAt(tokenPath(env), "Bridge token");
+}
+
+export const loadOrCreateToken = getBridgeToken;
+
+export function loadOrCreateHumanToken(env: Record<string, string | undefined> = process.env): string {
+  return loadOrCreateTokenAt(humanTokenPath(env), "Human approval token");
+}
+
+export const getHumanToken = loadOrCreateHumanToken;
 
 export function tokenFingerprint(token: string): string {
   return createHash("sha256").update(token).digest("hex").slice(0, 12);
@@ -76,6 +95,12 @@ function fileSig(file: string): string {
   }
 }
 
+export interface TokenVerifierPaths {
+  tokenPath: () => string;
+  prevTokenPath: () => string;
+  loadOrCreate: () => string;
+}
+
 /**
  * Checks bearer tokens against the current token and, during a rotation grace window, the previous one.
  * Files are re-read on a failed check at most once per second, or immediately when their inode/mtime changed
@@ -86,23 +111,32 @@ export class TokenVerifier {
   private prev: PrevToken | null;
   private sig: string;
   private lastReload: number;
+  private readonly paths: TokenVerifierPaths;
 
   constructor(
     initial?: string,
     private readonly now: () => number = () => Date.now(),
+    paths?: TokenVerifierPaths,
   ) {
-    this.current = initial ?? getBridgeToken();
-    this.prev = readPrevToken();
-    this.sig = fileSig(tokenPath()) + fileSig(prevTokenPath());
+    this.paths = paths ?? {
+      tokenPath: () => tokenPath(),
+      prevTokenPath: () => prevTokenPath(),
+      loadOrCreate: () => getBridgeToken(),
+    };
+    this.current = initial ?? this.paths.loadOrCreate();
+    this.prev = readPrevToken(this.paths.prevTokenPath());
+    this.sig = fileSig(this.paths.tokenPath()) + fileSig(this.paths.prevTokenPath());
     this.lastReload = this.now();
   }
 
   private reload(): void {
     this.lastReload = this.now();
-    this.sig = fileSig(tokenPath()) + fileSig(prevTokenPath());
-    const cur = readTokenFile(tokenPath());
+    const tp = this.paths.tokenPath();
+    const pp = this.paths.prevTokenPath();
+    this.sig = fileSig(tp) + fileSig(pp);
+    const cur = readTokenFile(tp);
     if (cur) this.current = cur;
-    this.prev = readPrevToken();
+    this.prev = readPrevToken(pp);
   }
 
   private check(presented: string): boolean {
@@ -114,10 +148,24 @@ export class TokenVerifier {
 
   verify(presented: string): boolean {
     if (this.check(presented)) return true;
-    const changed = fileSig(tokenPath()) + fileSig(prevTokenPath()) !== this.sig;
+    const changed = fileSig(this.paths.tokenPath()) + fileSig(this.paths.prevTokenPath()) !== this.sig;
     if (!changed && this.now() - this.lastReload < 1000) return false;
     this.reload();
     return this.check(presented);
+  }
+}
+
+export class HumanTokenVerifier extends TokenVerifier {
+  constructor(
+    initial?: string,
+    now: () => number = () => Date.now(),
+    env: Record<string, string | undefined> = process.env,
+  ) {
+    super(initial, now, {
+      tokenPath: () => humanTokenPath(env),
+      prevTokenPath: () => prevHumanTokenPath(env),
+      loadOrCreate: () => loadOrCreateHumanToken(env),
+    });
   }
 }
 
@@ -193,12 +241,33 @@ function tokensMatch(presented: string, expected: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export function guardRequest(req: Request, port: number, token: string | TokenVerifier): Response | null {
-  return guardRequestDetailed(req, port, token).blocked;
+function checkVerifier(presented: string, token: string | TokenVerifier): boolean {
+  if (!presented) return false;
+  return typeof token === "string" ? tokensMatch(presented, token) : token.verify(presented);
+}
+
+export interface GuardOptions {
+  port?: number;
+  token?: string | TokenVerifier;
+  humanToken?: string | TokenVerifier;
+  requireScope?: "agent" | "human";
+  env?: Record<string, string | undefined>;
+}
+
+export function guardRequest(req: Request, port: number, token: string | TokenVerifier, opts?: GuardOptions): Response | null {
+  return guardRequestDetailed(req, port, token, opts).blocked;
 }
 
 /** Like guardRequest, plus the fingerprint of the presented token when it authenticated (null otherwise). */
-export function guardRequestDetailed(req: Request, port: number, token: string | TokenVerifier): { blocked: Response | null; fingerprint: string | null } {
+export function guardRequestDetailed(
+  req: Request,
+  port: number,
+  token: string | TokenVerifier,
+  opts?: GuardOptions,
+): { blocked: Response | null; fingerprint: string | null } {
+  if (opts?.requireScope === "human") {
+    return guardHumanRequestDetailed(req, { ...opts, port, token });
+  }
   const url = new URL(req.url);
   const blockedWith = (r: Response) => ({ blocked: r, fingerprint: null });
   let fingerprint: string | null = null;
@@ -217,9 +286,13 @@ export function guardRequestDetailed(req: Request, port: number, token: string |
   if (!isPublicProbe) {
     const match = /^Bearer (.+)$/.exec(req.headers.get("authorization") || "");
     const presented = match?.[1] ?? "";
-    const ok = match !== null && (typeof token === "string" ? tokensMatch(presented, token) : token.verify(presented));
-    if (!ok) return blockedWith(deny(401, "unauthorized", { "WWW-Authenticate": "Bearer" }));
-    fingerprint = tokenFingerprint(presented);
+    const humanHeader = (req.headers.get("x-narada-human-token") || "").trim();
+    const okAgent = match !== null && checkVerifier(presented, token);
+    const okHuman =
+      opts?.humanToken !== undefined &&
+      ((match !== null && checkVerifier(presented, opts.humanToken)) || (humanHeader !== "" && checkVerifier(humanHeader, opts.humanToken)));
+    if (!okAgent && !okHuman) return blockedWith(deny(401, "unauthorized", { "WWW-Authenticate": "Bearer" }));
+    fingerprint = tokenFingerprint(okHuman && humanHeader ? humanHeader : presented);
   }
 
   if (req.method === "POST") {
@@ -231,3 +304,71 @@ export function guardRequestDetailed(req: Request, port: number, token: string |
 
   return { blocked: null, fingerprint };
 }
+
+export function guardHumanRequest(
+  req: Request,
+  portOrOpts?: number | GuardOptions,
+  humanToken?: string | TokenVerifier,
+  agentToken?: string | TokenVerifier,
+): Response | null {
+  return guardHumanRequestDetailed(req, portOrOpts, humanToken, agentToken).blocked;
+}
+
+export function guardHumanRequestDetailed(
+  req: Request,
+  portOrOpts?: number | GuardOptions,
+  humanToken?: string | TokenVerifier,
+  agentToken?: string | TokenVerifier,
+): { blocked: Response | null; fingerprint: string | null } {
+  const opts: GuardOptions =
+    typeof portOrOpts === "number"
+      ? { port: portOrOpts, humanToken, token: agentToken }
+      : { ...(portOrOpts ?? {}), ...(humanToken ? { humanToken } : {}), ...(agentToken ? { token: agentToken } : {}) };
+  const url = new URL(req.url);
+  const port = opts.port ?? (Number(url.port) || Number(opts.env?.PORT ?? process.env.PORT) || 4040);
+  const blockedWith = (r: Response) => ({ blocked: r, fingerprint: null });
+
+  const hostHeader = req.headers.get("host");
+  if (hostHeader !== null) {
+    const host = hostHeader.toLowerCase();
+    if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) {
+      return blockedWith(deny(403, "host_not_allowed"));
+    }
+  } else if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost") {
+    return blockedWith(deny(403, "host_not_allowed"));
+  }
+
+  const origin = req.headers.get("origin");
+  if (origin !== null && origin !== `http://127.0.0.1:${port}` && origin !== `http://localhost:${port}`) {
+    return blockedWith(deny(403, "origin_not_allowed"));
+  }
+
+  const expectedHuman = opts.humanToken ?? loadOrCreateHumanToken(opts.env);
+  const headerHuman = (req.headers.get("x-narada-human-token") || "").trim();
+  const match = /^Bearer (.+)$/.exec(req.headers.get("authorization") || "");
+  const bearer = match?.[1]?.trim() ?? "";
+
+  let authenticatedToken: string | null = null;
+  if (headerHuman && checkVerifier(headerHuman, expectedHuman)) {
+    authenticatedToken = headerHuman;
+  } else if (bearer && checkVerifier(bearer, expectedHuman)) {
+    authenticatedToken = bearer;
+  }
+
+  if (!authenticatedToken) {
+    if (!headerHuman && !bearer) {
+      return blockedWith(deny(401, "unauthorized", { "WWW-Authenticate": "Bearer" }));
+    }
+    return blockedWith(deny(403, "Forbidden: human approval token required"));
+  }
+
+  if (req.method === "POST") {
+    const type = (req.headers.get("content-type") || "").toLowerCase();
+    if (type && !type.startsWith("application/json")) {
+      return { blocked: deny(415, "unsupported_media_type"), fingerprint: tokenFingerprint(authenticatedToken) };
+    }
+  }
+
+  return { blocked: null, fingerprint: tokenFingerprint(authenticatedToken) };
+}
+

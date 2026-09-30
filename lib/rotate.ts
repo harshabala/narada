@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { ROTATE_GRACE_MS, prevTokenPath, readTokenFile, tokenPath } from "./security.ts";
+import { ROTATE_GRACE_MS, humanTokenPath, prevHumanTokenPath, prevTokenPath, readTokenFile, tokenPath } from "./security.ts";
 
 const LOCK_STALE_MS = 10_000;
 const LOCK_WAIT_MS = 10_000;
@@ -57,9 +57,9 @@ export interface RotateResult {
  * token.prev is written before the swap, so there is no instant at which the old token is already invalid but
  * unrecorded. A missing or invalid current token is simply replaced (nothing to keep valid).
  */
-export function rotateToken(opts: { graceMs?: number; now?: () => number } = {}): RotateResult {
-  const file = tokenPath();
-  const prev = prevTokenPath();
+export function rotateToken(opts: { graceMs?: number; now?: () => number; human?: boolean; env?: Record<string, string | undefined> } = {}): RotateResult {
+  const file = opts.human ? humanTokenPath(opts.env) : tokenPath(opts.env);
+  const prev = opts.human ? prevHumanTokenPath(opts.env) : prevTokenPath(opts.env);
   const graceMs = opts.graceMs ?? ROTATE_GRACE_MS;
   const now = (opts.now ?? Date.now)();
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -79,3 +79,8 @@ export function rotateToken(opts: { graceMs?: number; now?: () => number } = {})
     return { token, path: file, prevPath: prev, graceUntil };
   });
 }
+
+export function rotateHumanToken(opts: { graceMs?: number; now?: () => number; env?: Record<string, string | undefined> } = {}): RotateResult {
+  return rotateToken({ ...opts, human: true });
+}
+
