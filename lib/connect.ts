@@ -56,11 +56,16 @@ export interface ConnectResult {
   plans: AgentPlan[];
 }
 
+export type AuthStatus = "yes" | "no" | "unknown";
+
 export interface AgentStatus {
   agent: AgentId;
   installed: boolean;
   binaryPath: string | null;
+  auth: AuthStatus;
+  authStatus?: AuthStatus;
   authenticated: boolean;
+  fixCommand: string | null;
   registered: boolean;
   registrationState: RegistrationState;
   configPath: string;
@@ -759,59 +764,81 @@ function dirHasEntriesBesides(dir: string, ignoreNames: Set<string>): boolean {
   }
 }
 
+export function extractJsonFromOutput(text: string): Record<string, any> | null {
+  try {
+    return JSON.parse(text);
+  } catch {}
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start !== -1 && end > start) {
+    try {
+      return JSON.parse(text.slice(start, end + 1));
+    } catch {}
+  }
+  return null;
+}
+
+export function checkAuth(
+  agent: AgentId,
+  opts: {
+    home?: string;
+    env?: Record<string, string | undefined>;
+    which?: (name: string) => string | null;
+    spawn?: SpawnFn;
+  } = {},
+): { status: AuthStatus; authenticated: boolean; fixCommand: string | null } {
+  const env = opts.env ?? process.env;
+  const home = opts.home ?? env.HOME ?? os.homedir();
+  const which = opts.which ?? defaultWhich(env);
+  const spawn = opts.spawn ?? defaultSpawn;
+  const bin = which(agent);
+
+  if (!bin) {
+    const fix = agent === "claude" ? "claude /login" : agent === "codex" ? "codex login" : agent === "grok" ? "grok login" : "export GEMINI_API_KEY=...";
+    return { status: "no", authenticated: false, fixCommand: fix };
+  }
+
+  switch (agent) {
+    case "claude": {
+      try {
+        const res = spawn([bin, "auth", "status"], { env, home });
+        const text = (res.stdout + "\n" + res.stderr).trim();
+        const json = extractJsonFromOutput(text);
+        if (json && json.loggedIn === true) {
+          return { status: "yes", authenticated: true, fixCommand: null };
+        }
+      } catch {}
+      return { status: "no", authenticated: false, fixCommand: "claude /login" };
+    }
+    case "codex": {
+      try {
+        const res = spawn([bin, "login", "status"], { env, home });
+        const text = (res.stdout + "\n" + res.stderr).trim();
+        if (res.exitCode === 0 && text.includes("Logged in")) {
+          return { status: "yes", authenticated: true, fixCommand: null };
+        }
+      } catch {}
+      return { status: "no", authenticated: false, fixCommand: "codex login" };
+    }
+    case "grok": {
+      // Grok vendor CLI has no non-interactive auth check subcommand; state is unknown, never ready.
+      return { status: "unknown", authenticated: false, fixCommand: "grok login" };
+    }
+    case "agy": {
+      // agy vendor CLI has no non-interactive auth check subcommand; state is unknown, never ready.
+      return { status: "unknown", authenticated: false, fixCommand: "export GEMINI_API_KEY=..." };
+    }
+  }
+}
+
 export function isAgentAuthenticated(
   agent: AgentId,
   home: string,
   env: Record<string, string | undefined> = process.env,
+  which?: (name: string) => string | null,
+  spawn?: SpawnFn,
 ): boolean {
-  switch (agent) {
-    case "claude": {
-      if (env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN || env.CLAUDE_CODE_OAUTH_TOKEN) return true;
-      const claudeDir = path.join(home, ".claude");
-      if (dirHasEntriesBesides(claudeDir, new Set())) return true;
-      const claudeJson = parseJsonSafe(readTextSafe(path.join(home, ".claude.json")));
-      if (claudeJson && (claudeJson.oauthAccount || claudeJson.primaryApiKey || claudeJson.hasCompletedOnboarding)) {
-        return true;
-      }
-      return false;
-    }
-    case "codex": {
-      if (env.OPENAI_API_KEY || env.CODEX_API_KEY) return true;
-      const codexDir = path.join(home, ".codex");
-      if (dirHasEntriesBesides(codexDir, new Set(["config.toml"]))) return true;
-      const raw = readTextSafe(path.join(codexDir, "config.toml"));
-      if (raw) {
-        const parsed = parseTomlSafe(raw);
-        if (parsed) {
-          const keys = Object.keys(parsed).filter((k) => k !== "mcp_servers");
-          if (keys.length > 0) return true;
-        }
-      }
-      return false;
-    }
-    case "grok": {
-      if (env.XAI_API_KEY || env.GROK_API_KEY) return true;
-      const grokDir = path.join(home, ".grok");
-      if (dirHasEntriesBesides(grokDir, new Set(["config.toml"]))) return true;
-      const raw = readTextSafe(path.join(grokDir, "config.toml"));
-      if (raw) {
-        const parsed = parseTomlSafe(raw);
-        if (parsed) {
-          const keys = Object.keys(parsed).filter((k) => k !== "mcp_servers");
-          if (keys.length > 0) return true;
-        }
-      }
-      return false;
-    }
-    case "agy": {
-      if (env.GEMINI_API_KEY || env.GOOGLE_API_KEY || env.GOOGLE_APPLICATION_CREDENTIALS) return true;
-      const geminiDir = path.join(home, ".gemini");
-      if (dirHasEntriesBesides(geminiDir, new Set(["config"]))) return true;
-      const configDir = path.join(geminiDir, "config");
-      if (dirHasEntriesBesides(configDir, new Set(["mcp_config.json"]))) return true;
-      return false;
-    }
-  }
+  return checkAuth(agent, { home, env, which, spawn }).authenticated;
 }
 
 export function getConnectStatus(opts: ConnectOptions = {}): ConnectStatusResult {
@@ -819,6 +846,7 @@ export function getConnectStatus(opts: ConnectOptions = {}): ConnectStatusResult
   const home = resolveHome(opts);
   const naradaHomeDir = resolveNaradaHome(opts, home);
   const which = opts.which ?? defaultWhich(env);
+  const spawn = opts.spawn ?? defaultSpawn;
   const transport: ConnectTransport = opts.transport ?? "stdio";
   const port = resolvePort(opts);
   const naradaBin = resolveNaradaBin({ env, home, which });
@@ -827,7 +855,7 @@ export function getConnectStatus(opts: ConnectOptions = {}): ConnectStatusResult
   const agents: AgentStatus[] = AGENTS.map((agent) => {
     const binaryPath = which(agent);
     const installed = binaryPath !== null;
-    const authenticated = isAgentAuthenticated(agent, home, env);
+    const authResult = checkAuth(agent, { home, env, which, spawn });
     const configPath = configPathForAgent(agent, home);
     const reg = inspectAgentRegistration(agent, home, naradaBin, transport, port);
     const registered = reg.state === "registered";
@@ -836,7 +864,10 @@ export function getConnectStatus(opts: ConnectOptions = {}): ConnectStatusResult
       agent,
       installed,
       binaryPath,
-      authenticated,
+      auth: authResult.status,
+      authStatus: authResult.status,
+      authenticated: authResult.authenticated,
+      fixCommand: authResult.fixCommand,
       registered,
       registrationState: reg.state,
       configPath,
@@ -857,14 +888,24 @@ export function formatStatusTable(status: ConnectStatusResult): string {
   const rows = status.agents.map((a) => [
     a.agent,
     a.installed ? "yes" : "no",
-    a.authenticated ? "yes" : "no",
+    a.auth ?? (a.authenticated ? "yes" : "no"),
     a.registrationState === "legacy" ? "legacy (run.sh)" : a.registered ? "yes" : "no",
     a.last_mcp_call ?? "never",
   ]);
   const widths = headers.map((h, idx) => Math.max(h.length, ...rows.map((r) => r[idx]!.length)));
   const fmtRow = (cols: string[]) => cols.map((c, idx) => c.padEnd(widths[idx]!)).join(" | ");
   const sep = widths.map((w) => "-".repeat(w)).join("-+-");
-  return [fmtRow(headers), sep, ...rows.map(fmtRow)].join("\n");
+  const lines = [fmtRow(headers), sep, ...rows.map(fmtRow)];
+
+  const neededFixes = status.agents.filter((a) => a.installed && a.auth !== "yes" && a.fixCommand);
+  if (neededFixes.length > 0) {
+    lines.push("");
+    lines.push("Fix guidance (copy & run):");
+    for (const f of neededFixes) {
+      lines.push(`  ${f.agent}: ${f.fixCommand}`);
+    }
+  }
+  return lines.join("\n");
 }
 
 export function formatConnectReport(res: ConnectResult): string {

@@ -50,9 +50,8 @@ interface SSEClient {
 const sseClients = new Set<SSEClient>();
 let nextClientId = 1;
 
-function broadcastSSE(eventType: string, data: unknown) {
-  const payload = `event: ${eventType}\ndata: ${JSON.stringify(data)}\n\n`;
-  const encoded = textEncoder.encode(payload);
+function broadcastRaw(raw: string) {
+  const encoded = textEncoder.encode(raw);
   for (const client of sseClients) {
     try {
       client.controller.enqueue(encoded);
@@ -64,6 +63,20 @@ function broadcastSSE(eventType: string, data: unknown) {
     }
   }
 }
+
+function broadcastSSE(eventType: string, data: unknown) {
+  const payload = `event: ${eventType}\ndata: ${JSON.stringify(data)}\n\n`;
+  broadcastRaw(payload);
+}
+
+const rawKeepaliveMs = Number(process.env.NARADA_SSE_KEEPALIVE_MS);
+const KEEPALIVE_MS = Number.isFinite(rawKeepaliveMs) && rawKeepaliveMs > 0 ? rawKeepaliveMs : 5000;
+let heartbeatSeq = 1;
+
+setInterval(() => {
+  broadcastRaw(`: keepalive\n\n`);
+  broadcastSSE("heartbeat", { seq: heartbeatSeq++, time: new Date().toISOString() });
+}, KEEPALIVE_MS);
 
 setInterval(() => {
   broadcastSSE("ping", { timestamp: Date.now() });
@@ -315,7 +328,7 @@ async function route(req: Request): Promise<Response> {
         start(controller) {
           clientObj = { id: nextClientId++, controller };
           sseClients.add(clientObj);
-          controller.enqueue(textEncoder.encode(`event: connected\ndata: {"status":"listening"}\n\n`));
+          controller.enqueue(textEncoder.encode(`: keepalive\n\nevent: connected\ndata: {"status":"listening"}\n\n`));
         },
         cancel() {
           cleanup();
@@ -534,6 +547,7 @@ async function route(req: Request): Promise<Response> {
 const server = Bun.serve({
   port: PORT,
   hostname: "127.0.0.1",
+  idleTimeout: 0,
   fetch: handle,
 });
 
