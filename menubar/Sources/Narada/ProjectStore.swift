@@ -72,6 +72,11 @@ final class ProjectStore: ObservableObject {
                 }
             }
         }
+        stream.onHeartbeat = { [weak self] date in
+            Task { @MainActor in
+                self?.hubWindowController?.recordHeartbeat(date)
+            }
+        }
         return stream
     }()
     var hubWindowController: HubWindowController?

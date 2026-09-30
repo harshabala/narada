@@ -31,7 +31,16 @@ let relativeDateFormatter: DateFormatter = {
 
 func relativeStamp(_ stamp: String) -> String {
     guard let date = parseTimestamp(stamp) else { return stamp }
-    if Calendar.current.isDateInToday(date) {
+    return relativeStamp(date)
+}
+
+func relativeStamp(_ date: Date) -> String {
+    let diff = Date().timeIntervalSince(date)
+    if diff < 60 {
+        return "Just now"
+    } else if diff < 3600 {
+        return "\(max(1, Int(diff / 60)))m ago"
+    } else if Calendar.current.isDateInToday(date) {
         let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
         return String(format: "%02d:%02d", comps.hour ?? 0, comps.minute ?? 0)
     }
