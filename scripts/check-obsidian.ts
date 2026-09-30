@@ -71,6 +71,8 @@ const ALLOWLIST = new Set([
   "menubar/Sources/Narada/ProjectCard.swift",
   "menubar/Sources/Narada/ProjectStore.swift",
   "menubar/Sources/Narada/Sheets.swift",
+  "menubar/Sources/Narada/SettingsWindow.swift",
+  "menubar/Sources/Narada/HubWindow.swift",
   "menubar/Sources/Narada/Theme.swift",
   "menubar/Tests/NaradaTests/NaradaLogicTests.swift",
 ]);

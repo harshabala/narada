@@ -45,6 +45,12 @@ final class HubStore: ObservableObject {
 
     init(client: BridgeClient) {
         self.client = client
+        if let savedProject = UserDefaults.standard.string(forKey: "narada.hubSelectedProject") {
+            self.selectedProject = savedProject
+        }
+        if let savedTabStr = UserDefaults.standard.string(forKey: "narada.hubSelectedTab"), let tab = HubTab(rawValue: savedTabStr) {
+            self.selectedTab = tab
+        }
         tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick = Date() }
         }
@@ -61,6 +67,10 @@ final class HubStore: ObservableObject {
 
     func select(project: String, tab: HubTab? = nil) {
         let projectChanged = selectedProject != project
+        UserDefaults.standard.set(project, forKey: "narada.hubSelectedProject")
+        if let tab {
+            UserDefaults.standard.set(tab.rawValue, forKey: "narada.hubSelectedTab")
+        }
         withAnimation(Motion.animation(.state)) {
             if let tab {
                 selectedTab = tab
@@ -275,16 +285,17 @@ struct HubRootView: View {
     @ObservedObject var projectStore: ProjectStore
     @ObservedObject var hubStore: HubStore
     @ObservedObject var eventStream: HubStreamBridge
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     var body: some View {
-        HStack(spacing: 0) {
-            HubProjectList(projectStore: projectStore, hubStore: hubStore)
-                .frame(width: 220)
-            Rectangle().fill(Color.primary.opacity(0.10)).frame(width: 1)
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            HubSidebar(projectStore: projectStore, hubStore: hubStore)
+                .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 320)
+        } detail: {
             HubDetail(projectStore: projectStore, hubStore: hubStore, streamConnected: eventStream.isConnected)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(minWidth: 720, minHeight: 440)
+        .frame(minWidth: 840, minHeight: 540)
         .background(VisualEffect())
     }
 }
@@ -297,56 +308,195 @@ final class HubStreamBridge: ObservableObject {
     @Published var isConnected = false
 }
 
-struct HubProjectList: View {
+struct HubSidebar: View {
     @ObservedObject var projectStore: ProjectStore
     @ObservedObject var hubStore: HubStore
+    @State private var searchText = ""
+
+    private var filteredProjects: [ProjectItem] {
+        let base = projectStore.projects.sorted { p1, p2 in
+            let a1 = projectStore.needsAttentionEffective(p1)
+            let a2 = projectStore.needsAttentionEffective(p2)
+            if a1 != a2 { return a1 && !a2 }
+            return p1.name.localizedCaseInsensitiveCompare(p2.name) == .orderedAscending
+        }
+        if searchText.trimmingCharacters(in: .whitespaces).isEmpty {
+            return base
+        }
+        return base.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+    }
+
+    private var attentionCount: Int {
+        projectStore.projects.filter { projectStore.needsAttentionEffective($0) }.count
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Projects")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 14)
-                .padding(.top, 14)
-                .padding(.bottom, 8)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(projectStore.projects) { project in
-                        Button {
-                            hubStore.select(project: project.name)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Circle()
-                                    .fill(projectStore.needsAttentionEffective(project) ? project.railColor : Color.clear)
-                                    .frame(width: 6, height: 6)
-                                Text(project.name)
-                                    .font(.system(size: 12, weight: hubStore.selectedProject == project.name ? .semibold : .regular))
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
-                                    .fill(hubStore.selectedProject == project.name ? NaradaTheme.accent.opacity(0.12) : Color.clear)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .animation(Motion.animation(.state), value: hubStore.selectedProject)
-                    }
+            // Header: Title + count + action
+            HStack(spacing: 8) {
+                Text("PROJECTS (\(projectStore.projects.count))")
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(0.6)
+                    .foregroundStyle(.secondary)
+                if attentionCount > 0 {
+                    AttentionBadge(count: attentionCount)
+                        .help("\(attentionCount) project(s) need attention")
                 }
-                .padding(.horizontal, 6)
+                Spacer()
+                Button {
+                    projectStore.isShowingNewProject = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(NaradaTheme.accent)
+                }
+                .buttonStyle(.plain)
+                .help("Create New Project (⌘N)")
             }
+            .padding(.horizontal, 14)
+            .padding(.top, 14)
+            .padding(.bottom, 8)
+
+            // Search filter
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                TextField("Filter projects…", text: $searchText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 11))
+                if !searchText.isEmpty {
+                    Button {
+                        searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.04)))
+            .padding(.horizontal, 10)
+            .padding(.bottom, 8)
+
+            // Projects List
+            if filteredProjects.isEmpty {
+                VStack(spacing: 8) {
+                    Text(searchText.isEmpty ? "No projects tracked" : "No matching projects")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(filteredProjects) { project in
+                            let isSelected = hubStore.selectedProject == project.name
+                            let needsAttn = projectStore.needsAttentionEffective(project)
+                            Button {
+                                hubStore.select(project: project.name)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Circle()
+                                        .fill(needsAttn ? project.railColor : Color.clear)
+                                        .frame(width: 7, height: 7)
+                                        .help(needsAttn ? "Needs attention: \(project.activeFocus)" : "")
+                                        .accessibilityLabel(needsAttn ? "Needs attention: \(project.activeFocus)" : "All clear")
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(project.name)
+                                            .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                                            .lineLimit(1)
+                                            .truncationMode(.tail)
+                                        if !project.activeFocus.isEmpty {
+                                            Text(project.activeFocus)
+                                                .font(.system(size: 10))
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                                .truncationMode(.tail)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                                        .fill(isSelected ? NaradaTheme.accent.opacity(0.12) : Color.clear)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button("Copy Context") {
+                                    projectStore.copyContext(for: project)
+                                }
+                                Button("Copy Handoff") {
+                                    projectStore.copyHandoff(for: project)
+                                }
+                                Button("Reveal in Finder") {
+                                    projectStore.openProjectFolder(project)
+                                }
+                                if projectStore.enableObsidianIntegration && NaradaPaths.isObsidianConfigured {
+                                    Button("Open in Obsidian") {
+                                        projectStore.openProjectInObsidian(project)
+                                    }
+                                }
+                                Divider()
+                                Button("Archive Project", role: .destructive) {
+                                    projectStore.archive(project)
+                                }
+                            }
+                            .animation(Motion.animation(.state), value: hubStore.selectedProject)
+                        }
+                    }
+                    .padding(.horizontal, 6)
+                }
+            }
+
+            Divider()
+
+            // Footer
+            HStack(spacing: 8) {
+                Button {
+                    projectStore.openSettings()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 11))
+                        Text("Settings")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Settings (⌘,)")
+
+                Spacer()
+
+                Button {
+                    projectStore.openExportFolder()
+                } label: {
+                    Image(systemName: "folder")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Open Export Folder")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
         }
         .onAppear {
-            if hubStore.selectedProject == nil, let first = projectStore.projects.first {
+            if hubStore.selectedProject == nil, let first = filteredProjects.first {
                 hubStore.select(project: first.name)
             }
         }
     }
 }
+
 
 struct HubDetail: View {
     @ObservedObject var projectStore: ProjectStore
@@ -802,12 +952,16 @@ final class HubWindowController: NSWindowController, NSWindowDelegate {
         self.hubStore = store
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 800, height: 500),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            contentRect: NSRect(x: 0, y: 0, width: 920, height: 600),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         window.title = "Narada Hub"
+        window.titlebarAppearsTransparent = true
+        window.toolbarStyle = .unifiedCompact
+        window.minSize = NSSize(width: 840, height: 540)
+        window.setFrameAutosaveName("NaradaHubWindow")
         window.isReleasedWhenClosed = false
         window.center()
 
@@ -816,6 +970,14 @@ final class HubWindowController: NSWindowController, NSWindowDelegate {
         window.contentViewController = NSHostingController(
             rootView: HubRootView(projectStore: projectStore, hubStore: store, eventStream: streamBridge)
         )
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        AppDelegate.shared?.updateActivationPolicy(hubWindowOpen: true)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        AppDelegate.shared?.updateActivationPolicy(hubWindowOpen: false)
     }
 
     @available(*, unavailable)

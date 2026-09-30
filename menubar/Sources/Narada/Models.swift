@@ -67,6 +67,40 @@ enum NaradaPaths {
         return "\(naradaHome)/export"
     }
 
+    static var exportDir: String { vault }
+
+    static var vaultSource: String {
+        let env = ProcessInfo.processInfo.environment
+        if let exportDir = env["NARADA_EXPORT_DIR"], !exportDir.isEmpty {
+            return "NARADA_EXPORT_DIR environment variable"
+        }
+        if let obsEnv = env["OBSIDIAN_VAULT_PATH"], !obsEnv.isEmpty {
+            return "OBSIDIAN_VAULT_PATH (deprecated environment alias)"
+        }
+        if let cfgExport = configValue("export_dir"), !cfgExport.isEmpty {
+            return "~/.narada/config.toml (export_dir)"
+        }
+        if let cfgObs = configValue("obsidian_vault"), !cfgObs.isEmpty {
+            return "~/.narada/config.toml (obsidian_vault)"
+        }
+        let legacyICloud = "\(home)/Library/Mobile Documents/iCloud~md~obsidian/Documents"
+        if FileManager.default.fileExists(atPath: legacyICloud) {
+            return "Legacy iCloud export folder"
+        }
+        return "Default location (~/.narada/export)"
+    }
+
+    static var projectionMode: String {
+        let env = ProcessInfo.processInfo.environment
+        if let mode = env["NARADA_PROJECTION"], !mode.isEmpty {
+            return mode
+        }
+        if let mode = configValue("projection"), !mode.isEmpty {
+            return mode
+        }
+        return "store"
+    }
+
     static var projects: String {
         let myProjects = "\(vault)/My Projects"
         if FileManager.default.fileExists(atPath: myProjects) || isObsidianConfigured {
@@ -74,6 +108,7 @@ enum NaradaPaths {
         }
         return vault
     }
+
 
     static var defaultSearchDirs: [String] {
         var dirs: [String] = []

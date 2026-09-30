@@ -3,6 +3,8 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    static weak var shared: AppDelegate?
+
     var statusItem: NSStatusItem!
     var popover: NSPopover!
     var store: ProjectStore!
@@ -10,9 +12,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var termSource: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
+        AppDelegate.shared = self
         store = ProjectStore()
         installTerminationTrap()
+        setupMainMenu()
+        updateActivationPolicy()
 
         let popover = NSPopover()
         popover.behavior = .transient
@@ -44,6 +48,117 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.popover.performClose(nil)
             return nil
         }
+
+        // First run check: if launched for the first time or no projects exist, open the Hub
+        let hasLaunched = UserDefaults.standard.bool(forKey: "narada.hasLaunchedBefore")
+        if !hasLaunched || store.projects.isEmpty {
+            UserDefaults.standard.set(true, forKey: "narada.hasLaunchedBefore")
+            openHubAction()
+        }
+    }
+
+    func updateActivationPolicy(hubWindowOpen: Bool? = nil) {
+        let isHubOpen = hubWindowOpen ?? (store?.hubWindowController?.window?.isVisible == true)
+        let isSettingsOpen = store?.settingsWindowController?.window?.isVisible == true
+        let shouldBeRegular = (store?.showInDock == true) || isHubOpen || isSettingsOpen
+        if shouldBeRegular {
+            if NSApp.activationPolicy() != .regular {
+                NSApp.setActivationPolicy(.regular)
+            }
+        } else {
+            if NSApp.activationPolicy() != .accessory {
+                NSApp.setActivationPolicy(.accessory)
+            }
+        }
+    }
+
+    func setupMainMenu() {
+        let mainMenu = NSMenu()
+
+        // 1. Narada App Menu
+        let appMenuItem = NSMenuItem()
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "About Narada", action: #selector(showAboutAction), keyEquivalent: "")
+        appMenu.addItem(NSMenuItem.separator())
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettingsAction), keyEquivalent: ",")
+        settingsItem.keyEquivalentModifierMask = .command
+        appMenu.addItem(settingsItem)
+        appMenu.addItem(NSMenuItem.separator())
+        let servicesItem = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
+        let servicesMenu = NSMenu()
+        servicesItem.submenu = servicesMenu
+        NSApp.servicesMenu = servicesMenu
+        appMenu.addItem(servicesItem)
+        appMenu.addItem(NSMenuItem.separator())
+        appMenu.addItem(withTitle: "Hide Narada", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let hideOthersItem = NSMenuItem(title: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        hideOthersItem.keyEquivalentModifierMask = [.command, .option]
+        appMenu.addItem(hideOthersItem)
+        appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        appMenu.addItem(NSMenuItem.separator())
+        appMenu.addItem(withTitle: "Quit Narada", action: #selector(quitNaradaAction), keyEquivalent: "q")
+        appMenuItem.submenu = appMenu
+        mainMenu.addItem(appMenuItem)
+
+        // 2. File Menu
+        let fileMenuItem = NSMenuItem()
+        let fileMenu = NSMenu(title: "File")
+        let newProjectItem = NSMenuItem(title: "New Project…", action: #selector(newProjectAction), keyEquivalent: "n")
+        newProjectItem.keyEquivalentModifierMask = .command
+        fileMenu.addItem(newProjectItem)
+        fileMenu.addItem(NSMenuItem.separator())
+        let closeItem = NSMenuItem(title: "Close Window", action: #selector(closeWindowAction), keyEquivalent: "w")
+        closeItem.keyEquivalentModifierMask = .command
+        fileMenu.addItem(closeItem)
+        fileMenuItem.submenu = fileMenu
+        mainMenu.addItem(fileMenuItem)
+
+        // 3. View Menu
+        let viewMenuItem = NSMenuItem()
+        let viewMenu = NSMenu(title: "View")
+        let tabs = [
+            ("Timeline", "1"),
+            ("Claims", "2"),
+            ("Issues", "3"),
+            ("Approvals", "4"),
+            ("Goal", "5"),
+            ("Agents", "6"),
+        ]
+        for (idx, tab) in tabs.enumerated() {
+            let item = NSMenuItem(title: tab.0, action: #selector(switchTabAction(_:)), keyEquivalent: tab.1)
+            item.tag = idx
+            viewMenu.addItem(item)
+        }
+        viewMenu.addItem(NSMenuItem.separator())
+        let refreshItem = NSMenuItem(title: "Refresh", action: #selector(refreshAction), keyEquivalent: "r")
+        refreshItem.keyEquivalentModifierMask = .command
+        viewMenu.addItem(refreshItem)
+        let toggleSidebarItem = NSMenuItem(title: "Toggle Sidebar", action: #selector(toggleSidebarAction), keyEquivalent: "s")
+        toggleSidebarItem.keyEquivalentModifierMask = [.command, .option]
+        viewMenu.addItem(toggleSidebarItem)
+        viewMenuItem.submenu = viewMenu
+        mainMenu.addItem(viewMenuItem)
+
+        // 4. Window Menu
+        let windowMenuItem = NSMenuItem()
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m")
+        windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        windowMenu.addItem(NSMenuItem.separator())
+        windowMenu.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
+        windowMenuItem.submenu = windowMenu
+        mainMenu.addItem(windowMenuItem)
+        NSApp.windowsMenu = windowMenu
+
+        // 5. Help Menu
+        let helpMenuItem = NSMenuItem()
+        let helpMenu = NSMenu(title: "Help")
+        helpMenu.addItem(withTitle: "Narada Help", action: #selector(openHelpAction), keyEquivalent: "?")
+        helpMenuItem.submenu = helpMenu
+        mainMenu.addItem(helpMenuItem)
+        NSApp.helpMenu = helpMenu
+
+        NSApp.mainMenu = mainMenu
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -114,14 +229,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             handoffItem.representedObject = project
             menu.addItem(handoffItem)
 
-            let obsidianItem = NSMenuItem(
-                title: "Open in Obsidian — \(project.name)",
-                action: #selector(openProjectInObsidianAction(_:)),
-                keyEquivalent: ""
-            )
-            obsidianItem.target = self
-            obsidianItem.representedObject = project
-            menu.addItem(obsidianItem)
+            let folderItem = NSMenuItem(title: "Open Folder — \(project.name)", action: #selector(openProjectFolderAction(_:)), keyEquivalent: "")
+            folderItem.target = self
+            folderItem.representedObject = project
+            menu.addItem(folderItem)
+
+            if store.enableObsidianIntegration && NaradaPaths.isObsidianConfigured {
+                let obsidianItem = NSMenuItem(
+                    title: "Open in Obsidian — \(project.name)",
+                    action: #selector(openProjectInObsidianAction(_:)),
+                    keyEquivalent: ""
+                )
+                obsidianItem.target = self
+                obsidianItem.representedObject = project
+                menu.addItem(obsidianItem)
+            }
 
             menu.addItem(NSMenuItem.separator())
         }
@@ -142,10 +264,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 pHandoff.representedObject = project
                 submenu.addItem(pHandoff)
 
-                let pObsidian = NSMenuItem(title: "Open in Obsidian", action: #selector(openProjectInObsidianAction(_:)), keyEquivalent: "")
-                pObsidian.target = self
-                pObsidian.representedObject = project
-                submenu.addItem(pObsidian)
+                let pFolder = NSMenuItem(title: "Open Folder", action: #selector(openProjectFolderAction(_:)), keyEquivalent: "")
+                pFolder.target = self
+                pFolder.representedObject = project
+                submenu.addItem(pFolder)
+
+                if store.enableObsidianIntegration && NaradaPaths.isObsidianConfigured {
+                    let pObsidian = NSMenuItem(title: "Open in Obsidian", action: #selector(openProjectInObsidianAction(_:)), keyEquivalent: "")
+                    pObsidian.target = self
+                    pObsidian.representedObject = project
+                    submenu.addItem(pObsidian)
+                }
 
                 projectItem.submenu = submenu
                 menu.addItem(projectItem)
@@ -153,17 +282,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(NSMenuItem.separator())
         }
 
-        let openVault = NSMenuItem(title: "Open Vault in Obsidian", action: #selector(openVaultAction), keyEquivalent: "")
-        openVault.target = self
-        menu.addItem(openVault)
+        let openExportFolder = NSMenuItem(title: "Open Export Folder", action: #selector(openExportFolderAction), keyEquivalent: "")
+        openExportFolder.target = self
+        menu.addItem(openExportFolder)
 
         let openHub = NSMenuItem(title: "Open Hub", action: #selector(openHubAction), keyEquivalent: "")
         openHub.target = self
         menu.addItem(openHub)
 
-        let openNarada = NSMenuItem(title: "Open Narada", action: #selector(openNaradaAction), keyEquivalent: "")
-        openNarada.target = self
-        menu.addItem(openNarada)
+        let settingsMenuItem = NSMenuItem(title: "Settings…", action: #selector(openSettingsAction), keyEquivalent: ",")
+        settingsMenuItem.target = self
+        menu.addItem(settingsMenuItem)
 
         menu.addItem(NSMenuItem.separator())
 
@@ -188,22 +317,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    @objc func openProjectFolderAction(_ sender: NSMenuItem) {
+        if let project = sender.representedObject as? ProjectItem {
+            store.openProjectFolder(project)
+        }
+    }
+
     @objc func openProjectInObsidianAction(_ sender: NSMenuItem) {
         if let project = sender.representedObject as? ProjectItem {
             store.openProjectInObsidian(project)
         }
     }
 
-    @objc func openVaultAction() {
-        store.openVaultInObsidian()
+    @objc func openExportFolderAction() {
+        store.openExportFolder()
     }
 
     @objc func openHubAction() {
         store.openHub()
     }
 
-    @objc func openNaradaAction() {
-        showPopover()
+    @objc func openSettingsAction() {
+        store.openSettings()
+    }
+
+    @objc func newProjectAction() {
+        store.openHub()
+        store.isShowingNewProject = true
+    }
+
+    @objc func closeWindowAction() {
+        NSApp.keyWindow?.performClose(nil)
+    }
+
+    @objc func switchTabAction(_ sender: NSMenuItem) {
+        let tabs = HubTab.allCases
+        guard sender.tag >= 0, sender.tag < tabs.count else { return }
+        store.openHub(tab: tabs[sender.tag])
+    }
+
+    @objc func refreshAction() {
+        store.refresh()
+        Task {
+            await store.syncBridgeStatus()
+            await store.refreshApprovals()
+        }
+    }
+
+    @objc func toggleSidebarAction() {
+        NSApp.keyWindow?.firstResponder?.tryToPerform(#selector(NSSplitViewController.toggleSidebar(_:)), with: nil)
+    }
+
+    @objc func showAboutAction() {
+        NSApp.orderFrontStandardAboutPanel(nil)
+    }
+
+    @objc func openHelpAction() {
+        if let url = URL(string: "https://github.com/harshabala/narada") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     @objc func quitNaradaAction() {

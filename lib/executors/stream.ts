@@ -56,7 +56,8 @@ export class BinaryNotFoundError extends Error {}
 
 /** Resolve a vendor binary; the error lists every place searched. */
 export function resolveBinary(name: string, extraDirs: string[] = []): string {
-  const dirs = [...(process.env.PATH || "").split(path.delimiter).filter(Boolean), ...extraDirs.map((d) => d.replace(/^~/, os.homedir()))];
+  const home = process.env.HOME || os.homedir();
+  const dirs = [...(process.env.PATH || "").split(path.delimiter).filter(Boolean), ...extraDirs.map((d) => d.replace(/^~/, home))];
   for (const d of dirs) {
     const p = path.join(d, name);
     try {
