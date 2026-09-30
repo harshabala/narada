@@ -147,6 +147,36 @@ describe("install, uninstall, status, logs", () => {
     expect(fs.existsSync(res.unitPath)).toBe(true);
     expect(fs.readFileSync(res.unitPath, "utf-8")).toContain("Experimental systemd user unit");
   });
+
+  test("installDaemon creates backup on update, dry-run reports diff, and uninstallDaemon can restoreBackup", () => {
+    // Initial install
+    const first = installDaemon({ env, platform: "darwin", port: 4040 });
+    expect(first.installed).toBe(true);
+    const originalContent = fs.readFileSync(first.unitPath, "utf-8");
+
+    // Dry-run with changed port shows diff and projected backup
+    const dryRun = installDaemon({ env, platform: "darwin", port: 5050, dryRun: true });
+    expect(dryRun.dryRun).toBe(true);
+    expect(dryRun.backupPath).not.toBeNull();
+    expect(dryRun.diff).toContain("5050");
+    // Ensure dry-run did not modify the file
+    expect(fs.readFileSync(first.unitPath, "utf-8")).toBe(originalContent);
+
+    // Apply update with changed port: creates backup
+    const updated = installDaemon({ env, platform: "darwin", port: 5050 });
+    expect(updated.backupPath).not.toBeNull();
+    expect(fs.existsSync(updated.backupPath!)).toBe(true);
+    expect(fs.readFileSync(updated.backupPath!, "utf-8")).toBe(originalContent);
+
+    // Uninstall with restoreBackup: restores original backup
+    const un = uninstallDaemon({ env, platform: "darwin", restoreBackup: true });
+    expect(un.uninstalled).toBe(true);
+    expect(un.restoredBackupPath).toBe(updated.backupPath!);
+    expect(fs.readFileSync(first.unitPath, "utf-8")).toBe(originalContent);
+
+    // Clean up
+    uninstallDaemon({ env, platform: "darwin" });
+  });
 });
 
 describe("narada daemon CLI end-to-end", () => {

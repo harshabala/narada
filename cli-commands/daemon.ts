@@ -69,18 +69,28 @@ export async function daemonMain(args: string[]): Promise<void> {
       }
       if (res.dryRun) {
         console.log(`Dry run: would write ${res.unitPath} (logs at ${res.logPath})\n`);
+        if (res.backupPath) {
+          console.log(`Backup: would backup existing unit to ${res.backupPath}\n`);
+        }
         console.log(res.content);
         return;
       }
       console.log(`Installed Narada daemon unit: ${res.unitPath}`);
+      if (res.backupPath) {
+        console.log(`Backup: ${res.backupPath}`);
+      }
       console.log(`Logs: ${res.logPath}`);
       console.log(`State: ${res.statePath}`);
       return;
     }
 
     case "uninstall": {
-      const res = uninstallDaemon();
+      const restoreBackup = flags["restore"] === "true" || flags["undo"] === "true";
+      const res = uninstallDaemon({ restoreBackup });
       console.log(`Uninstalled Narada daemon (${res.unitPath}).`);
+      if (res.restoredBackupPath) {
+        console.log(`Restored previous unit file from: ${res.restoredBackupPath}`);
+      }
       return;
     }
 

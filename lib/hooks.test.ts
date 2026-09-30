@@ -458,4 +458,53 @@ describe("hooks (Z-2, Z-3, Q-10)", () => {
     expect(startOut.project).toBe("cli-proj");
     expect(JSON.parse(startOut.output).hookSpecificOutput.hookEventName).toBe("SessionStart");
   });
+
+  test("removeClaudeHookEvent, inspectClaudeHookSettings, and settings file backup on update", async () => {
+    const { inspectClaudeHookSettings, removeClaudeHookEvent } = await import("./hooks.ts");
+    const testRepo = path.join(tmpRoot, "hook-mgmt-repo");
+    initGitRepo(testRepo);
+
+    const claudeDir = path.join(testRepo, ".claude");
+    fs.mkdirSync(claudeDir, { recursive: true });
+    const settingsPath = path.join(claudeDir, "settings.local.json");
+
+    // Initially file does not exist
+    const initialInspect = inspectClaudeHookSettings(settingsPath);
+    expect(initialInspect.exists).toBe(false);
+    expect(initialInspect.sessionStartEnabled).toBe(false);
+    expect(initialInspect.sessionEndEnabled).toBe(false);
+
+    // Initial install
+    installRepoSessionHooks(testRepo, "test-proj");
+    expect(fs.existsSync(settingsPath)).toBe(true);
+
+    const afterInstallInspect = inspectClaudeHookSettings(settingsPath);
+    expect(afterInstallInspect.exists).toBe(true);
+    expect(afterInstallInspect.sessionStartEnabled).toBe(true);
+    expect(afterInstallInspect.sessionEndEnabled).toBe(true);
+
+    // Modify settings manually to trigger an update backup
+    const parsed = JSON.parse(fs.readFileSync(settingsPath, "utf-8"));
+    parsed.hooks.SessionStart[0].hooks[0].command = "narada hook session-start --old";
+    fs.writeFileSync(settingsPath, JSON.stringify(parsed, null, 2) + "\n");
+
+    // Run installRepoSessionHooks again, should backup the modified file
+    const updateRes = installRepoSessionHooks(testRepo, "test-proj");
+    expect(updateRes.action).toBe("updated");
+
+    const backups = fs.readdirSync(claudeDir).filter((f) => f.includes(".narada.bak."));
+    expect(backups.length).toBeGreaterThanOrEqual(1);
+
+    // Test removeClaudeHookEvent
+    const currentDoc = JSON.parse(fs.readFileSync(settingsPath, "utf-8"));
+    const changedStart = removeClaudeHookEvent(currentDoc.hooks, "SessionStart", "narada hook session-start");
+    expect(changedStart).toBe(true);
+    expect(currentDoc.hooks.SessionStart).toBeUndefined();
+
+    // SessionEnd (Stop) is still there
+    expect(currentDoc.hooks.Stop).toBeDefined();
+    const changedStop = removeClaudeHookEvent(currentDoc.hooks, "Stop", "narada hook session-end");
+    expect(changedStop).toBe(true);
+    expect(currentDoc.hooks.Stop).toBeUndefined();
+  });
 });
