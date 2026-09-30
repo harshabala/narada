@@ -1,12 +1,12 @@
 # Agent operating guidelines
 
-This repo is tracked in Narada as project "<ProjectName>".
+Narada is a local agent bus for coding agents. This repo is tracked in Narada as project "<ProjectName>".
 
 ## Required workflow
 
 1. **Before coding**
    - Run `narada context "<ProjectName>"` or MCP `get_project_context`.
-   - Read `00-PRD.md` and the active handoff in `02-Handoff.md`.
+   - Read project context in `00-PRD.md` and the active handoff in `02-Handoff.md`.
 
 2. **During / finishing work**
    - Update the PM in plain English before you exit.

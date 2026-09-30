@@ -8,6 +8,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install
       - run: bunx tsc --noEmit
+      - run: bun run scripts/check-obsidian.ts
+      - run: bun run scripts/dead-exports.ts
       - run: bun test lib/
       - run: bun run test_suite.ts
         env:

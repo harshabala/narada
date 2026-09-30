@@ -130,7 +130,7 @@ function handleInit(rawArgs: string[]): void {
     return;
   }
   const result = initProject({ projectName, goal });
-  console.log(`Project "${projectName}" initialized${process.env.OBSIDIAN_VAULT_PATH && !process.env.NARADA_EXPORT_DIR ? " in Obsidian" : ""}.`);
+  console.log(`Project "${projectName}" initialized.`);
   console.log(`Path: ${result.path}`);
   console.log(`Next: narada adopt <repo-path> ${projectName}`);
 }

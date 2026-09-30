@@ -10,11 +10,13 @@ export function resolveVault(
   env: NodeJS.ProcessEnv = process.env,
   home: string = os.homedir(),
 ): { path: string; source: VaultSource } {
+  // Primary export directory environment variable is NARADA_EXPORT_DIR.
   if (env.NARADA_EXPORT_DIR) return { path: env.NARADA_EXPORT_DIR, source: "export-dir" };
+  // OBSIDIAN_VAULT_PATH is preserved as a deprecated backward-compatible alias.
   if (env.OBSIDIAN_VAULT_PATH) return { path: env.OBSIDIAN_VAULT_PATH, source: "env" };
   const cfg = loadConfig(env, home);
   if (cfg.export_dir) return { path: cfg.export_dir, source: "config" };
-  // Existing Obsidian users keep their vault: pin it in config.toml the first time we would otherwise fall back to the empty default.
+  // Existing legacy export directory users keep their folder: pin it in config.toml the first time we would otherwise fall back to the empty default.
   const migrated = migrateLegacyVaultIfNeeded(env, home);
   if (migrated.migrated && migrated.path) return { path: migrated.path, source: "config" };
   return { path: path.join(home, ".narada", "export"), source: "default" };
