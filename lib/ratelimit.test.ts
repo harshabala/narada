@@ -66,7 +66,7 @@ describe("bridge rate limiting", () => {
       expect(w).toEqual([200, 200, 200, 429, 429]);
       const limited = await write(tok, 9);
       expect(limited.headers.get("retry-after")).toMatch(/^[1-4]$/);
-      expect((await limited.json()).error).toBe("rate_limited");
+      expect(((await limited.json()) as any).error).toBe("rate_limited");
 
       // reads have their own budget and are unaffected by the exhausted write budget
       const r = [];
