@@ -177,6 +177,12 @@ export function migrateLegacyVaultIfNeeded(
   } catch {
     return { migrated: false };
   }
+  // Someone already living in the new default export dir must not be silently moved back.
+  try {
+    const current = path.join(home, ".narada", "export", LEGACY_PROJECTS_DIR_NAME);
+    const hasProjects = fs.readdirSync(current, { withFileTypes: true }).some((e) => e.isDirectory() && !e.name.startsWith("."));
+    if (hasProjects) return { migrated: false };
+  } catch {}
   writeConfig(
     {
       export_dir: icloudDocRoot,

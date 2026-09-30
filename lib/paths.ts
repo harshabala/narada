@@ -1,6 +1,6 @@
 import * as os from "node:os";
 import * as path from "node:path";
-import { DEFAULT_PORT, loadConfig, resolveBunBin, resolveNaradaBin } from "./config.ts";
+import { DEFAULT_PORT, loadConfig, migrateLegacyVaultIfNeeded, resolveBunBin, resolveNaradaBin } from "./config.ts";
 
 export { resolveBunBin, resolveNaradaBin };
 
@@ -14,6 +14,9 @@ export function resolveVault(
   if (env.OBSIDIAN_VAULT_PATH) return { path: env.OBSIDIAN_VAULT_PATH, source: "env" };
   const cfg = loadConfig(env, home);
   if (cfg.export_dir) return { path: cfg.export_dir, source: "config" };
+  // Existing Obsidian users keep their vault: pin it in config.toml the first time we would otherwise fall back to the empty default.
+  const migrated = migrateLegacyVaultIfNeeded(env, home);
+  if (migrated.migrated && migrated.path) return { path: migrated.path, source: "config" };
   return { path: path.join(home, ".narada", "export"), source: "default" };
 }
 
