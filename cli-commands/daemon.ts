@@ -1,0 +1,137 @@
+import {
+  DEFAULT_DAEMON_INTERVAL_MS,
+  DEFAULT_DAEMON_PORT,
+  getDaemonStatus,
+  installDaemon,
+  readDaemonLogs,
+  runDaemonForeground,
+  uninstallDaemon,
+} from "../lib/daemon.ts";
+
+function parseArgs(args: string[]): { subcommand?: string; flags: Record<string, string> } {
+  const flags: Record<string, string> = {};
+  let subcommand: string | undefined;
+
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a.startsWith("--")) {
+      const eq = a.indexOf("=");
+      if (eq !== -1) {
+        flags[a.slice(2, eq).toLowerCase().replace(/_/g, "-")] = a.slice(eq + 1);
+      } else {
+        const key = a.slice(2).toLowerCase().replace(/_/g, "-");
+        if (i + 1 < args.length && !args[i + 1]!.startsWith("--")) {
+          flags[key] = args[++i]!;
+        } else {
+          flags[key] = "true";
+        }
+      }
+    } else if (subcommand === undefined) {
+      subcommand = a;
+    }
+  }
+
+  return { subcommand, flags };
+}
+
+function parsePort(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > 65535) {
+    throw new Error("--port must be an integer between 1 and 65535");
+  }
+  return n;
+}
+
+function parsePositiveInt(raw: string | undefined, label: string): number | undefined {
+  if (raw === undefined) return undefined;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1) {
+    throw new Error(`${label} must be a positive integer`);
+  }
+  return n;
+}
+
+export async function daemonMain(args: string[]): Promise<void> {
+  const { subcommand, flags } = parseArgs(args);
+  const port = parsePort(flags["port"]);
+  const intervalMs = parsePositiveInt(flags["interval-ms"], "--interval-ms");
+
+  switch (subcommand) {
+    case "install": {
+      const res = installDaemon({
+        dryRun: flags["dry-run"] === "true",
+        port,
+        intervalMs,
+      });
+      if (res.experimental) {
+        console.log("Note: Linux systemd user unit support is experimental.");
+      }
+      if (res.dryRun) {
+        console.log(`Dry run: would write ${res.unitPath} (logs at ${res.logPath})\n`);
+        console.log(res.content);
+        return;
+      }
+      console.log(`Installed Narada daemon unit: ${res.unitPath}`);
+      console.log(`Logs: ${res.logPath}`);
+      console.log(`State: ${res.statePath}`);
+      return;
+    }
+
+    case "uninstall": {
+      const res = uninstallDaemon();
+      console.log(`Uninstalled Narada daemon (${res.unitPath}).`);
+      return;
+    }
+
+    case "status": {
+      const status = await getDaemonStatus({ port });
+      if (flags["json"] === "true") {
+        console.log(JSON.stringify(status, null, 2));
+        return;
+      }
+      if (status.experimental) {
+        console.log("Platform:  linux (experimental systemd user unit)");
+      }
+      console.log(`Installed: ${status.installed ? "yes" : "no"} (${status.unitPath})`);
+      console.log(`PID:       ${status.pid ? `${status.pid} (${status.pidAlive ? "alive" : "stale"})` : "none"}`);
+      console.log(`Bridge:    ${status.healthy ? "healthy" : "unreachable"} (http://127.0.0.1:${status.port}/health)`);
+      console.log(`Logs:      ${status.logPath}`);
+      return;
+    }
+
+    case "logs": {
+      const lines = parsePositiveInt(flags["lines"], "--lines") ?? 50;
+      const res = readDaemonLogs({ lines });
+      if (!res.exists) {
+        console.log(`No daemon log file yet at ${res.logPath}.`);
+        return;
+      }
+      if (res.output) console.log(res.output);
+      return;
+    }
+
+    case "run": {
+      await runDaemonForeground({
+        port: port ?? (Number(process.env.PORT) || DEFAULT_DAEMON_PORT),
+        intervalMs: intervalMs ?? DEFAULT_DAEMON_INTERVAL_MS,
+      });
+      // Keep the foreground daemon alive until SIGTERM/SIGINT.
+      await new Promise<void>(() => {});
+      return;
+    }
+
+    default:
+      throw new Error(
+        "usage: narada daemon <install|uninstall|status|logs|run> [--dry-run] [--json] [--lines <n>] [--interval-ms <n>] [--port <n>]",
+      );
+  }
+}
+
+export const command = {
+  name: "daemon",
+  help: "narada daemon <install|uninstall|status|logs|run> [--interval-ms <n>] [--port <n>]   Manage the background bridge and supervisor scheduler",
+  async run(args: string[]): Promise<void> {
+    await daemonMain(args);
+  },
+};

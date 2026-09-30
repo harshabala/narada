@@ -128,18 +128,18 @@ describe("HTTP MCP", () => {
     expect(r.status).toBe(200);
     expect(r.headers.get("content-type")).toContain("application/json");
     expect(r.headers.get("mcp-session-id")).toBeNull();
-    expect((await r.json()).result.serverInfo.name).toBe("narada");
+    expect(((await r.json()) as any).result.serverInfo.name).toBe("narada");
   });
 });
 
 describe("REST and SSE feed", () => {
   test("GET /api/attention and /api/store-events shapes", async () => {
-    const att = await (await fetch(`${BASE}/api/attention`, { headers: auth })).json();
+    const att: any = await (await fetch(`${BASE}/api/attention`, { headers: auth })).json();
     expect(att.attention).toContainEqual({ project: "loop-http", reasons: ["1 open warn issue"] });
-    const ev = await (await fetch(`${BASE}/api/store-events?project=loop-http&limit=3`, { headers: auth })).json();
+    const ev: any = await (await fetch(`${BASE}/api/store-events?project=loop-http&limit=3`, { headers: auth })).json();
     expect(ev.events).toHaveLength(3);
     expect(Object.keys(ev.events[0]).sort()).toEqual(["actor", "id", "payload", "project", "summary", "ts", "type"]);
-    const since = await (await fetch(`${BASE}/api/store-events?since=${ev.events[2].id}&project=loop-http`, { headers: auth })).json();
+    const since: any = await (await fetch(`${BASE}/api/store-events?since=${ev.events[2].id}&project=loop-http`, { headers: auth })).json();
     expect(since.events[0].id).toBeGreaterThan(ev.events[2].id);
     expect((await fetch(`${BASE}/api/store-events`)).status).toBe(401);
   });

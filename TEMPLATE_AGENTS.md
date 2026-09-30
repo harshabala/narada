@@ -1,6 +1,6 @@
 # Agent operating guidelines
 
-This project is tracked in Obsidian through Narada.
+This repo is tracked in Narada as project "<ProjectName>".
 
 ## Required workflow
 

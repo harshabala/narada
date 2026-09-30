@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
+import { resolveBunBin } from "./lib/config.ts";
 import { importVault } from "./lib/importer.ts";
 import { initRepoProject, looksLikePath } from "./lib/project.ts";
 import { ClaimConflictError, EVENT_TYPES, type EventType, openStore } from "./lib/store.ts";
@@ -28,7 +28,7 @@ function parseFlags(rawArgs: string[]): { positional: string[]; flags: Record<st
   const flags: Record<string, string> = {};
 
   for (let i = 0; i < rawArgs.length; i++) {
-    const arg = rawArgs[i];
+    const arg = rawArgs[i]!;
     if (arg === "--") {
       positional.push(...rawArgs.slice(i + 1));
       break;
@@ -39,8 +39,8 @@ function parseFlags(rawArgs: string[]): { positional: string[]; flags: Record<st
         flags[arg.slice(2, eqIdx).toLowerCase().replace(/_/g, "-")] = arg.slice(eqIdx + 1);
       } else {
         const key = arg.slice(2).toLowerCase().replace(/_/g, "-");
-        if (i + 1 < rawArgs.length && !rawArgs[i + 1].startsWith("--")) {
-          flags[key] = rawArgs[i + 1];
+        if (i + 1 < rawArgs.length && !rawArgs[i + 1]!.startsWith("--")) {
+          flags[key] = rawArgs[i + 1]!;
           i++;
         } else {
           flags[key] = "true";
@@ -80,7 +80,7 @@ async function printHelp(): Promise<void> {
 
 Commands:
   narada --mcp                                              Run as stdio MCP server
-  narada list [--archived]                                  List projects in the Obsidian vault
+  narada list [--archived]                                  List tracked projects
   narada init <name> [goal]                                 Create new project structure
   narada context <name>                                     Print PRD + Dashboard + Handoff
   narada latest-handoff <name>                              Print active handoff note
@@ -89,10 +89,10 @@ Commands:
   narada handoff <name> --to <targetAgent> --from <agent> --summary <text> --next-steps <steps>
                                                             Archive and issue structured handoff
   narada archive <name>                                     Move a project to My Projects/.archive
-  narada adopt <repo-path> <project-name>                   Install a git hook that auto-logs commits
-  narada search <query>                                     Search project history (QMD if installed, else grep)
+  narada adopt <repo-path> <project-name>                   Install git and session hooks for a repo
+  narada search <query>                                     Search project history (store, QMD, or grep)
   narada snapshot <name> --image <path> --caption <text>    Append a screenshot to 03-Timeline.md
-  narada doctor                                             Check vault, bun, and local bridge bind
+  narada doctor                                             Check export dir, bun, and local bridge bind
 ${extra}
 `);
 }
@@ -100,7 +100,7 @@ ${extra}
 function handleList(rawArgs: string[]): void {
   const { flags } = parseFlags(rawArgs.slice(1));
   const projects = listProjects(DEFAULT_VAULT_PATH, { includeArchived: flags["archived"] === "true" });
-  console.log(`\nProjects in Obsidian (${projects.length}):\n`);
+  console.log(`\nProjects in Narada (${projects.length}):\n`);
   for (const p of projects) {
     const stale = p.staleHandoff ? "  stale handoff" : "";
     const archived = p.archived ? "  archived" : "";
@@ -130,7 +130,7 @@ function handleInit(rawArgs: string[]): void {
     return;
   }
   const result = initProject({ projectName, goal });
-  console.log(`Project "${projectName}" initialized in Obsidian.`);
+  console.log(`Project "${projectName}" initialized${process.env.OBSIDIAN_VAULT_PATH && !process.env.NARADA_EXPORT_DIR ? " in Obsidian" : ""}.`);
   console.log(`Path: ${result.path}`);
   console.log(`Next: narada adopt <repo-path> ${projectName}`);
 }
@@ -221,7 +221,7 @@ function handleAdopt(rawArgs: string[]): void {
   }
   const result = adoptProject({ repoPath, projectName });
   console.log(`Adopted "${result.projectName}" at ${result.repoPath}`);
-  console.log(`Project ${result.projectCreated ? "created" : "already existed"} in Obsidian.`);
+  console.log(`Project ${result.projectCreated ? "created" : "already existed"}.`);
   console.log(`Hook manager: ${result.hookManager}`);
   for (const hook of result.hooksInstalled) console.log(`  installed: ${hook}`);
   for (const f of result.agentFiles) console.log(`  ${f.action}: ${f.file}`);
@@ -388,7 +388,7 @@ function handleImport(rawArgs: string[]): void {
 async function handleDoctor(): Promise<void> {
   const root = import.meta.dir;
   const result = await runDoctor({
-    bunPath: path.join(os.homedir(), ".bun/bin/bun"),
+    bunPath: resolveBunBin(),
     httpServerSource: path.join(root, "http-server.ts"),
   });
   console.log("Narada doctor\n");

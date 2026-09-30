@@ -4,6 +4,7 @@ import {
   DEFAULT_VAULT_PATH,
   addSnapshot,
   archiveProject,
+  canonicalizeAgent,
   createHandoff,
   getContext,
   getLatestHandoff,
@@ -14,17 +15,30 @@ import {
   reindexQmd,
   searchVault,
 } from "./lib/vault.ts";
-import { PROJECT_NAME_RE, RateLimiter, TokenVerifier, getBridgeToken, guardRequestDetailed, rateLimitConfig } from "./lib/security.ts";
+import {
+  HumanTokenVerifier,
+  PROJECT_NAME_RE,
+  RateLimiter,
+  TokenVerifier,
+  getBridgeToken,
+  guardHumanRequestDetailed,
+  guardRequestDetailed,
+  loadOrCreateHumanToken,
+  rateLimitConfig,
+} from "./lib/security.ts";
 import { recordAudit, safeActor, safeProject } from "./lib/audit.ts";
 import { listTools } from "./lib/tools.ts";
 import { handleMcpRequest } from "./lib/mcp-http.ts";
-import { openStore } from "./lib/store.ts";
+import { resolvePort } from "./lib/paths.ts";
+import { openStore, type ApprovalStatus } from "./lib/store.ts";
 import { eventToJson } from "./lib/tools.ts";
 
 const textEncoder = new TextEncoder();
-const PORT = Number(process.env.PORT) || 4040;
+const PORT = resolvePort();
 getBridgeToken();
+loadOrCreateHumanToken();
 const verifier = new TokenVerifier();
+const humanVerifier = new HumanTokenVerifier();
 const RATE = rateLimitConfig();
 for (const problem of RATE.problems) console.error(`narada: ${problem}`);
 const limiter = new RateLimiter(RATE.windowMs);
@@ -144,7 +158,7 @@ function setupWatcher() {
       console.warn("Watcher encountered an error:", err);
     });
 
-    console.log(`Watching for vault updates in: ${watchPath}`);
+    console.log(`Watching for project updates in: ${watchPath}`);
   } catch (err) {
     console.warn("Could not attach fs.watch to projects dir:", err);
   }
@@ -164,10 +178,16 @@ function json(data: unknown, status = 200, extra: Record<string, string> = {}) {
 
 function statusFor(err: Error): number {
   const msg = err.message || "";
-  if (msg.includes("Path traversal") || msg.includes("Invalid project") || msg.includes("cannot be empty")) {
+  if (
+    msg.includes("Path traversal") ||
+    msg.includes("Invalid project") ||
+    msg.includes("Invalid approval") ||
+    msg.includes("cannot be empty")
+  ) {
     return 400;
   }
   if (msg.includes("does not exist") || msg.includes("No handoff")) return 404;
+  if (msg.includes("has expired") || msg.includes("is already")) return 409;
   return 500;
 }
 
@@ -195,14 +215,22 @@ function tooMany(retryAfter: number): Response {
   });
 }
 
-const REST_ROUTES = new Set(["/api/init", "/api/progress", "/api/handoff", "/api/archive", "/api/snapshot"]);
+const REST_ROUTES = new Set([
+  "/api/init",
+  "/api/progress",
+  "/api/handoff",
+  "/api/archive",
+  "/api/snapshot",
+  "/api/approvals/request",
+  "/api/approvals/resolve",
+]);
 
 async function restProject(req: Request): Promise<{ project: string | null; actor: string | null }> {
   try {
     if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return { project: null, actor: null };
     const b: any = await req.clone().json();
-    const actor = b?.agentName ?? b?.fromAgent;
-    return { project: safeProject(b?.projectName), actor: typeof actor === "string" ? safeActor(actor) : null };
+    const actor = b?.agentName ?? b?.fromAgent ?? b?.agent ?? b?.resolvedBy ?? b?.resolved_by;
+    return { project: safeProject(b?.projectName ?? b?.project), actor: typeof actor === "string" ? safeActor(actor) : null };
   } catch {
     return { project: null, actor: null };
   }
@@ -210,8 +238,11 @@ async function restProject(req: Request): Promise<{ project: string | null; acto
 
 async function handle(req: Request): Promise<Response> {
   const started = performance.now();
-  const { blocked, fingerprint } = guardRequestDetailed(req, PORT, verifier);
   const url = new URL(req.url);
+  const { blocked, fingerprint } =
+    url.pathname === "/api/approvals/resolve"
+      ? guardHumanRequestDetailed(req, { port: PORT, humanToken: humanVerifier, token: verifier })
+      : guardRequestDetailed(req, PORT, verifier, { humanToken: humanVerifier });
   const isProbe = url.pathname === "/" || url.pathname === "/health";
   if (blocked) {
     if (blocked.status === 401 || blocked.status === 403) {
@@ -331,6 +362,52 @@ async function route(req: Request): Promise<Response> {
         return json({ issues: openStore().listIssues({ project, status }) });
       }
 
+      if (pathname === "/api/approvals" && req.method === "GET") {
+        const project = url.searchParams.get("project") || undefined;
+        const status = url.searchParams.get("status") || undefined;
+        if (project !== undefined && !PROJECT_NAME_RE.test(project)) return json({ error: "Invalid 'project' query parameter" }, 400);
+        if (status !== undefined && !["pending", "approved", "denied", "expired", "all"].includes(status)) {
+          return json({ error: "status must be 'pending', 'approved', 'denied', 'expired', or 'all'" }, 400);
+        }
+        return json({ approvals: openStore().listApprovals({ project, status: status as ApprovalStatus | "all" | undefined }) });
+      }
+
+      if (pathname === "/api/approvals/request" && req.method === "POST") {
+        const body = (await req.json()) as Record<string, any>;
+        const project = String(body?.project ?? body?.projectName ?? "");
+        const agent = String(body?.agent ?? body?.agentName ?? "");
+        const actionSummary = String(body?.actionSummary ?? body?.action_summary ?? body?.summary ?? "");
+        if (!project || !agent || !actionSummary) {
+          return json({ error: "Missing required fields: project, agent, actionSummary" }, 400);
+        }
+        const approval = openStore().requestApproval({
+          project,
+          agent: canonicalizeAgent(agent),
+          actionSummary,
+          metadata: body?.metadata,
+          ttlSeconds: body?.ttlSeconds ?? body?.ttl_seconds,
+        });
+        return json({ ok: true, approval, approval_id: approval.approvalId, approvalId: approval.approvalId });
+      }
+
+      if (pathname === "/api/approvals/resolve" && req.method === "POST") {
+        const body = (await req.json()) as Record<string, any>;
+        const approvalId = String(body?.approvalId ?? body?.approval_id ?? body?.id ?? "");
+        const rawDecision = body?.decision ?? (typeof body?.approved === "boolean" ? (body.approved ? "approved" : "denied") : "");
+        if (!approvalId || (rawDecision !== "approved" && rawDecision !== "denied")) {
+          return json({ error: "Missing or invalid approvalId / decision ('approved' | 'denied')" }, 400);
+        }
+        const approval = openStore().resolveApproval({
+          approvalId,
+          decision: rawDecision,
+          resolvedBy: body?.resolvedBy ?? body?.resolved_by ?? "human",
+          reason: body?.reason ?? body?.decisionReason ?? body?.decision_reason,
+          allowForProject: body?.allowForProject ?? body?.allow_for_project ?? body?.scope === "project",
+          transport: "rest",
+        });
+        return json({ ok: true, approval, approval_id: approval.approvalId, approvalId: approval.approvalId });
+      }
+
       if (pathname === "/api/projects" && req.method === "GET") {
         const projects = listProjects(DEFAULT_VAULT_PATH, {
           includeArchived: url.searchParams.get("archived") === "true",
@@ -364,7 +441,7 @@ async function route(req: Request): Promise<Response> {
       }
 
       if (pathname === "/api/init" && req.method === "POST") {
-        const body = await req.json();
+        const body = (await req.json()) as Record<string, any>;
         const { projectName, goal } = body;
         if (!projectName) return json({ error: "Missing 'projectName'" }, 400);
         const result = initProject({ projectName, goal, agentName: "API" });
@@ -372,7 +449,7 @@ async function route(req: Request): Promise<Response> {
       }
 
       if (pathname === "/api/progress" && req.method === "POST") {
-        const body = await req.json();
+        const body = (await req.json()) as Record<string, any>;
         const { projectName, agentName, status, milestoneOrTask, pmSummary, blockersOrRisks, focus, filesChanged } =
           body;
         if (!projectName || !agentName || !milestoneOrTask) {
@@ -392,7 +469,7 @@ async function route(req: Request): Promise<Response> {
       }
 
       if (pathname === "/api/handoff" && req.method === "POST") {
-        const body = await req.json();
+        const body = (await req.json()) as Record<string, any>;
         const { projectName, toAgent, fromAgent, summary, nextSteps, notes } = body;
         if (!projectName || !toAgent) return json({ error: "Missing projectName or toAgent" }, 400);
         const result = createHandoff({
@@ -407,7 +484,7 @@ async function route(req: Request): Promise<Response> {
       }
 
       if (pathname === "/api/archive" && req.method === "POST") {
-        const body = await req.json();
+        const body = (await req.json()) as Record<string, any>;
         const { projectName } = body;
         if (!projectName) return json({ error: "Missing 'projectName'" }, 400);
         const result = archiveProject(projectName);
@@ -439,7 +516,7 @@ async function route(req: Request): Promise<Response> {
           });
           return json({ success: true, ...result });
         }
-        const body = await req.json();
+        const body = (await req.json()) as Record<string, any>;
         const { projectName, caption, agentName, imageBase64 } = body;
         if (!projectName || !caption) return json({ error: "Missing projectName or caption" }, 400);
         if (!imageBase64) return json({ error: "Missing imageBase64 (server-side file paths are not accepted over HTTP; use the CLI or MCP)" }, 400);

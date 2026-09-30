@@ -54,6 +54,7 @@ describe("tool catalogue", () => {
       expect(t.name).toMatch(/^[A-Za-z0-9_.-]{1,128}$/);
       expect((t.inputSchema as any).type).toBe("object");
       expect(t.annotations).toBeDefined();
+      expect(t.description.toLowerCase()).not.toContain("obsidian");
       if (t.name.startsWith("narada_")) expect(t.outputSchema).toBeDefined();
       else expect(t.description).toContain("[deprecated: use narada_*]");
     }

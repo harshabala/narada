@@ -6,17 +6,32 @@ import { openStore } from "./store.ts";
 import { initProject } from "./vault.ts";
 import { resolveVaultPath } from "./paths.ts";
 
+export interface SupervisorConfig {
+  autostart?: boolean;
+  max_cycles?: number;
+  max_minutes?: number;
+  claim_ttl_s?: number;
+}
+
 export interface ProjectToml {
   id: string;
   name: string;
   goal?: { description?: string; check?: string };
-  supervisor?: { max_cycles?: number; max_minutes?: number; claim_ttl_s?: number };
+  supervisor?: SupervisorConfig;
 }
 
 export const PROJECT_TOML = path.join(".narada", "project.toml");
 const MAX_FILE_BYTES = 64 * 1024;
 const TOP_KEYS = new Set(["id", "name", "goal", "supervisor"]);
 const SUPERVISOR_LIMITS = { max_cycles: 100_000, max_minutes: 525_600, claim_ttl_s: 86_400 } as const;
+const SUPERVISOR_KEYS = new Set(["autostart", ...Object.keys(SUPERVISOR_LIMITS)]);
+
+export const DEFAULT_SUPERVISOR_CONFIG: Required<SupervisorConfig> = {
+  autostart: false,
+  max_cycles: 20,
+  max_minutes: 240,
+  claim_ttl_s: 900,
+};
 
 // Bun.TOML mis-decodes some escapes (\t comes back as a form feed, \u fails), so control characters are rejected outright.
 function str(v: unknown, label: string, max: number): string {
@@ -47,7 +62,16 @@ export function validateProjectToml(raw: unknown): ProjectToml {
   }
   if (top.supervisor !== undefined) {
     const s = table(top.supervisor, "supervisor");
+    for (const key of Object.keys(s)) {
+      if (!SUPERVISOR_KEYS.has(key)) throw new Error(`project.toml: unknown supervisor key "${key}"`);
+    }
     out.supervisor = {};
+    if (s.autostart !== undefined) {
+      if (typeof s.autostart !== "boolean") {
+        throw new Error("project.toml: supervisor.autostart must be a boolean");
+      }
+      out.supervisor.autostart = s.autostart;
+    }
     for (const key of Object.keys(SUPERVISOR_LIMITS) as (keyof typeof SUPERVISOR_LIMITS)[]) {
       const v = s[key];
       if (v === undefined) continue;
@@ -60,6 +84,17 @@ export function validateProjectToml(raw: unknown): ProjectToml {
   return out;
 }
 
+export function parseProjectToml(input: string | Record<string, unknown>, label: string = PROJECT_TOML): ProjectToml {
+  if (typeof input !== "string") return validateProjectToml(input);
+  let parsed: unknown;
+  try {
+    parsed = Bun.TOML.parse(input);
+  } catch (err: any) {
+    throw new Error(`project.toml: ${label} is not valid TOML (${err?.message || err})`);
+  }
+  return validateProjectToml(parsed);
+}
+
 export function readProjectToml(root: string): ProjectToml | null {
   const file = path.join(root, PROJECT_TOML);
   let text: string;
@@ -70,13 +105,7 @@ export function readProjectToml(root: string): ProjectToml | null {
     if (err?.code === "ENOENT") return null;
     throw err;
   }
-  let parsed: unknown;
-  try {
-    parsed = Bun.TOML.parse(text);
-  } catch (err: any) {
-    throw new Error(`project.toml: ${file} is not valid TOML (${err?.message || err})`);
-  }
-  return validateProjectToml(parsed);
+  return parseProjectToml(text, file);
 }
 
 export function serializeProjectToml(data: ProjectToml): string {
@@ -90,7 +119,9 @@ export function serializeProjectToml(data: ProjectToml): string {
   }
   if (d.supervisor) {
     lines.push("", "[supervisor]");
-    for (const [k, v] of Object.entries(d.supervisor)) lines.push(`${k} = ${v}`);
+    for (const [k, v] of Object.entries(d.supervisor)) {
+      if (v !== undefined) lines.push(`${k} = ${v}`);
+    }
   }
   return `${lines.join("\n")}\n`;
 }
@@ -146,6 +177,7 @@ export function initRepoProject(dirArg: string, opts: { goal?: string; vaultPath
       id,
       name: path.basename(root),
       goal: { description: opts.goal || "Project initialized by narada" },
+      supervisor: { autostart: DEFAULT_SUPERVISOR_CONFIG.autostart },
     });
   }
   const goal = existing?.goal?.description || opts.goal || "Project initialized by narada";

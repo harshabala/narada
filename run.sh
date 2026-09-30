@@ -1,7 +1,4 @@
 #!/bin/bash
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-BUN="${HOME}/.bun/bin/bun"
-if [[ ! -x "$BUN" ]]; then
-  BUN="$(command -v bun)"
-fi
+BUN="${NARADA_BUN_BIN:-$(command -v bun || echo "$HOME/.bun/bin/bun")}"
 exec "$BUN" run "$ROOT/server.ts"

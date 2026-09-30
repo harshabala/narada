@@ -9,25 +9,28 @@ struct HubView: View {
         VStack(alignment: .leading, spacing: 0) {
             if let pending = store.pendingArchive {
                 ArchiveConfirmLayer(project: pending, store: store)
+                    .transition(Motion.transition(.panel))
             } else if store.isShowingSettings {
                 SettingsLayer(store: store)
+                    .transition(Motion.transition(.panel))
             } else if store.isShowingNewProject {
                 NewProjectSheet(store: store)
+                    .transition(Motion.transition(.panel))
             } else {
                 HeaderBar(store: store)
                 FilterBar(store: store)
                 ScrollView(.vertical, showsIndicators: false) {
-                    if store.projects.isEmpty {
+                    if !store.hasCompletedInitialLoad {
+                        StateView(state: .loadingSkeleton)
+                    } else if store.projects.isEmpty {
                         EmptyVault(store: store)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 20)
                     } else if store.visibleProjects.isEmpty {
-                        EmptyFilter(filter: store.filter)
-                            .padding(.horizontal, 16)
+                        EmptyFilter(filter: store.filter, store: store)
                     } else {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(store.visibleProjects.enumerated()), id: \.element.id) { index, project in
                                 ProjectCard(project: project, store: store)
+                                    .transition(Motion.transition(.panel))
                                 if index < store.visibleProjects.count - 1 {
                                     Rectangle()
                                         .fill(Color.primary.opacity(0.08))
@@ -38,6 +41,7 @@ struct HubView: View {
                         }
                         .padding(.vertical, 4)
                         .padding(.horizontal, 10)
+                        .animation(Motion.animation(.panel), value: store.visibleProjects.map(\.id))
                     }
                 }
                 .frame(maxHeight: 460)
@@ -45,6 +49,9 @@ struct HubView: View {
                 FooterBar(store: store)
             }
         }
+        .animation(Motion.animation(.panel), value: store.isShowingSettings)
+        .animation(Motion.animation(.panel), value: store.isShowingNewProject)
+        .animation(Motion.animation(.panel), value: store.pendingArchive?.id)
         .frame(width: NaradaTheme.popoverWidth, height: NaradaTheme.popoverHeight)
         .background(
             ZStack {
@@ -91,7 +98,7 @@ struct HeaderBar: View {
                     Text("Narada")
                         .font(.system(size: 15, weight: .semibold))
                         .tracking(-0.2)
-                    Text("Relay for your agents")
+                    Text("Local agent bus")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
                 }
@@ -105,6 +112,7 @@ struct HeaderBar: View {
                             .frame(width: 7, height: 7)
                         Text(store.isBridgeRunning ? "Live" : "Bridge off")
                             .font(.system(size: 11, weight: .medium))
+                            .contentTransition(.opacity)
                     }
                     .padding(.horizontal, 10)
                     .frame(height: NaradaTheme.buttonHeight)
@@ -112,6 +120,7 @@ struct HeaderBar: View {
                         Capsule(style: .continuous)
                             .fill(Color.primary.opacity(0.06))
                     )
+                    .animation(Motion.animation(.state), value: store.isBridgeRunning)
                 }
                 .buttonStyle(.plain)
                 .help(
@@ -163,7 +172,9 @@ struct FilterBar: View {
             ForEach(ProjectFilter.allCases) { filter in
                 let selected = store.filter == filter
                 Button {
-                    store.selectFilter(filter)
+                    withAnimation(Motion.animation(.state)) {
+                        store.selectFilter(filter)
+                    }
                 } label: {
                     VStack(spacing: 7) {
                         HStack(spacing: 5) {
@@ -177,6 +188,7 @@ struct FilterBar: View {
                                     .padding(.horizontal, 5)
                                     .padding(.vertical, 1)
                                     .background(Capsule().fill(NaradaTheme.accent))
+                                    .contentTransition(.numericText())
                             }
                         }
                         .foregroundStyle(selected ? (colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk) : Color.secondary)
@@ -203,64 +215,56 @@ struct FilterBar: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
         }
-        .animation(.easeInOut(duration: 0.1), value: focusedFilter)
+        .animation(Motion.animation(.micro), value: focusedFilter)
+        .animation(Motion.animation(.state), value: store.filter)
     }
 }
 
 struct EmptyVault: View {
     @ObservedObject var store: ProjectStore
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VeenaMark(size: 36)
-            Text("No projects yet")
-                .font(.system(size: 15, weight: .semibold))
-                .tracking(-0.2)
-            Text("Your vault is empty. Create a project so the next agent can pick up where you stop.")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Vault: \(NaradaPaths.vault)")
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .truncationMode(.middle)
-                Text("Or from a terminal: narada init <folder>")
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.secondary)
-            }
-            HStack(spacing: 8) {
-                ActionButton(title: "New project", systemName: "plus", kind: .primary) {
+        StateView(
+            state: .firstRunNoProjects(
+                bridgeUp: store.isBridgeRunning,
+                agentConnected: store.hasConnectedAgent,
+                firstProject: !store.projects.isEmpty,
+                firstEvent: store.hasAnyStoreEvent
+            ),
+            onPrimaryAction: {
+                store.isShowingNewProject = true
+            },
+            onStepAction: { stepId in
+                switch stepId {
+                case "bridge":
+                    Task { await store.startBridge() }
+                case "agent":
+                    store.connectAgents()
+                case "project":
                     store.isShowingNewProject = true
-                }
-                ActionButton(title: "Open vault in Obsidian", systemName: "book.closed", kind: .secondary) {
-                    store.openVaultInObsidian()
+                case "event":
+                    store.sendTestEvent()
+                default:
+                    break
                 }
             }
-        }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        )
     }
 }
 
 struct EmptyFilter: View {
     let filter: ProjectFilter
-
-    private var copy: String {
-        switch filter {
-        case .attention: return "Nothing needs attention right now."
-        case .active: return "No active projects."
-        case .all: return "The vault is empty."
-        case .done: return "No completed projects."
-        }
-    }
+    var store: ProjectStore? = nil
 
     var body: some View {
-        Text(copy)
-            .font(.system(size: 12))
-            .foregroundStyle(.secondary)
-            .padding(.vertical, 28)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        if filter == .attention {
+            let lastActivity = store?.projects.first.map { relativeStamp($0.lastUpdated) }
+            StateView(state: .allClear(lastActivity: lastActivity))
+        } else {
+            StateView(state: .noProjectsMatchFilter) {
+                store?.selectFilter(.all)
+            }
+        }
     }
 }
 
@@ -269,17 +273,33 @@ struct FooterBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Button(action: store.openVaultInObsidian) {
+            Button(action: store.openExportFolder) {
                 HStack(spacing: 7) {
-                    ObsidianShard()
-                    Text("Open vault in Obsidian")
+                    Image(systemName: "folder")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
+                    Text("Open project folder")
                         .font(.system(size: 12, weight: .medium))
                 }
                 .padding(.horizontal, 4)
                 .frame(height: NaradaTheme.buttonHeight)
             }
             .buttonStyle(.plain)
-            .help("Opens My Projects in your Obsidian vault")
+            .help("Reveal project folder in Finder")
+
+            if NaradaPaths.isObsidianConfigured {
+                Button(action: store.openVaultInObsidian) {
+                    HStack(spacing: 5) {
+                        ObsidianShard()
+                        Text("Open in Obsidian")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .padding(.horizontal, 4)
+                    .frame(height: NaradaTheme.buttonHeight)
+                }
+                .buttonStyle(.plain)
+                .help("Opens project folder in Obsidian")
+            }
 
             Spacer()
 

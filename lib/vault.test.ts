@@ -20,6 +20,7 @@ import {
   vaultAutoCommit,
   withFileLockSync,
 } from "./vault.ts";
+import { openStore } from "./store.ts";
 import { getBridgeToken, guardRequest } from "./security.ts";
 
 process.env.NARADA_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "narada-test-home-"));
@@ -128,14 +129,14 @@ describe("project lifecycle", () => {
     });
     const listed = listProjects(vault);
     expect(listed).toHaveLength(1);
-    expect(listed[0].name).toBe("Alpha");
-    expect(listed[0].status).toBe("blocked");
-    expect(listed[0].lastAgent).toBe("Claude Code");
+    expect(listed[0]!.name).toBe("Alpha");
+    expect(listed[0]!.status).toBe("blocked");
+    expect(listed[0]!.lastAgent).toBe("Claude Code");
 
     archiveProject("Alpha", vault);
     expect(listProjects(vault)).toHaveLength(0);
     expect(listProjects(vault, { includeArchived: true })).toHaveLength(1);
-    expect(listProjects(vault, { includeArchived: true })[0].archived).toBe(true);
+    expect(listProjects(vault, { includeArchived: true })[0]!.archived).toBe(true);
   });
 });
 
@@ -281,10 +282,46 @@ describe("searchVault", () => {
     fs.rmSync(vault, { recursive: true, force: true });
   });
 
-  test("falls back to grep when qmd is missing or empty", () => {
+  test("falls back to grep or store when qmd is missing or empty", () => {
     const result = searchVault("backup pricing decision", vault);
-    expect(result.engine === "grep" || result.engine === "qmd").toBe(true);
+    expect(result.engine === "grep" || result.engine === "qmd" || result.engine === "store").toBe(true);
     expect(result.output.toLowerCase()).toContain("backup pricing");
+  });
+
+  test("searches store events, tasks, and issues when projection is off", () => {
+    const saved = process.env.NARADA_PROJECTION;
+    process.env.NARADA_PROJECTION = "off";
+    try {
+      const store = openStore();
+      store.appendEvent({
+        project: "SearchMe",
+        actor: "Claude Code",
+        type: "progress",
+        summary: "decided to use sqlite store directly",
+      });
+      store.createTask("SearchMe", "deploy new migration");
+      store.openIssue({
+        project: "SearchMe",
+        severity: "warn",
+        title: "check disk latency",
+        evidence: "p99 spikes",
+        actor: "Claude Code",
+      });
+      const res = searchVault("sqlite store directly", vault);
+      expect(res.engine).toBe("store");
+      expect(res.output).toContain("sqlite store directly");
+
+      const taskRes = searchVault("migration", vault);
+      expect(taskRes.engine).toBe("store");
+      expect(taskRes.output).toContain("migration");
+
+      const issueRes = searchVault("latency", vault);
+      expect(issueRes.engine).toBe("store");
+      expect(issueRes.output).toContain("latency");
+    } finally {
+      if (saved !== undefined) process.env.NARADA_PROJECTION = saved;
+      else delete process.env.NARADA_PROJECTION;
+    }
   });
 
   test("rejects empty queries", () => {
@@ -445,6 +482,21 @@ describe("input hardening", () => {
     const upgraded = fs.readFileSync(path.join(repo, ".git/hooks/post-commit"), "utf-8");
     expect(upgraded).not.toContain("touch PWNED");
     expect(upgraded).toContain('progress "$P"');
+    fs.rmSync(vault, { recursive: true, force: true });
+    fs.rmSync(repo, { recursive: true, force: true });
+  });
+
+  test("adoptProject installs Claude session hooks in .claude/settings.local.json", () => {
+    const vault = tmpRoot();
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), "narada-claude-hook-"));
+    spawnSync("git", ["init", "-q", repo]);
+    const res = adoptProject({ repoPath: repo, projectName: "SessionProj", vaultPath: vault });
+    expect(res.sessionHooks).toBeDefined();
+    expect(res.sessionHooks?.hooksRegistered).toContain("SessionStart");
+    const settingsPath = path.join(repo, ".claude", "settings.local.json");
+    expect(fs.existsSync(settingsPath)).toBe(true);
+    const parsed = JSON.parse(fs.readFileSync(settingsPath, "utf-8"));
+    expect(parsed.hooks?.SessionStart).toBeDefined();
     fs.rmSync(vault, { recursive: true, force: true });
     fs.rmSync(repo, { recursive: true, force: true });
   });

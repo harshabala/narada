@@ -111,7 +111,7 @@ async function runAllTests() {
   assert(helpRes.status === 0 && helpRes.stdout.includes("Narada CLI"), "CLI: --help runs cleanly");
 
   const listRes = runCLI(["list"]);
-  assert(listRes.status === 0 && listRes.stdout.includes("Projects in Obsidian"), "CLI: list command executes");
+  assert(listRes.status === 0 && listRes.stdout.includes("Projects"), "CLI: list command executes");
 
   const initRes = runCLI(["init", TEST_PROJ_CLI, "E2E Test Goal Statement"]);
   assert(
@@ -177,7 +177,7 @@ async function runAllTests() {
 
   try {
     const healthRes = await fetch(`${BRIDGE_URL}/health`);
-    const healthData = await healthRes.json();
+    const healthData: any = await healthRes.json();
     assert(
       healthRes.status === 200 && healthData.status === "active" && healthData.name === "narada-bridge",
       "HTTP: GET /health returns narada-bridge",
@@ -192,7 +192,7 @@ async function runAllTests() {
       headers: { "Content-Type": "application/json", ...AUTH },
       body: JSON.stringify({ projectName: TEST_PROJ_HTTP, goal: "HTTP API Initialized Goal" }),
     });
-    const initHttpData = await initHttpRes.json();
+    const initHttpData: any = await initHttpRes.json();
     assert(initHttpRes.status === 200 && initHttpData.success === true, "HTTP: POST /api/init creates project");
   } catch (e) {
     assert(false, "HTTP: POST /api/init", e);
@@ -200,7 +200,7 @@ async function runAllTests() {
 
   try {
     const projRes = await fetch(`${BRIDGE_URL}/api/projects`, { headers: AUTH });
-    const projData = await projRes.json();
+    const projData: any = await projRes.json();
     const found = projData.projects?.some((p: { name: string }) => p.name === TEST_PROJ_HTTP);
     assert(projRes.status === 200 && found, "HTTP: GET /api/projects lists newly created project");
   } catch (e) {
@@ -209,7 +209,7 @@ async function runAllTests() {
 
   try {
     const ctxRes = await fetch(`${BRIDGE_URL}/api/context?project=${TEST_PROJ_HTTP}`, { headers: AUTH });
-    const ctxData = await ctxRes.json();
+    const ctxData: any = await ctxRes.json();
     assert(ctxRes.status === 200 && ctxData.prd.includes("HTTP API Initialized Goal"), "HTTP: GET /api/context returns valid PRD");
   } catch (e) {
     assert(false, "HTTP: GET /api/context", e);
@@ -227,7 +227,7 @@ async function runAllTests() {
         pmSummary: "Automated progress via fetch",
       }),
     });
-    const progHttpData = await progHttpRes.json();
+    const progHttpData: any = await progHttpRes.json();
     assert(progHttpRes.status === 200 && progHttpData.success === true, "HTTP: POST /api/progress updates dashboard");
   } catch (e) {
     assert(false, "HTTP: POST /api/progress", e);
@@ -245,7 +245,7 @@ async function runAllTests() {
         nextSteps: "Run regression tests",
       }),
     });
-    const handoffHttpData = await handoffHttpRes.json();
+    const handoffHttpData: any = await handoffHttpRes.json();
     assert(handoffHttpRes.status === 200 && handoffHttpData.success === true, "HTTP: POST /api/handoff updates handoff note");
   } catch (e) {
     assert(false, "HTTP: POST /api/handoff", e);
@@ -260,7 +260,7 @@ async function runAllTests() {
 
   try {
     const healthRes2 = await fetch(`${BRIDGE_URL}/health`);
-    const healthData2 = await healthRes2.json();
+    const healthData2: any = await healthRes2.json();
     assert(!("vaultPath" in healthData2) && !("port" in healthData2), "HTTP Security: /health does not leak vault path");
     const noAuth = await fetch(`${BRIDGE_URL}/api/projects`);
     assert(noAuth.status === 401, "HTTP Security: /api/projects without token is 401");

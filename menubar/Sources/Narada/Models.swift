@@ -5,13 +5,136 @@ import SwiftUI
 enum NaradaPaths {
     static var home: String { FileManager.default.homeDirectoryForCurrentUser.path }
 
-    static var vault: String {
-        ProcessInfo.processInfo.environment["OBSIDIAN_VAULT_PATH"]
-            ?? "\(home)/Library/Mobile Documents/iCloud~md~obsidian/Documents"
+    static var naradaHome: String {
+        if let env = ProcessInfo.processInfo.environment["NARADA_HOME"], !env.isEmpty {
+            return env
+        }
+        return "\(home)/.narada"
     }
 
-    static var projects: String { "\(vault)/My Projects" }
-    static var bun: String { "\(home)/.bun/bin/bun" }
+    static var configPath: String { "\(naradaHome)/config.toml" }
+    static var bridgeTokenPath: String { "\(naradaHome)/token" }
+    static var humanTokenPath: String { "\(naradaHome)/human.token" }
+
+    /// Simple line-oriented reader for top-level `key = "value"` pairs in `~/.narada/config.toml`.
+    static func configValue(_ key: String, configContent: String? = nil) -> String? {
+        let raw = configContent ?? (try? String(contentsOfFile: configPath, encoding: .utf8)) ?? ""
+        for line in raw.split(whereSeparator: \.isNewline) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty || trimmed.hasPrefix("#") || trimmed.hasPrefix("[") { continue }
+            let parts = trimmed.split(separator: "=", maxSplits: 1)
+            guard parts.count == 2 else { continue }
+            let candidateKey = parts[0].trimmingCharacters(in: .whitespaces)
+            guard candidateKey == key else { continue }
+            var value = parts[1].trimmingCharacters(in: .whitespaces)
+            if value.hasPrefix("\"") && value.hasSuffix("\"") && value.count >= 2 {
+                value.removeFirst()
+                value.removeLast()
+            }
+            if !value.isEmpty { return value }
+        }
+        return nil
+    }
+
+    static var isObsidianConfigured: Bool {
+        if let env = ProcessInfo.processInfo.environment["OBSIDIAN_VAULT_PATH"], !env.isEmpty {
+            return true
+        }
+        if let configured = configValue("obsidian_vault"), !configured.isEmpty {
+            return true
+        }
+        return false
+    }
+
+    static var vault: String {
+        let env = ProcessInfo.processInfo.environment
+        if let exportDir = env["NARADA_EXPORT_DIR"], !exportDir.isEmpty {
+            return exportDir
+        }
+        if let obsEnv = env["OBSIDIAN_VAULT_PATH"], !obsEnv.isEmpty {
+            return obsEnv
+        }
+        if let cfgExport = configValue("export_dir"), !cfgExport.isEmpty {
+            return cfgExport
+        }
+        if let cfgObs = configValue("obsidian_vault"), !cfgObs.isEmpty {
+            return cfgObs
+        }
+        let legacyICloud = "\(home)/Library/Mobile Documents/iCloud~md~obsidian/Documents"
+        if FileManager.default.fileExists(atPath: legacyICloud) {
+            return legacyICloud
+        }
+        return "\(naradaHome)/export"
+    }
+
+    static var projects: String {
+        let myProjects = "\(vault)/My Projects"
+        if FileManager.default.fileExists(atPath: myProjects) || isObsidianConfigured {
+            return myProjects
+        }
+        return vault
+    }
+
+    static var defaultSearchDirs: [String] {
+        var dirs: [String] = []
+        if let pathEnv = ProcessInfo.processInfo.environment["PATH"] {
+            dirs.append(contentsOf: pathEnv.split(separator: ":").map(String.init).filter { !$0.isEmpty })
+        }
+        let fallbacks = [
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "\(home)/.bun/bin",
+            "\(home)/.local/bin",
+        ]
+        for dir in fallbacks where !dirs.contains(dir) {
+            dirs.append(dir)
+        }
+        return dirs
+    }
+
+    static func resolveExecutable(
+        named name: String,
+        envKey: String? = nil,
+        configKey: String? = nil,
+        searchDirs: [String]? = nil,
+        fallbackDir: String,
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        configContent: String? = nil,
+        isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
+    ) -> String {
+        if let envKey, let override = environment[envKey], !override.isEmpty, isExecutable(override) {
+            return override
+        }
+        if let configKey, let cfg = configValue(configKey, configContent: configContent), isExecutable(cfg) {
+            return cfg
+        }
+        let dirs = searchDirs ?? defaultSearchDirs
+        for dir in dirs {
+            let candidate = "\(dir)/\(name)"
+            if isExecutable(candidate) {
+                return candidate
+            }
+        }
+        return "\(fallbackDir)/\(name)"
+    }
+
+    static var bun: String {
+        resolveExecutable(
+            named: "bun",
+            envKey: "NARADA_BUN_BIN",
+            configKey: "bun_path",
+            fallbackDir: "\(home)/.bun/bin"
+        )
+    }
+
+    static var naradaCLIBinary: String {
+        resolveExecutable(
+            named: "narada",
+            envKey: "NARADA_BIN",
+            configKey: "narada_path",
+            fallbackDir: "\(home)/.local/bin"
+        )
+    }
 
     static var repoRoot: String {
         if let env = ProcessInfo.processInfo.environment["NARADA_ROOT"], !env.isEmpty {
@@ -30,18 +153,11 @@ enum NaradaPaths {
         if let raw = ProcessInfo.processInfo.environment["NARADA_PORT"], let port = Int(raw), port > 0 {
             return port
         }
+        if let cfgPort = configValue("port"), let port = Int(cfgPort), port > 0 {
+            return port
+        }
         return 4040
     }
-
-    static var naradaHome: String {
-        if let env = ProcessInfo.processInfo.environment["NARADA_HOME"], !env.isEmpty {
-            return env
-        }
-        return "\(home)/.narada"
-    }
-
-    static var bridgeTokenPath: String { "\(naradaHome)/token" }
-    static var naradaCLIBinary: String { "\(home)/.local/bin/narada" }
 }
 
 enum ProjectStatus: String, CaseIterable {
@@ -97,8 +213,35 @@ struct ProjectItem: Identifiable, Equatable {
     let activeFocus: String
     let handoffTarget: String?
     let staleHandoff: Bool
+    var pendingApprovalId: String?
+    var isExecutorRunning: Bool
+
+    init(
+        id: String,
+        name: String,
+        status: ProjectStatus,
+        lastAgent: String,
+        lastUpdated: String,
+        activeFocus: String,
+        handoffTarget: String?,
+        staleHandoff: Bool,
+        pendingApprovalId: String? = nil,
+        isExecutorRunning: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.status = status
+        self.lastAgent = lastAgent
+        self.lastUpdated = lastUpdated
+        self.activeFocus = activeFocus
+        self.handoffTarget = handoffTarget
+        self.staleHandoff = staleHandoff
+        self.pendingApprovalId = pendingApprovalId
+        self.isExecutorRunning = isExecutorRunning
+    }
 
     var attentionRank: Int {
+        if pendingApprovalId != nil { return -1 }
         if status == .blocked { return 0 }
         if status == .needsReview { return 1 }
         if staleHandoff { return 2 }
@@ -107,10 +250,11 @@ struct ProjectItem: Identifiable, Equatable {
 
     // The canonical attention predicate used for rails, badges, and notifications
     var needsAttention: Bool {
-        status == .blocked || status == .needsReview || staleHandoff
+        pendingApprovalId != nil || status == .blocked || status == .needsReview || staleHandoff
     }
 
     var railColor: Color {
+        if pendingApprovalId != nil { return NaradaTheme.accent }
         if status == .blocked { return NaradaTheme.blocked }
         if status == .needsReview { return NaradaTheme.review }
         if staleHandoff { return NaradaTheme.planning }
