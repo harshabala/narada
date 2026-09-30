@@ -186,7 +186,6 @@ export function migrateLegacyVaultIfNeeded(
   writeConfig(
     {
       export_dir: icloudDocRoot,
-      obsidian_vault: icloudDocRoot,
     },
     env,
     home,

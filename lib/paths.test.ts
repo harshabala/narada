@@ -56,7 +56,7 @@ describe("resolveVault & paths.ts", () => {
     });
   });
 
-  test("migrated legacy iCloud vault resolves via config and sets obsidian_vault", () => {
+  test("migrated legacy iCloud vault resolves via config and does not set obsidian_vault", () => {
     const h = home();
     const icloudRoot = path.join(h, ICLOUD);
     fs.mkdirSync(path.join(icloudRoot, "My Projects"), { recursive: true });
@@ -64,7 +64,7 @@ describe("resolveVault & paths.ts", () => {
     const mig = migrateLegacyVaultIfNeeded({}, h);
     expect(mig).toEqual({ migrated: true, path: icloudRoot });
     expect(resolveVault({}, h)).toEqual({ path: icloudRoot, source: "config" });
-    expect(resolveObsidianVault({}, h)).toBe(icloudRoot);
+    expect(resolveObsidianVault({}, h)).toBeNull();
   });
 
   test("resolveObsidianVault checks OBSIDIAN_VAULT_PATH and config.obsidian_vault", () => {

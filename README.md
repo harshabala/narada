@@ -25,14 +25,14 @@ Rebuild the menubar app later with:
 
 ## First run
 
-Narada runs out of the box with its SQLite store (`~/.narada/narada.db`) and needs no external editor or cloud drive. Markdown projections are written to the first configured export location: `NARADA_EXPORT_DIR`, `config.toml` (`export_dir` / `obsidian_vault`), `OBSIDIAN_VAULT_PATH` (optional legacy alias), the iCloud Obsidian folder (if present), then `~/.narada/export`. `narada doctor` shows which source is active.
+Narada runs out of the box with its SQLite store (`~/.narada/narada.db`) and needs no external editor or cloud drive. Markdown projections are written to the first configured export location: `NARADA_EXPORT_DIR`, `config.toml` (`export_dir`), `OBSIDIAN_VAULT_PATH` (deprecated backward-compatible alias), an existing export folder (if present), then `~/.narada/export`. `narada doctor` shows which source is active. Optional integration with Obsidian is available via Settings or `narada export link`.
 
 ```bash
 cd ~/code/foo && narada init .     # writes .narada/project.toml, registers the project
 narada adopt ~/code/foo foo        # installs git + Claude session hooks
 narada discover --add              # or: find repos under ~ that have .narada/, AGENTS.md or CLAUDE.md
 narada projects                    # registry with root paths and status
-narada export link ~/Notes --yes   # optional: link a folder (or Obsidian vault) and project markdown
+narada export link ~/Notes --yes   # optional: link an export folder (or optional Obsidian vault) and project markdown
 ```
 
 `narada init <name> [goal]` (a name that is not a directory) initializes a tracked project directly in the store and export directory. An existing `.narada/project.toml` is never overwritten.
@@ -117,7 +117,7 @@ Every tool takes `project` explicitly. Writes also take `agent` and an optional 
 | `narada_post_event` | Append progress/blocked/needs_review/... | write |
 | `narada_open_issue` | Open an info/warn/error issue | write |
 | `narada_write_handoff` | Write the next agent's handoff | write |
-| `narada_search` | Search vault history | read |
+| `narada_search` | Search project export history | read |
 | `narada_snapshot` | Attach a screenshot to the timeline | write |
 
 The ten pre-1.1 tool names (`list_projects`, `init_project`, `get_project_context`, `log_progress`, `create_handoff`, `get_latest_handoff`, `archive_project`, `adopt_project`, `search_vault`, `add_snapshot`) still work and are listed last as "[deprecated: use narada_*]".

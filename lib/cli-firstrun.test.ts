@@ -54,7 +54,7 @@ describe("narada init <dir>", () => {
     const { vars } = env();
     const r = run(vars, ["init", "plain-name", "a goal"]);
     expect(r.status).toBe(0);
-    expect(r.stdout).toContain("initialized in Obsidian");
+    expect(r.stdout).toContain("initialized.");
     expect(fs.existsSync(path.join(vars.OBSIDIAN_VAULT_PATH!, "My Projects", "plain-name", "00-PRD.md"))).toBe(true);
   });
 

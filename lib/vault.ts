@@ -1477,7 +1477,7 @@ export async function runDoctor(opts: {
     const label = {
       env: "OBSIDIAN_VAULT_PATH",
       config: "config.toml",
-      icloud: "iCloud Obsidian folder",
+      icloud: "existing export folder",
       "export-dir": "NARADA_EXPORT_DIR",
       default: "default export dir",
     }[resolved.source];

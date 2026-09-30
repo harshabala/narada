@@ -104,7 +104,6 @@ describe("config.ts", () => {
     const loaded = loadConfig({}, legacyHome);
     expect(loaded).toEqual({
       export_dir: icloudRoot,
-      obsidian_vault: icloudRoot,
     });
     expect(fs.statSync(configPath({}, legacyHome)).mode & 0o777).toBe(0o600);
 
