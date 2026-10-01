@@ -1440,18 +1440,26 @@ struct AgentsTab: View {
                             Text(agent.name)
                                 .font(.system(size: 12, weight: .medium))
                                 .frame(width: 130, alignment: .leading)
-                            MetricChip(label: "CLI", value: agent.installed ? "Installed" : "Missing")
+                            MetricChip(
+                                label: "CLI",
+                                value: agent.installed ? "Installed" : "Missing",
+                                tint: agent.installed ? NaradaTheme.success : Color.secondary
+                            )
 
-                            let authLabel: String = {
+                            let (authLabel, authTint): (String, Color) = {
                                 switch agent.authStatus {
-                                case .yes: return "Ready"
-                                case .no: return "Not logged in"
-                                case .unknown: return "Can't verify"
+                                case .yes: return ("Ready", NaradaTheme.success)
+                                case .no: return ("Not logged in", NaradaTheme.warning)
+                                case .unknown: return ("Can't verify", NaradaTheme.info)
                                 }
                             }()
-                            MetricChip(label: "Auth", value: authLabel)
+                            MetricChip(label: "Auth", value: authLabel, tint: authTint)
 
-                            MetricChip(label: "MCP", value: agent.registered ? "Connected" : "Unregistered")
+                            MetricChip(
+                                label: "MCP",
+                                value: agent.registered ? "Connected" : "Unregistered",
+                                tint: agent.registered ? NaradaTheme.success : Color.secondary
+                            )
                             if let lastSeen = agent.lastSeen, !lastSeen.isEmpty {
                                 Text("Last seen \(relativeStamp(lastSeen))")
                                     .font(.system(size: 10))

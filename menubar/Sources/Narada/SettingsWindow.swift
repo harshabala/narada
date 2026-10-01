@@ -235,20 +235,12 @@ struct StorageSettingsSection: View {
                             projectStore.updateExportFolder(url.path)
                         }
                     }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(Color.primary.opacity(0.08)))
+                    .settingsCapsuleButton()
 
                     Button("Reveal in Finder") {
                         projectStore.openExportFolder()
                     }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(Color.primary.opacity(0.08)))
+                    .settingsCapsuleButton()
                 }
             }
 
@@ -338,23 +330,14 @@ struct AgentsSettingsSection: View {
                         let out = projectStore.runCLIOutput(["connect"])
                         setupSummary = out.output
                     }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(Color.primary.opacity(0.08)))
+                    .settingsCapsuleButton()
 
                     Button("Apply All Connections") {
                         projectStore.connectAgents()
                         let out = projectStore.runCLIOutput(["connect", "--status"])
                         setupSummary = out.output
                     }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(NaradaTheme.accent.opacity(0.15)))
-                    .foregroundStyle(NaradaTheme.accentInk)
+                    .settingsCapsuleButton(accent: true)
                 }
 
                 ScrollView {
@@ -378,21 +361,13 @@ struct AgentsSettingsSection: View {
                         let res = projectStore.runCLIOutput(["daemon", "install"])
                         setupSummary = res.output
                     }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(Color.primary.opacity(0.08)))
+                    .settingsCapsuleButton()
 
                     Button("Uninstall LaunchAgent") {
                         let res = projectStore.runCLIOutput(["daemon", "uninstall"])
                         setupSummary = res.output
                     }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(Color.primary.opacity(0.08)))
+                    .settingsCapsuleButton()
                 }
             }
         }
@@ -427,11 +402,7 @@ struct SecuritySettingsSection: View {
                         let res = projectStore.runCLIOutput(["token", "rotate"])
                         tokenRotatedMessage = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
                     }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(Color.primary.opacity(0.08)))
+                    .settingsCapsuleButton()
 
                     if let msg = tokenRotatedMessage {
                         Text(msg)
@@ -455,12 +426,7 @@ struct SecuritySettingsSection: View {
                             isRunningDoctor = false
                         }
                     }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(NaradaTheme.accent.opacity(0.12)))
-                    .foregroundStyle(NaradaTheme.accentInk)
+                    .settingsCapsuleButton(accent: true)
                     .disabled(isRunningDoctor)
                 }
 
@@ -494,5 +460,24 @@ struct SettingsGroup<Content: View>: View {
                 .foregroundStyle(.secondary)
             content()
         }
+    }
+}
+
+extension View {
+    func settingsCapsuleButton(accent: Bool = false) -> some View {
+        self
+            .buttonStyle(.plain)
+            .font(.system(size: 11, weight: .medium))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(
+                Capsule()
+                    .fill(accent ? NaradaTheme.accent.opacity(0.14) : Color.primary.opacity(0.08))
+            )
+            .overlay(
+                Capsule()
+                    .stroke(accent ? NaradaTheme.accent.opacity(0.3) : Color.primary.opacity(0.14), lineWidth: 1)
+            )
+            .foregroundStyle(accent ? NaradaTheme.accentInk : Color.primary)
     }
 }

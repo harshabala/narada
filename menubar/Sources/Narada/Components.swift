@@ -176,21 +176,26 @@ struct AttentionBadge: View {
 struct MetricChip: View {
     let label: String
     let value: String
+    var tint: Color? = nil
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 5) {
             Text(label)
                 .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(tint != nil ? tint!.opacity(0.85) : .secondary)
             Text(value)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(tint ?? .primary)
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
         .background(
             RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
-                .fill(Color.primary.opacity(0.05))
+                .fill(tint != nil ? tint!.opacity(0.12) : Color.primary.opacity(0.07))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                .stroke(tint != nil ? tint!.opacity(0.25) : Color.primary.opacity(0.12), lineWidth: 1)
         )
     }
 }
