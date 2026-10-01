@@ -222,11 +222,27 @@ struct ApprovalDTO: Codable, Identifiable, Equatable {
 
 struct ApprovalsResponse: Codable { let approvals: [ApprovalDTO] }
 
+public enum AgentAuthStatus: String, Codable, Equatable, Sendable {
+    case yes = "yes"
+    case no = "no"
+    case unknown = "unknown"
+
+    public var label: String {
+        switch self {
+        case .yes: return "Ready"
+        case .no: return "Not logged in"
+        case .unknown: return "Can't verify"
+        }
+    }
+}
+
 struct AgentStatusDTO: Codable, Identifiable, Equatable {
     let id: String
     let name: String
     let installed: Bool
     let authenticated: Bool
+    let authStatus: AgentAuthStatus
+    let fixCommand: String?
     let registered: Bool
     let lastSeen: String?
 
@@ -235,6 +251,8 @@ struct AgentStatusDTO: Codable, Identifiable, Equatable {
         name: String,
         installed: Bool,
         authenticated: Bool,
+        authStatus: AgentAuthStatus? = nil,
+        fixCommand: String? = nil,
         registered: Bool,
         lastSeen: String? = nil
     ) {
@@ -242,12 +260,17 @@ struct AgentStatusDTO: Codable, Identifiable, Equatable {
         self.name = name
         self.installed = installed
         self.authenticated = authenticated
+        self.authStatus = authStatus ?? (authenticated ? .yes : .unknown)
+        self.fixCommand = fixCommand
         self.registered = registered
         self.lastSeen = lastSeen
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, agent, name, installed, authenticated, registered
+        case authStatus
+        case auth
+        case fixCommand
         case lastSeen = "last_seen"
         case lastSeenCamel = "lastSeen"
         case lastMcpCall = "last_mcp_call"
@@ -262,7 +285,21 @@ struct AgentStatusDTO: Codable, Identifiable, Equatable {
         id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? rawName.lowercased()
         name = rawName
         installed = (try? c.decodeIfPresent(Bool.self, forKey: .installed)) ?? false
-        authenticated = (try? c.decodeIfPresent(Bool.self, forKey: .authenticated)) ?? false
+
+        let rawAuthStr = (try? c.decodeIfPresent(String.self, forKey: .authStatus))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .auth))
+        if let raw = rawAuthStr?.lowercased(), let parsed = AgentAuthStatus(rawValue: raw) {
+            authStatus = parsed
+            authenticated = (parsed == .yes)
+        } else if let authBool = try? c.decodeIfPresent(Bool.self, forKey: .authenticated) {
+            authenticated = authBool
+            authStatus = authBool ? .yes : .no
+        } else {
+            authenticated = false
+            authStatus = .unknown
+        }
+
+        fixCommand = try? c.decodeIfPresent(String.self, forKey: .fixCommand)
         registered = (try? c.decodeIfPresent(Bool.self, forKey: .registered)) ?? false
         lastSeen = (try? c.decodeIfPresent(String.self, forKey: .lastSeen))
             ?? (try? c.decodeIfPresent(String.self, forKey: .lastSeenCamel))
@@ -275,6 +312,8 @@ struct AgentStatusDTO: Codable, Identifiable, Equatable {
         try c.encode(name, forKey: .name)
         try c.encode(installed, forKey: .installed)
         try c.encode(authenticated, forKey: .authenticated)
+        try c.encode(authStatus.rawValue, forKey: .authStatus)
+        try c.encodeIfPresent(fixCommand, forKey: .fixCommand)
         try c.encode(registered, forKey: .registered)
         try c.encodeIfPresent(lastSeen, forKey: .lastSeen)
     }
@@ -505,6 +544,42 @@ final class BridgeClient {
         }
         guard (200..<300).contains(http.statusCode) else {
             throw BridgeError.http(http.statusCode)
+        }
+    }
+
+    func createTask(project: String, title: String) async throws -> String {
+        guard let token = currentToken() else { throw BridgeError.noToken }
+        let payload: [String: Any] = ["project": project, "title": title]
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        let req = makeRequest(path: "/api/tasks", method: "POST", body: body, token: token)
+        let (data, response) = try await session.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw BridgeError.http((response as? HTTPURLResponse)?.statusCode ?? 500)
+        }
+        struct TaskCreateRes: Codable { let taskId: String }
+        return try JSONDecoder().decode(TaskCreateRes.self, from: data).taskId
+    }
+
+    func completeTask(project: String, taskId: String) async throws {
+        guard let token = currentToken() else { throw BridgeError.noToken }
+        let payload: [String: Any] = ["project": project, "taskId": taskId]
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        let req = makeRequest(path: "/api/tasks/complete", method: "POST", body: body, token: token)
+        let (_, response) = try await session.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw BridgeError.http((response as? HTTPURLResponse)?.statusCode ?? 500)
+        }
+    }
+
+    func setGoalCheck(project: String, check: String, description: String? = nil, runNow: Bool = false) async throws {
+        guard let token = currentToken() else { throw BridgeError.noToken }
+        var dict: [String: Any] = ["project": project, "check": check, "runNow": runNow]
+        if let description { dict["description"] = description }
+        let body = try JSONSerialization.data(withJSONObject: dict)
+        let req = makeRequest(path: "/api/goal", method: "POST", body: body, token: token)
+        let (_, response) = try await session.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw BridgeError.http((response as? HTTPURLResponse)?.statusCode ?? 500)
         }
     }
 

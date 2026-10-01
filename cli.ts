@@ -3,7 +3,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { resolveBunBin } from "./lib/config.ts";
 import { importVault } from "./lib/importer.ts";
-import { initRepoProject, looksLikePath } from "./lib/project.ts";
+import { initRepoProject, looksLikePath, readProjectToml, writeProjectToml } from "./lib/project.ts";
+import { readGoal, runGoalCheck } from "./lib/goal.ts";
 import { ClaimConflictError, EVENT_TYPES, type EventType, openStore } from "./lib/store.ts";
 import {
   DEFAULT_VAULT_PATH,
@@ -298,13 +299,75 @@ function handleEvents(rawArgs: string[]): void {
 
 function handleTask(rawArgs: string[]): void {
   const { positional } = parseFlags(rawArgs.slice(1));
-  if (positional[0] !== "add") {
-    console.error("Usage: narada task add <name> <title>");
-    process.exit(1);
+  const sub = positional[0];
+  if (sub === "add") {
+    const project = need(positional[1], "narada task add <name> <title>");
+    const title = need(positional.slice(2).join(" "), "narada task add <name> <title>");
+    console.log(openStore().createTask(project, title));
+    return;
   }
-  const project = need(positional[1], "narada task add <name> <title>");
-  const title = need(positional.slice(2).join(" "), "narada task add <name> <title>");
-  console.log(openStore().createTask(project, title));
+  if (sub === "complete" || sub === "done") {
+    const project = need(positional[1], "narada task complete <name> <task-id>");
+    const taskId = need(positional[2], "narada task complete <name> <task-id>");
+    openStore().completeTask(project, taskId);
+    console.log(`Task ${taskId} marked done.`);
+    return;
+  }
+  console.error("Usage: narada task <add|complete> <name> [args]");
+  process.exit(1);
+}
+
+async function handleGoal(rawArgs: string[]): Promise<void> {
+  const { positional, flags } = parseFlags(rawArgs.slice(1));
+  const sub = positional[0];
+  if (sub === "set") {
+    const project = need(positional[1], "narada goal set <name> <check-command>");
+    const check = need(positional.slice(2).join(" "), "narada goal set <name> <check-command>");
+    const store = openStore();
+    const p = store.getProject(project);
+    if (!p?.rootPath) {
+      console.error(`Project "${project}" is not registered or has no repo root.`);
+      process.exit(1);
+    }
+    const toml = readProjectToml(p.rootPath) ?? { id: project, name: project };
+    const desc = flags.description ? String(flags.description) : toml.goal?.description;
+    toml.goal = { ...toml.goal, check, ...(desc ? { description: desc } : {}) };
+    writeProjectToml(p.rootPath, toml, { overwrite: true });
+    console.log(`Goal check command updated for "${project}": ${check}`);
+    return;
+  }
+  if (sub === "check" || sub === "run") {
+    const project = need(positional[1], "narada goal check <name>");
+    const store = openStore();
+    const p = store.getProject(project);
+    if (!p?.rootPath) {
+      console.error(`Project "${project}" is not registered or has no repo root.`);
+      process.exit(1);
+    }
+    const goalCfg = readGoal(p.rootPath);
+    if (!goalCfg.check) {
+      console.error(`No goal check command configured for "${project}".`);
+      process.exit(1);
+    }
+    const res = await runGoalCheck(goalCfg.check, p.rootPath);
+    store.appendEvent({
+      project,
+      actor: "human",
+      type: "goal_check",
+      summary: res.passed ? "Goal check passed" : `Goal check failed: exit ${res.exitCode}`,
+      payload: { ...res },
+    });
+    if (res.passed) {
+      console.log(`✓ Goal check passed`);
+    } else {
+      console.error(`✗ Goal check failed (exit code ${res.exitCode}):`);
+      if (res.tail) console.error(res.tail);
+      process.exit(1);
+    }
+    return;
+  }
+  console.error("Usage: narada goal <set|check> <name> [args]");
+  process.exit(1);
 }
 
 function handleTasks(rawArgs: string[]): void {
@@ -436,6 +499,8 @@ async function main() {
       handleTask(rawArgs);
     } else if (command === "tasks") {
       handleTasks(rawArgs);
+    } else if (command === "goal") {
+      await handleGoal(rawArgs);
     } else if (command === "claim") {
       handleClaim(rawArgs);
     } else if (command === "heartbeat") {

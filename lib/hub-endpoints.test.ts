@@ -80,3 +80,61 @@ describe("GET /api/issues", () => {
     expect((await fetch(`${BASE}/api/issues?status=weird`, { headers: auth })).status).toBe(400);
   });
 });
+
+describe("POST /api/tasks & /api/tasks/complete", () => {
+  test("creates a task and marks it done", async () => {
+    const createRes = await fetch(`${BASE}/api/tasks`, {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ project: "hub-a", title: "New inline task" }),
+    });
+    expect(createRes.status).toBe(200);
+    const createBody: any = await createRes.json();
+    expect(createBody.ok).toBe(true);
+    expect(typeof createBody.taskId).toBe("string");
+
+    const completeRes = await fetch(`${BASE}/api/tasks/complete`, {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ project: "hub-a", taskId: createBody.taskId }),
+    });
+    expect(completeRes.status).toBe(200);
+    const completeBody: any = await completeRes.json();
+    expect(completeBody.ok).toBe(true);
+
+    const listRes = await fetch(`${BASE}/api/tasks?project=hub-a`, { headers: auth });
+    const listBody: any = await listRes.json();
+    const found = listBody.tasks.find((t: any) => t.id === createBody.taskId);
+    expect(found).toBeDefined();
+    expect(found.status).toBe("done");
+  });
+});
+
+describe("GET & POST /api/goal", () => {
+  test("sets goal check and runs check", async () => {
+    const projDir = path.join(home, "my-repo");
+    fs.mkdirSync(path.join(projDir, ".narada"), { recursive: true });
+    fs.writeFileSync(path.join(projDir, ".narada", "project.toml"), `id = "hub-goal-proj"\nname = "Hub Goal"\n`);
+    const store = new Store(dbPath);
+    store.registerProject("hub-goal-proj", projDir);
+    store.close();
+
+    const setRes = await fetch(`${BASE}/api/goal`, {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ project: "hub-goal-proj", check: "echo PASS", description: "All tests pass", runNow: true }),
+    });
+    expect(setRes.status).toBe(200);
+    const setBody: any = await setRes.json();
+    expect(setBody.ok).toBe(true);
+    expect(setBody.goal.check).toBe("echo PASS");
+    expect(setBody.checkResult.passed).toBe(true);
+
+    const getRes = await fetch(`${BASE}/api/goal?project=hub-goal-proj`, { headers: auth });
+    expect(getRes.status).toBe(200);
+    const getBody: any = await getRes.json();
+    expect(getBody.ok).toBe(true);
+    expect(getBody.goal.check).toBe("echo PASS");
+  });
+});
+

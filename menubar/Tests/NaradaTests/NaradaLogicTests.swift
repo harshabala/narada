@@ -311,4 +311,135 @@ final class NaradaLogicTests: XCTestCase {
         let tenMinsAgo = now.addingTimeInterval(-600)
         XCTAssertEqual(relativeStamp(tenMinsAgo), "10m ago")
     }
+
+    // MARK: - 8. G1 & G2 Auth Truth, Fallback & Dispatch Gating
+
+    func testAgentStatusDTODecodesAllThreeAuthStates() throws {
+        let json = """
+        [
+            {
+                "id": "codex",
+                "name": "Codex",
+                "installed": true,
+                "authenticated": true,
+                "authStatus": "yes",
+                "registered": true
+            },
+            {
+                "id": "claude",
+                "name": "Claude Code",
+                "installed": true,
+                "authenticated": false,
+                "authStatus": "no",
+                "fixCommand": "claude /login",
+                "registered": true
+            },
+            {
+                "id": "grok",
+                "name": "Grok",
+                "installed": true,
+                "authenticated": false,
+                "authStatus": "unknown",
+                "registered": false
+            }
+        ]
+        """.data(using: .utf8)!
+
+        let decoded = try JSONDecoder().decode([AgentStatusDTO].self, from: json)
+        XCTAssertEqual(decoded.count, 3)
+
+        XCTAssertEqual(decoded[0].id, "codex")
+        XCTAssertEqual(decoded[0].authStatus, .yes)
+        XCTAssertTrue(decoded[0].authenticated)
+        XCTAssertNil(decoded[0].fixCommand)
+
+        XCTAssertEqual(decoded[1].id, "claude")
+        XCTAssertEqual(decoded[1].authStatus, .no)
+        XCTAssertFalse(decoded[1].authenticated)
+        XCTAssertEqual(decoded[1].fixCommand, "claude /login")
+
+        XCTAssertEqual(decoded[2].id, "grok")
+        XCTAssertEqual(decoded[2].authStatus, .unknown)
+        XCTAssertFalse(decoded[2].authenticated)
+        XCTAssertNil(decoded[2].fixCommand)
+    }
+
+    func testFallbackAgentStatusesNeverYieldsYes() {
+        let fallbacks = HubStore.fallbackAgentStatuses()
+        XCTAssertEqual(fallbacks.count, 4)
+        for agent in fallbacks {
+            XCTAssertEqual(agent.authStatus, .unknown, "Agent \(agent.id) must be .unknown in fallback")
+            XCTAssertNotEqual(agent.authStatus, .yes, "Agent \(agent.id) must never be .yes in fallback")
+            XCTAssertFalse(agent.authenticated, "Agent \(agent.id) must never have authenticated == true in fallback")
+        }
+    }
+
+    func testDispatchReadinessGating() {
+        let codexReady = AgentStatusDTO(id: "codex", name: "Codex", installed: true, authenticated: true, authStatus: .yes, registered: true)
+        let claudeUnauthed = AgentStatusDTO(id: "claude", name: "Claude Code", installed: true, authenticated: false, authStatus: .no, fixCommand: "claude /login", registered: true)
+        let grokUnknown = AgentStatusDTO(id: "grok", name: "Grok", installed: true, authenticated: false, authStatus: .unknown, registered: true)
+        let missingAgent = AgentStatusDTO(id: "agy", name: "Antigravity", installed: false, authenticated: false, authStatus: .unknown, registered: false)
+
+        // 1. No project selected -> not allowed
+        let noProject = DispatchSection.evaluateReadiness(selectedProject: nil, hasLiveClaim: false, executorStatus: codexReady)
+        XCTAssertFalse(noProject.isAllowed)
+
+        // 2. Active claim live -> not allowed
+        let liveClaim = DispatchSection.evaluateReadiness(selectedProject: "Proj", hasLiveClaim: true, executorStatus: codexReady)
+        XCTAssertFalse(liveClaim.isAllowed)
+
+        // 3. Agent not installed -> not allowed with fixCommand
+        let uninstalled = DispatchSection.evaluateReadiness(selectedProject: "Proj", hasLiveClaim: false, executorStatus: missingAgent)
+        XCTAssertFalse(uninstalled.isAllowed)
+
+        // 4. Agent not logged in (.no) -> not allowed with fix command
+        let notLoggedIn = DispatchSection.evaluateReadiness(selectedProject: "Proj", hasLiveClaim: false, executorStatus: claudeUnauthed)
+        XCTAssertFalse(notLoggedIn.isAllowed)
+        if case .notReady(let reason, let fixCmd) = notLoggedIn {
+            XCTAssertTrue(reason.contains("not logged in"))
+            XCTAssertEqual(fixCmd, "claude /login")
+        } else {
+            XCTFail("Expected .notReady for unauthed agent")
+        }
+
+        // 5. Agent auth unknown (.unknown) -> allowed with note
+        let unknown = DispatchSection.evaluateReadiness(selectedProject: "Proj", hasLiveClaim: false, executorStatus: grokUnknown)
+        XCTAssertTrue(unknown.isAllowed)
+        if case .unknown(let note) = unknown {
+            XCTAssertTrue(note.contains("Auth status unknown"))
+        } else {
+            XCTFail("Expected .unknown for unknown agent")
+        }
+
+        // 6. Agent ready (.yes) -> allowed
+        let ready = DispatchSection.evaluateReadiness(selectedProject: "Proj", hasLiveClaim: false, executorStatus: codexReady)
+        XCTAssertTrue(ready.isAllowed)
+        XCTAssertEqual(ready, .ready)
+    }
+
+    @MainActor
+    func testDispatchReceivesEventsInOrder() {
+        let client = BridgeClient()
+        let store = HubStore(client: client)
+        store.selectedProject = "Demo"
+        store.isDispatching = true
+
+        let windowController = HubWindowController(projectStore: ProjectStore(), store: store)
+
+        let ev1 = StoreEvent(id: 101, ts: "2026-09-30T10:00:00Z", project: "Demo", actor: "claude", type: "progress", summary: "Reading codebase")
+        let ev2 = StoreEvent(id: 102, ts: "2026-09-30T10:00:01Z", project: "Demo", actor: "claude", type: "artifact", summary: "Wrote fix in HubWindow.swift")
+        let ev3 = StoreEvent(id: 103, ts: "2026-09-30T10:00:02Z", project: "Demo", actor: "claude", type: "needs_review", summary: "Ready for user verification")
+
+        windowController.ingest(storeEvent: ev1)
+        XCTAssertEqual(store.dispatchCurrentActivity, "Reading codebase")
+
+        windowController.ingest(storeEvent: ev2)
+        XCTAssertEqual(store.dispatchCurrentActivity, "Wrote fix in HubWindow.swift")
+
+        windowController.ingest(storeEvent: ev3)
+        XCTAssertEqual(store.dispatchCurrentActivity, "Ready for user verification")
+
+        XCTAssertEqual(store.events.count, 3)
+        XCTAssertEqual(store.events.map(\.id), [103, 102, 101])
+    }
 }
