@@ -420,11 +420,10 @@ final class NaradaLogicTests: XCTestCase {
     @MainActor
     func testDispatchReceivesEventsInOrder() {
         let client = BridgeClient()
-        let store = HubStore(client: client)
+        let windowController = HubWindowController(projectStore: ProjectStore(), client: client)
+        let store = windowController.hubStore
         store.selectedProject = "Demo"
         store.isDispatching = true
-
-        let windowController = HubWindowController(projectStore: ProjectStore(), store: store)
 
         let ev1 = StoreEvent(id: 101, ts: "2026-09-30T10:00:00Z", project: "Demo", actor: "claude", type: "progress", summary: "Reading codebase")
         let ev2 = StoreEvent(id: 102, ts: "2026-09-30T10:00:01Z", project: "Demo", actor: "claude", type: "artifact", summary: "Wrote fix in HubWindow.swift")

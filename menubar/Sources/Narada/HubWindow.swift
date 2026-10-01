@@ -1952,7 +1952,7 @@ struct DispatchSection: View {
 /// popover; owns one HubStore (and the SSE bridge) per app run.
 @MainActor
 final class HubWindowController: NSWindowController, NSWindowDelegate {
-    private let hubStore: HubStore
+    let hubStore: HubStore
     private let streamBridge = HubStreamBridge()
 
     init(projectStore: ProjectStore, client: BridgeClient) {
