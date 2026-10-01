@@ -779,13 +779,14 @@ final class ProjectStore: ObservableObject {
     }
 
     func applyAppearance() {
+        guard let app = NSApp else { return }
         switch appearanceMode {
         case .system:
-            NSApp.appearance = nil
+            app.appearance = nil
         case .light, .parchment:
-            NSApp.appearance = NSAppearance(named: .aqua)
+            app.appearance = NSAppearance(named: .aqua)
         case .dark:
-            NSApp.appearance = NSAppearance(named: .darkAqua)
+            app.appearance = NSAppearance(named: .darkAqua)
         }
     }
 }

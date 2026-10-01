@@ -389,6 +389,29 @@ final class HubStore: ObservableObject {
         }
     }
 
+    func ingest(storeEvent: StoreEvent) {
+        guard selectedProject == storeEvent.project else { return }
+        if isDispatching {
+            let t = storeEvent.type
+            if t == "progress" || t == "artifact" || t == "needs_review" || t == "task" || t == "done" || t == "goal_check" || t == "handoff" {
+                dispatchCurrentActivity = storeEvent.summary
+            }
+        }
+        let animate = eventBatcher.shouldAnimate(at: Date())
+        let insertBlock = {
+            self.events.insert(storeEvent, at: 0)
+            if self.events.count > 1000 {
+                self.events.removeLast(self.events.count - 1000)
+            }
+            self.highlightedEventId = storeEvent.id
+        }
+        if animate {
+            withAnimation(Motion.animation(.panel), insertBlock)
+        } else {
+            insertBlock()
+        }
+    }
+
     private nonisolated static func executeDispatch(
         binary: String,
         project: String,
@@ -2013,25 +2036,6 @@ final class HubWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func ingest(storeEvent: StoreEvent) {
-        guard hubStore.selectedProject == storeEvent.project else { return }
-        if hubStore.isDispatching {
-            let t = storeEvent.type
-            if t == "progress" || t == "artifact" || t == "needs_review" || t == "task" || t == "done" || t == "goal_check" || t == "handoff" {
-                hubStore.dispatchCurrentActivity = storeEvent.summary
-            }
-        }
-        let animate = hubStore.eventBatcher.shouldAnimate(at: Date())
-        let insertBlock = {
-            self.hubStore.events.insert(storeEvent, at: 0)
-            if self.hubStore.events.count > 1000 {
-                self.hubStore.events.removeLast(self.hubStore.events.count - 1000)
-            }
-            self.hubStore.highlightedEventId = storeEvent.id
-        }
-        if animate {
-            withAnimation(Motion.animation(.panel), insertBlock)
-        } else {
-            insertBlock()
-        }
+        hubStore.ingest(storeEvent: storeEvent)
     }
 }
