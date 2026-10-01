@@ -11,6 +11,8 @@ enum NaradaTheme {
     static let blocked = Color(hex: 0xC23B3B)
     static let review = Color(hex: 0x6B6FA8)
     static let planning = Color(hex: 0xC08A4A)
+    static let warning = planning
+    static let info = review
 
     // Light mode inks (≥ 4.5:1 on #F7F1EA)
     static let planningInk = Color(hex: 0x7A4E20)     // 6.37:1

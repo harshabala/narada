@@ -202,15 +202,19 @@ struct StateView: View {
                                     .foregroundStyle(step.completed ? .secondary : .primary)
                                 Spacer(minLength: 8)
                                 if !step.completed {
-                                    Button(step.actionTitle) {
+                                    Button(action: {
                                         if let onStepAction {
                                             onStepAction(step.id)
                                         } else {
                                             onPrimaryAction?()
                                         }
+                                    }) {
+                                        Text(step.actionTitle)
+                                            .font(.system(size: 11, weight: .medium))
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 5)
                                     }
                                     .buttonStyle(NaradaActionStyle(kind: .secondary))
-                                    .font(.system(size: 11, weight: .medium))
                                 }
                             }
                         }
