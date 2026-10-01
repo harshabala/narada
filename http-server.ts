@@ -15,6 +15,8 @@ import {
   reindexQmd,
   searchVault,
 } from "./lib/vault.ts";
+import { readGoal, runGoalCheck } from "./lib/goal.ts";
+import { readProjectToml, writeProjectToml } from "./lib/project.ts";
 import {
   HumanTokenVerifier,
   PROJECT_NAME_RE,
@@ -365,6 +367,69 @@ async function route(req: Request): Promise<Response> {
         const project = url.searchParams.get("project") || "";
         if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid or missing 'project' query parameter" }, 400);
         return json({ tasks: openStore().listTasks(project) });
+      }
+
+      if (pathname === "/api/tasks" && req.method === "POST") {
+        const body = (await req.json()) as Record<string, any>;
+        const project = String(body?.project ?? body?.projectName ?? "");
+        const title = String(body?.title ?? body?.task ?? "");
+        if (!PROJECT_NAME_RE.test(project) || !title.trim()) {
+          return json({ error: "Missing or invalid 'project' or 'title'" }, 400);
+        }
+        const taskId = openStore().createTask(project, title.trim());
+        return json({ ok: true, taskId, id: taskId });
+      }
+
+      if (pathname === "/api/tasks/complete" && req.method === "POST") {
+        const body = (await req.json()) as Record<string, any>;
+        const project = String(body?.project ?? "");
+        const taskId = String(body?.taskId ?? body?.id ?? "");
+        if (!PROJECT_NAME_RE.test(project) || !taskId) {
+          return json({ error: "Missing or invalid 'project' or 'taskId'" }, 400);
+        }
+        openStore().completeTask(project, taskId);
+        return json({ ok: true, taskId });
+      }
+
+      if (pathname === "/api/goal" && req.method === "GET") {
+        const project = url.searchParams.get("project") || "";
+        if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid 'project' query parameter" }, 400);
+        const store = openStore();
+        const p = store.getProject(project);
+        if (!p?.rootPath) return json({ ok: true, goal: null });
+        const goal = readGoal(p.rootPath);
+        return json({ ok: true, goal });
+      }
+
+      if (pathname === "/api/goal" && req.method === "POST") {
+        const body = (await req.json()) as Record<string, any>;
+        const project = String(body?.project ?? "");
+        const checkCmd = body?.check !== undefined ? String(body.check) : (body?.goalCmd !== undefined ? String(body.goalCmd) : undefined);
+        const description = body?.description !== undefined ? String(body.description) : undefined;
+        if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid 'project'" }, 400);
+        const store = openStore();
+        const p = store.getProject(project);
+        if (p?.rootPath) {
+          const toml = readProjectToml(p.rootPath) ?? { id: project, name: project };
+          toml.goal = {
+            ...toml.goal,
+            ...(checkCmd !== undefined ? { check: checkCmd } : {}),
+            ...(description !== undefined ? { description } : {}),
+          };
+          writeProjectToml(p.rootPath, toml, { overwrite: true });
+        }
+        let checkResult: any = null;
+        if (body?.runNow && checkCmd && p?.rootPath) {
+          checkResult = await runGoalCheck(checkCmd, p.rootPath);
+          store.appendEvent({
+            project,
+            actor: "human",
+            type: "goal_check",
+            summary: checkResult.passed ? "Goal check passed" : `Goal check failed: exit ${checkResult.exitCode}`,
+            payload: { ...checkResult },
+          });
+        }
+        return json({ ok: true, goal: { check: checkCmd, description }, checkResult });
       }
 
       if (pathname === "/api/issues" && req.method === "GET") {

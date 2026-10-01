@@ -553,6 +553,22 @@ export class Store {
     return id;
   }
 
+  completeTask(project: string, taskId: string, actor: string = "human"): void {
+    assertProject(project);
+    this.tx(() => {
+      const row = this.db.query("SELECT * FROM tasks WHERE id = ? AND project = ?").get(taskId, project) as any;
+      if (!row) throw new Error(`Task "${taskId}" does not exist in project "${project}".`);
+      this.db.query("UPDATE tasks SET status = 'done', claim_id = NULL, claim_owner = NULL, claim_until = NULL WHERE id = ?").run(taskId);
+      this.appendEvent({
+        project,
+        actor,
+        type: "done",
+        summary: row.title,
+        payload: { task_id: taskId },
+      });
+    });
+  }
+
   listTasks(project: string): TaskRow[] {
     assertProject(project);
     this.sweepExpired(project);

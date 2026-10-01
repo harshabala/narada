@@ -74,6 +74,7 @@ final class HubStore: ObservableObject {
     private var refreshTimer: Timer?
     private var tickTimer: Timer?
     private var dispatchTimer: Timer?
+    private var dispatchEventPollTask: Task<Void, Never>?
     private var activeDispatchProcess: Process?
     var eventBatcher = EventAnimationBatcher(windowSeconds: 0.25)
 
@@ -102,6 +103,7 @@ final class HubStore: ObservableObject {
         refreshTimer?.invalidate()
         tickTimer?.invalidate()
         dispatchTimer?.invalidate()
+        dispatchEventPollTask?.cancel()
         activeDispatchProcess?.terminate()
     }
 
@@ -221,6 +223,42 @@ final class HubStore: ObservableObject {
         }
     }
 
+    func createTask(title: String) {
+        guard let project = selectedProject, !title.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        Task {
+            do {
+                _ = try await client.createTask(project: project, title: title.trimmingCharacters(in: .whitespaces))
+                await refreshAll()
+            } catch {
+                lastError = "Failed to create task: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func completeTask(taskId: String) {
+        guard let project = selectedProject else { return }
+        Task {
+            do {
+                try await client.completeTask(project: project, taskId: taskId)
+                await refreshAll()
+            } catch {
+                lastError = "Failed to complete task: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func setGoalCheck(check: String, description: String? = nil, runNow: Bool = false) {
+        guard let project = selectedProject else { return }
+        Task {
+            do {
+                try await client.setGoalCheck(project: project, check: check, description: description, runNow: runNow)
+                await refreshAll()
+            } catch {
+                lastError = "Failed to set goal check: \(error.localizedDescription)"
+            }
+        }
+    }
+
     /// The most recent goal_check event, if any.
     var lastGoalCheck: StoreEvent? {
         events.first { $0.type == "goal_check" }
@@ -252,6 +290,31 @@ final class HubStore: ObservableObject {
             }
         }
 
+        // Live stream/polling of store events during the run
+        let projName = project
+        var lastSeenId = events.first?.id ?? 0
+        dispatchEventPollTask?.cancel()
+        dispatchEventPollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                guard let self, self.isDispatching else { break }
+                if let newEvents = try? await self.client.storeEvents(project: projName, since: lastSeenId, limit: 20) {
+                    if !newEvents.isEmpty {
+                        for ev in newEvents.sorted(by: { $0.id < $1.id }) {
+                            lastSeenId = max(lastSeenId, ev.id)
+                            let t = ev.type
+                            if t == "progress" || t == "artifact" || t == "needs_review" || t == "task" || t == "done" || t == "goal_check" || t == "handoff" {
+                                self.dispatchCurrentActivity = ev.summary
+                            }
+                            if !self.events.contains(where: { $0.id == ev.id }) {
+                                self.events.insert(ev, at: 0)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         Task.detached { [weak self] in
             let (outcome, historyItem) = Self.executeDispatch(
                 binary: binary,
@@ -272,6 +335,8 @@ final class HubStore: ObservableObject {
             await MainActor.run {
                 self.dispatchTimer?.invalidate()
                 self.dispatchTimer = nil
+                self.dispatchEventPollTask?.cancel()
+                self.dispatchEventPollTask = nil
                 self.activeDispatchProcess = nil
                 withAnimation(Motion.animation(.state)) {
                     self.isDispatching = false
@@ -292,6 +357,8 @@ final class HubStore: ObservableObject {
         activeDispatchProcess = nil
         dispatchTimer?.invalidate()
         dispatchTimer = nil
+        dispatchEventPollTask?.cancel()
+        dispatchEventPollTask = nil
         let duration = max(0.1, dispatchElapsedSeconds)
         let outcome = DispatchOutcome(
             ok: false,
@@ -319,6 +386,29 @@ final class HubStore: ObservableObject {
             self.isDispatching = false
             self.dispatchOutcome = outcome
             self.dispatchCurrentActivity = nil
+        }
+    }
+
+    func ingest(storeEvent: StoreEvent) {
+        guard selectedProject == storeEvent.project else { return }
+        if isDispatching {
+            let t = storeEvent.type
+            if t == "progress" || t == "artifact" || t == "needs_review" || t == "task" || t == "done" || t == "goal_check" || t == "handoff" {
+                dispatchCurrentActivity = storeEvent.summary
+            }
+        }
+        let animate = eventBatcher.shouldAnimate(at: Date())
+        let insertBlock = {
+            self.events.insert(storeEvent, at: 0)
+            if self.events.count > 1000 {
+                self.events.removeLast(self.events.count - 1000)
+            }
+            self.highlightedEventId = storeEvent.id
+        }
+        if animate {
+            withAnimation(Motion.animation(.panel), insertBlock)
+        } else {
+            insertBlock()
         }
     }
 
@@ -551,6 +641,62 @@ final class HubStore: ObservableObject {
         )
     }
 
+    nonisolated static func fallbackAgentStatuses() -> [AgentStatusDTO] {
+        let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
+        let searchDirs = NaradaPaths.defaultSearchDirs
+        let claudeConfig = (try? String(contentsOfFile: "\(home)/.claude.json", encoding: .utf8)) ?? ""
+        let grokConfig = (try? String(contentsOfFile: "\(home)/.grok/config.toml", encoding: .utf8)) ?? ""
+        let codexConfig = (try? String(contentsOfFile: "\(home)/.codex/config.toml", encoding: .utf8)) ?? ""
+
+        func hasBinary(_ name: String) -> Bool {
+            searchDirs.contains { FileManager.default.isExecutableFile(atPath: "\($0)/\(name)") }
+        }
+
+        // The fallback must return .unknown, NEVER .yes or authenticated == true!
+        return [
+            AgentStatusDTO(
+                id: "claude",
+                name: "Claude Code",
+                installed: hasBinary("claude"),
+                authenticated: false,
+                authStatus: .unknown,
+                fixCommand: "claude /login",
+                registered: claudeConfig.contains("narada"),
+                lastSeen: nil
+            ),
+            AgentStatusDTO(
+                id: "codex",
+                name: "Codex",
+                installed: hasBinary("codex"),
+                authenticated: false,
+                authStatus: .unknown,
+                fixCommand: "codex login",
+                registered: codexConfig.contains("narada"),
+                lastSeen: nil
+            ),
+            AgentStatusDTO(
+                id: "grok",
+                name: "Grok",
+                installed: hasBinary("grok"),
+                authenticated: false,
+                authStatus: .unknown,
+                fixCommand: nil,
+                registered: grokConfig.contains("narada"),
+                lastSeen: nil
+            ),
+            AgentStatusDTO(
+                id: "agy",
+                name: "Antigravity (agy)",
+                installed: hasBinary("agy"),
+                authenticated: false,
+                authStatus: .unknown,
+                fixCommand: nil,
+                registered: false,
+                lastSeen: nil
+            ),
+        ]
+    }
+
     private nonisolated static func loadAgentStatuses(binary: String) -> [AgentStatusDTO] {
         if FileManager.default.isExecutableFile(atPath: binary) {
             let proc = Process()
@@ -576,50 +722,7 @@ final class HubStore: ObservableObject {
                 }
             }
         }
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let searchDirs = NaradaPaths.defaultSearchDirs
-        let claudeConfig = (try? String(contentsOfFile: "\(home)/.claude.json", encoding: .utf8)) ?? ""
-        let grokConfig = (try? String(contentsOfFile: "\(home)/.grok/config.toml", encoding: .utf8)) ?? ""
-        let codexConfig = (try? String(contentsOfFile: "\(home)/.codex/config.toml", encoding: .utf8)) ?? ""
-
-        func hasBinary(_ name: String) -> Bool {
-            searchDirs.contains { FileManager.default.isExecutableFile(atPath: "\($0)/\(name)") }
-        }
-
-        return [
-            AgentStatusDTO(
-                id: "claude",
-                name: "Claude Code",
-                installed: hasBinary("claude"),
-                authenticated: FileManager.default.fileExists(atPath: "\(home)/.claude"),
-                registered: claudeConfig.contains("narada"),
-                lastSeen: nil
-            ),
-            AgentStatusDTO(
-                id: "codex",
-                name: "Codex",
-                installed: hasBinary("codex"),
-                authenticated: FileManager.default.fileExists(atPath: "\(home)/.codex"),
-                registered: codexConfig.contains("narada"),
-                lastSeen: nil
-            ),
-            AgentStatusDTO(
-                id: "grok",
-                name: "Grok",
-                installed: hasBinary("grok"),
-                authenticated: !grokConfig.isEmpty,
-                registered: grokConfig.contains("narada"),
-                lastSeen: nil
-            ),
-            AgentStatusDTO(
-                id: "agy",
-                name: "Antigravity (agy)",
-                installed: hasBinary("agy"),
-                authenticated: hasBinary("agy"),
-                registered: false,
-                lastSeen: nil
-            ),
-        ]
+        return fallbackAgentStatuses()
     }
 }
 
@@ -1016,7 +1119,7 @@ struct HubDetail: View {
                     case .approvals:
                         ApprovalsTab(hubStore: hubStore)
                     case .goal:
-                        GoalTab(event: hubStore.lastGoalCheck, now: hubStore.tick)
+                        GoalTab(hubStore: hubStore, event: hubStore.lastGoalCheck, now: hubStore.tick)
                     case .agents:
                         AgentsTab(hubStore: hubStore, projectStore: projectStore)
                     }
@@ -1094,45 +1197,114 @@ struct TimelineTab: View {
 
 struct ClaimsTab: View {
     @ObservedObject var hubStore: HubStore
+    @State private var isAddingTask = false
+    @State private var newTaskTitle = ""
 
     var body: some View {
-        if hubStore.tasks.isEmpty {
-            StateView(state: .noTasks(hasGoal: hubStore.lastGoalCheck != nil))
-        } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(hubStore.tasks) { task in
-                        HStack(alignment: .top, spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(task.title)
-                                    .font(.system(size: 12, weight: .medium))
-                                    .lineLimit(2)
-                                HStack(spacing: 6) {
-                                    Text(task.status.capitalized)
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .foregroundStyle(.secondary)
-                                    if let owner = task.claimOwner {
-                                        Text("· \(owner)")
-                                            .font(.system(size: 10))
-                                            .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Tasks (\(hubStore.tasks.count))")
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Button {
+                    withAnimation(Motion.animation(.state)) {
+                        isAddingTask.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: isAddingTask ? "xmark" : "plus")
+                        Text(isAddingTask ? "Cancel" : "Add Task")
+                    }
+                    .font(.system(size: 11, weight: .medium))
+                }
+                .buttonStyle(NaradaActionStyle(kind: .secondary))
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+
+            if isAddingTask {
+                HStack(spacing: 8) {
+                    TextField("New task title…", text: $newTaskTitle)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit {
+                            submitNewTask()
+                        }
+                    Button("Add") {
+                        submitNewTask()
+                    }
+                    .buttonStyle(NaradaActionStyle(kind: .primary))
+                    .disabled(newTaskTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                .padding(.horizontal, 16)
+                .transition(Motion.transition(.state))
+            }
+
+            if hubStore.tasks.isEmpty {
+                StateView(state: .noTasks(hasGoal: hubStore.lastGoalCheck != nil)) {
+                    withAnimation(Motion.animation(.state)) {
+                        isAddingTask = true
+                    }
+                }
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(hubStore.tasks) { task in
+                            HStack(alignment: .center, spacing: 10) {
+                                Button {
+                                    if task.status != "done" {
+                                        hubStore.completeTask(taskId: task.id)
                                     }
-                                    if let until = task.claimUntil {
-                                        let formatted = LeaseCountdownFormatter.format(claimUntil: until, now: hubStore.tick)
-                                        Text("· \(formatted.text)")
-                                            .font(.system(size: 10))
-                                            .monospacedDigit()
-                                            .contentTransition(.numericText())
-                                            .foregroundStyle(urgencyColor(formatted.urgency))
+                                } label: {
+                                    Image(systemName: task.status == "done" ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 14))
+                                        .foregroundStyle(task.status == "done" ? NaradaTheme.success : .secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .help(task.status == "done" ? "Task completed" : "Click to mark done")
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(task.title)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .strikethrough(task.status == "done", color: .secondary)
+                                        .foregroundStyle(task.status == "done" ? .secondary : Color.primary)
+                                        .lineLimit(2)
+                                    HStack(spacing: 6) {
+                                        Text(task.status.capitalized)
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundStyle(.secondary)
+                                        if let owner = task.claimOwner {
+                                            Text("· \(owner)")
+                                                .font(.system(size: 10))
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        if let until = task.claimUntil {
+                                            let formatted = LeaseCountdownFormatter.format(claimUntil: until, now: hubStore.tick)
+                                            Text("· \(formatted.text)")
+                                                .font(.system(size: 10))
+                                                .monospacedDigit()
+                                                .contentTransition(.numericText())
+                                                .foregroundStyle(urgencyColor(formatted.urgency))
+                                        }
                                     }
                                 }
+                                Spacer(minLength: 0)
                             }
-                            Spacer(minLength: 0)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 6)
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
                     }
                 }
             }
+        }
+    }
+
+    private func submitNewTask() {
+        let trimmed = newTaskTitle.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        hubStore.createTask(title: trimmed)
+        newTaskTitle = ""
+        withAnimation(Motion.animation(.state)) {
+            isAddingTask = false
         }
     }
 
@@ -1269,7 +1441,16 @@ struct AgentsTab: View {
                                 .font(.system(size: 12, weight: .medium))
                                 .frame(width: 130, alignment: .leading)
                             MetricChip(label: "CLI", value: agent.installed ? "Installed" : "Missing")
-                            MetricChip(label: "Auth", value: agent.authenticated ? "Ready" : "Login needed")
+
+                            let authLabel: String = {
+                                switch agent.authStatus {
+                                case .yes: return "Ready"
+                                case .no: return "Not logged in"
+                                case .unknown: return "Can't verify"
+                                }
+                            }()
+                            MetricChip(label: "Auth", value: authLabel)
+
                             MetricChip(label: "MCP", value: agent.registered ? "Connected" : "Unregistered")
                             if let lastSeen = agent.lastSeen, !lastSeen.isEmpty {
                                 Text("Last seen \(relativeStamp(lastSeen))")
@@ -1280,10 +1461,22 @@ struct AgentsTab: View {
                         }
                         .padding(.vertical, 4)
 
-                        if agent.installed && !agent.authenticated {
-                            StateView(state: .executorNotReady(commandHint: "\(agent.id) /login")) {
-                                NSPasteboard.copyText("\(agent.id) /login")
+                        if agent.installed && agent.authStatus == .no {
+                            let fix = agent.fixCommand ?? "\(agent.id) /login"
+                            StateView(state: .executorNotReady(commandHint: fix)) {
+                                NSPasteboard.copyText(fix)
                             }
+                        } else if agent.installed && agent.authStatus == .unknown {
+                            HStack(spacing: 6) {
+                                Image(systemName: "questionmark.circle")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                                Text("No auth check exists for this CLI; dispatch to find out.")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.leading, 130 + 12)
+                            .padding(.vertical, 2)
                         }
                     }
                 }
@@ -1298,53 +1491,105 @@ struct AgentsTab: View {
 }
 
 struct GoalTab: View {
+    @ObservedObject var hubStore: HubStore
     let event: StoreEvent?
     let now: Date
+    @State private var goalCommand: String = ""
+    @State private var isEditingGoal: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let event {
-                let passed = event.payload?["passed"]?.boolValue ?? (event.type == "goal_check" && !event.summary.lowercased().contains("fail"))
-                HStack(spacing: 8) {
-                    Image(systemName: passed ? "checkmark.circle.fill" : "xmark.circle.fill")
-                        .foregroundStyle(passed ? NaradaTheme.success : NaradaTheme.blocked)
-                    Text(passed ? "Passed" : "Failed")
-                        .font(.system(size: 14, weight: .semibold))
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Project Goal")
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Button {
+                    withAnimation(Motion.animation(.state)) {
+                        isEditingGoal.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "pencil")
+                        Text(isEditingGoal ? "Close Editor" : "Edit Goal Check")
+                    }
+                    .font(.system(size: 11, weight: .medium))
                 }
-                if let exitCode = event.payload?["exitCode"]?.intValue ?? event.payload?["exit_code"]?.intValue {
-                    Text("Exit code \(exitCode)")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
-                if let until = LeaseFormatter.parse(event.ts) {
-                    Text("\(Int(now.timeIntervalSince(until).rounded()))s ago")
+                .buttonStyle(NaradaActionStyle(kind: .secondary))
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+
+            if isEditingGoal {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Goal verification command (run by supervisor to verify project completeness):")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-                if let tail = event.payload?["tail"]?.stringValue {
-                    ScrollView {
-                        Text(tail)
-                            .font(.system(size: 11, design: .monospaced))
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 8) {
+                        TextField("Command e.g. bun test or ./scripts/check.sh", text: $goalCommand)
+                            .textFieldStyle(.roundedBorder)
+                        Button("Save & Run") {
+                            let cmd = goalCommand.trimmingCharacters(in: .whitespaces)
+                            guard !cmd.isEmpty else { return }
+                            hubStore.setGoalCheck(check: cmd, runNow: true)
+                            withAnimation(Motion.animation(.state)) {
+                                isEditingGoal = false
+                            }
+                        }
+                        .buttonStyle(NaradaActionStyle(kind: .primary))
+                        .disabled(goalCommand.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
-                    .frame(maxHeight: 200)
-                    .padding(8)
-                    .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusMd).fill(Color.primary.opacity(0.04)))
-                } else {
-                    Text(event.summary)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
                 }
+                .padding(.horizontal, 16)
+                .transition(Motion.transition(.state))
+            }
+
+            if let event {
+                let passed = event.payload?["passed"]?.boolValue ?? (event.type == "goal_check" && !event.summary.lowercased().contains("fail"))
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: passed ? "checkmark.circle.fill" : "xmark.circle.fill")
+                            .foregroundStyle(passed ? NaradaTheme.success : NaradaTheme.blocked)
+                        Text(passed ? "Passed" : "Failed")
+                            .font(.system(size: 14, weight: .semibold))
+                    }
+                    if let exitCode = event.payload?["exitCode"]?.intValue ?? event.payload?["exit_code"]?.intValue {
+                        Text("Exit code \(exitCode)")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                    if let until = LeaseFormatter.parse(event.ts) {
+                        Text("\(Int(now.timeIntervalSince(until).rounded()))s ago")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    if let tail = event.payload?["tail"]?.stringValue {
+                        ScrollView {
+                            Text(tail)
+                                .font(.system(size: 11, design: .monospaced))
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(maxHeight: 200)
+                        .padding(8)
+                        .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusMd).fill(Color.primary.opacity(0.04)))
+                    } else {
+                        Text(event.summary)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 16)
             } else {
                 StateView(state: .noGoalCheckSet) {
-                    NSPasteboard.copyText(NaradaEmptyState.goalConfigSnippet)
+                    withAnimation(Motion.animation(.state)) {
+                        isEditingGoal = true
+                    }
                 }
             }
             Spacer()
         }
-        .padding(16)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
@@ -1386,6 +1631,19 @@ struct ConnectionPill: View {
     }
 }
 
+enum DispatchReadiness: Equatable {
+    case ready
+    case unknown(note: String)
+    case notReady(reason: String, fixCommand: String?)
+
+    var isAllowed: Bool {
+        switch self {
+        case .ready, .unknown: return true
+        case .notReady: return false
+        }
+    }
+}
+
 struct DispatchSection: View {
     @ObservedObject var hubStore: HubStore
     @ObservedObject var projectStore: ProjectStore
@@ -1407,6 +1665,40 @@ struct DispatchSection: View {
         hubStore.agents.first { $0.id == hubStore.selectedExecutor.rawValue }
     }
 
+    static func evaluateReadiness(
+        selectedProject: String?,
+        hasLiveClaim: Bool,
+        executorStatus: AgentStatusDTO?
+    ) -> DispatchReadiness {
+        guard selectedProject != nil else {
+            return .notReady(reason: "Select a project to dispatch", fixCommand: nil)
+        }
+        if hasLiveClaim {
+            return .notReady(reason: "A claim is already live for this project", fixCommand: nil)
+        }
+        if let status = executorStatus {
+            if !status.installed {
+                return .notReady(reason: "\(status.name) is not installed", fixCommand: "narada connect --yes")
+            }
+            if status.authStatus == .no {
+                let cmd = status.fixCommand ?? "\(status.id) /login"
+                return .notReady(reason: "\(status.name) is not logged in", fixCommand: cmd)
+            }
+            if status.authStatus == .unknown {
+                return .unknown(note: "Auth status unknown for \(status.name); dispatch to test")
+            }
+        }
+        return .ready
+    }
+
+    var readiness: DispatchReadiness {
+        Self.evaluateReadiness(
+            selectedProject: hubStore.selectedProject,
+            hasLiveClaim: hubStore.hasLiveClaim,
+            executorStatus: executorStatus
+        )
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             // Main Dispatch Bar
@@ -1422,11 +1714,11 @@ struct DispatchSection: View {
                 if let status = executorStatus {
                     HStack(spacing: 4) {
                         Circle()
-                            .fill(status.authenticated ? NaradaTheme.success : NaradaTheme.blocked)
+                            .fill(status.authStatus == .yes ? NaradaTheme.success : (status.authStatus == .no ? NaradaTheme.blocked : NaradaTheme.planning))
                             .frame(width: 6, height: 6)
-                        Text(status.authenticated ? "Auth Ready" : "Needs Login")
+                        Text(status.authStatus == .yes ? "Auth Ready" : (status.authStatus == .no ? "Needs Login" : "Auth Unknown"))
                             .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(status.authenticated ? Color.secondary : NaradaTheme.blocked)
+                            .foregroundStyle(status.authStatus == .no ? NaradaTheme.blocked : Color.secondary)
                     }
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
@@ -1468,8 +1760,8 @@ struct DispatchSection: View {
                         .frame(height: NaradaTheme.buttonHeight)
                     }
                     .buttonStyle(NaradaActionStyle(kind: .primary))
-                    .disabled(hubStore.hasLiveClaim || hubStore.selectedProject == nil)
-                    .help(hubStore.hasLiveClaim ? "A claim is already live for this project" : "Run narada supervise --once")
+                    .disabled(!readiness.isAllowed || hubStore.isDispatching)
+                    .help(readiness.isAllowed ? "Run narada supervise --once" : (readiness.isAllowed ? "" : "Cannot dispatch"))
                 }
 
                 if !hubStore.dispatchHistory.isEmpty {
@@ -1484,6 +1776,49 @@ struct DispatchSection: View {
                     }
                     .buttonStyle(.plain)
                     .help("Dispatch history (\(hubStore.dispatchHistory.count))")
+                }
+            }
+
+            // Pre-dispatch Readiness Note or Warning
+            if !hubStore.isDispatching {
+                switch readiness {
+                case .notReady(let reason, let fixCmd):
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(NaradaTheme.blocked)
+                        Text(reason)
+                            .font(.system(size: 11))
+                            .foregroundStyle(NaradaTheme.blocked)
+                        if let cmd = fixCmd {
+                            Button {
+                                NSPasteboard.copyText(cmd)
+                            } label: {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "doc.on.doc")
+                                        .font(.system(size: 8))
+                                    Text(cmd)
+                                        .font(.system(size: 9, design: .monospaced))
+                                }
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.06)))
+                            }
+                            .buttonStyle(.plain)
+                            .help("Click to copy: \(cmd)")
+                        }
+                    }
+                case .unknown(let note):
+                    HStack(spacing: 6) {
+                        Image(systemName: "info.circle")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                        Text(note)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                case .ready:
+                    EmptyView()
                 }
             }
 
@@ -1640,7 +1975,7 @@ struct DispatchSection: View {
 /// popover; owns one HubStore (and the SSE bridge) per app run.
 @MainActor
 final class HubWindowController: NSWindowController, NSWindowDelegate {
-    private let hubStore: HubStore
+    let hubStore: HubStore
     private let streamBridge = HubStreamBridge()
 
     init(projectStore: ProjectStore, client: BridgeClient) {
@@ -1701,19 +2036,6 @@ final class HubWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func ingest(storeEvent: StoreEvent) {
-        guard hubStore.selectedProject == storeEvent.project else { return }
-        let animate = hubStore.eventBatcher.shouldAnimate(at: Date())
-        let insertBlock = {
-            self.hubStore.events.insert(storeEvent, at: 0)
-            if self.hubStore.events.count > 1000 {
-                self.hubStore.events.removeLast(self.hubStore.events.count - 1000)
-            }
-            self.hubStore.highlightedEventId = storeEvent.id
-        }
-        if animate {
-            withAnimation(Motion.animation(.panel), insertBlock)
-        } else {
-            insertBlock()
-        }
+        hubStore.ingest(storeEvent: storeEvent)
     }
 }
