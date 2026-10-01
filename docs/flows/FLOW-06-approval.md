@@ -31,16 +31,19 @@ Provide secure human-in-the-loop supervision where an autonomous agent encounter
 - **All Clear State:** When no approvals are pending, Approvals tab displays `noIssues` or all-clear checkmark.
 - **Card State:** The project card displays primary button "Approve / Deny" taking the human straight to the decision.
 
-## 5. Live Verification Status: ✅ Verified
+## 5. Live Verification Status: ⚠️ Degraded / Partial (Hub & CLI Verified / Banner Action Pending)
 - **Automated Tests:** `lib/approvals.test.ts` & `lib/zerotouch.e2e.test.ts`
   ```
   ✓ approvals: schema & store operations > request -> list pending -> resolve approve/deny -> expiry [11.39ms]
   ✓ approvals: security invariant > agent bearer token gets 403 Forbidden on resolve endpoint; human token gets 200 [28.21ms]
   ✓ approvals: executor in-flow waiting > ClaudeExecutor with store/ask waits for approval and succeeds [763.82ms]
   ```
+- **Live Real-Host Note:** Hub UI Approvals tab and CLI `narada approve` / `narada approvals` work and enforce the security invariant (403 for agents, 200 with human token). Native macOS UserNotification banner buttons (`UNNotificationAction` for inline Approve/Deny from Notification Center) remain on the product backlog (B-03).
 - **Screenshots:**
   - `docs/screenshots/flow-approval-card-light@2x.png`
   - `docs/screenshots/flow-approval-card-dark@2x.png`
+  - `docs/screenshots/full/07-hub-approvals-tab-populated-dark.png`
+  - `docs/screenshots/full/07-hub-approvals-tab-populated-light.png`
 
 ## 6. Fixing PRs
 - PR #15 (`0c7d54b`): `approvals` table schema migration v3, `guardHumanRequest` 403 enforcement, and CLI `narada approve`.

@@ -52,6 +52,7 @@ const ALLOWLIST = new Set([
   "docs/plans/2026-09-28-narada-agent-bus-plan.md",
   "docs/plans/2026-09-30-hub-fix-and-flows-package.md",
   "docs/plans/2026-09-30-narada-10-of-10-package.md",
+  "docs/plans/2026-09-30-round3-corrections-package.md",
   "docs/flows/INDEX.md",
   "docs/flows/FLOW-01-first-launch.md",
   "docs/flows/FLOW-09-settings-storage.md",

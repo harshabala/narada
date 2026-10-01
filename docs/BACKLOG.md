@@ -8,12 +8,12 @@ Items are prioritized into **P0** (Essential product completeness), **P1** (Core
 
 ## P0: Essential Product Completeness
 
-| ID | Title | Description | Effort | Suggested Owner |
-|---|---|---|:---:|---|
-| **B-01** | **Hub Inline Task & Goal Editor** | Today tasks and goal check commands are initialized or managed via CLI (`narada task`, `.narada/project.toml`). Provide inline task creation, editing, status toggling, and goal check configuration directly inside the Hub Tasks & Goal tab. | Medium (3d) | Menubar / UI |
-| **B-02** | **First-Run Welcome Wizard** | Complement the empty state checklist with an interactive guided onboarding modal on very first launch that steps through Daemon setup, Agent discovery, and first repo adoption. | Small (2d) | Menubar / UI |
-| **B-03** | **Interactive Notification Actions** | Implement `UNNotificationAction` for `com.apple.usernotifications` so approval requests display "Approve" and "Deny" buttons directly inside the macOS banner, resolving approvals without foregrounding the app. | Medium (3d) | macOS AppKit / Menubar |
-| **B-04** | **Live Real-Agent Zero-Touch Run** | Once the developer authenticates Claude Code (`claude /login`) or Codex (`codex login`), perform an end-to-end live verification run with a real coding agent and record the full lifecycle. | Small (1d) | Integration / QA |
+| ID | Title | Description | Effort | Status |
+|---|---|---|:---:|:---:|
+| **B-01** | **Hub Inline Task & Goal Editor** | Inline task creation, task completion toggling, and goal check command editing/execution shipped in Hub Tasks & Goal tabs (PR #22, #26). Future polish: inline title editing and drag-to-reorder. | Done / Polish | **Shipped** (Core) |
+| **B-02** | **First-Run Welcome Wizard** | Complement the empty state checklist with an interactive guided onboarding modal on very first launch that steps through Daemon setup, Agent discovery, and first repo adoption. | Small (2d) | Open |
+| **B-03** | **Interactive Notification Actions** | Implement `UNNotificationAction` for `com.apple.usernotifications` so approval requests display "Approve" and "Deny" buttons directly inside the macOS banner, resolving approvals without foregrounding the app. | Medium (3d) | Open |
+| **B-04** | **Live Real-Agent Zero-Touch Run** | Once the developer authenticates Claude Code (`claude /login`) or Codex (`codex login`), perform an end-to-end live verification run with a real coding agent and record the full lifecycle. | Small (1d) | Open |
 
 ---
 
