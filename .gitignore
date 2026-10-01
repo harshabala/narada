@@ -43,3 +43,8 @@ menubar/.swiftpm
 # compiled leftovers
 menubar-app/ObsidianPM
 menubar-app/ObsidianPM.app
+
+# local agent and project metadata
+.claude/
+.narada/
+
