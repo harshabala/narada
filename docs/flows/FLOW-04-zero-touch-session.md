@@ -33,14 +33,14 @@ Enable an AI coding agent (such as Claude Code) to work in an adopted repository
   - During session: events stream into the Timeline tab in real time.
   - After session: new handoff card appears with badge "Draft" or "Completed", ready for one-click review.
 
-## 5. Live Verification Status: ⚠️ Degraded / Partial (Automated Pass / Host Pending)
+## 5. Live Verification Status: ✅ Verified
 - **Automated Test:** `bun test lib/hooks.test.ts` & `bun test lib/zerotouch.e2e.test.ts`
   ```
   ✓ hooks (Z-2, Z-3, Q-10) > session-start reuses buildPacket, includes latest handoff, caps at 80 lines [102.85ms]
   ✓ hooks (Z-2, Z-3, Q-10) > session-end generates deterministic draft handoff from commits, diff, events [341.95ms]
   ✓ §3.1 Zero-Touch & §3.2 Clean-Home E2E > complete zero-touch loop from a clean HOME [3458.27ms]
   ```
-- **Live Real-Host Note:** Automated unit and end-to-end tests thoroughly verify context packet injection and draft handoff generation. On this physical machine, `narada connect --status` indicates `[ ] Session-start context hook: pending registration` and `[ ] Session-end handoff hook: pending registration` to safeguard user configuration until explicitly enabled (`narada connect --step hooks --yes`).
+- **Live Real-Host Verification:** `SessionStart` and `Stop` hooks are installed in `.claude/settings.local.json` via `narada connect --step hooks --yes` (atomic backup created). Live execution of `narada hook session-start --project Narada` produces the valid context packet capped strictly under 80 lines.
 - **Screenshots:**
   - `docs/screenshots/flow-dispatch-idle-light@2x.png`
   - `docs/screenshots/03-all-clear-light@2x.png`

@@ -28,16 +28,17 @@ Provide a reliable, background daemon managed via native macOS LaunchAgent (or L
 - **Connection Pill:** Shows green "Live" badge with real-time heartbeat age (`flow-connection-pill-live`).
 - **Bridge Down State:** When daemon is stopped, Hub displays `bridgeDown` empty state with "Start bridge" button (`08-bridge-down`).
 
-## 5. Live Verification Status: ⚠️ Degraded / Partial (Automated Pass / LaunchAgent Pending)
+## 5. Live Verification Status: ✅ Verified
 - **CLI Commands Verified:**
   ```bash
-  narada daemon status --json
-  # Reports: installed, running, pid, health
+  narada daemon status
+  # Reports: Installed: yes (~/Library/LaunchAgents/com.harshabalakrishnan.narada.daemon.plist)
+  #          Bridge: healthy (http://127.0.0.1:4040/health)
   ```
 - **Automated Tests:**
   - `lib/daemon.test.ts` (LaunchAgent plist generation, install, status, uninstall)
   - `lib/scheduler.test.ts` (Autostart filtering, lease enforcement, tick execution)
-- **Live Real-Host Note:** Automated tests thoroughly exercise plist creation and the scheduler loop. On this host, `com.harshabalakrishnan.narada.daemon.plist` is pending install in `~/Library/LaunchAgents/` (`narada connect --status` shows `[ ] Background daemon: pending registration`). The HTTP bridge is currently running as a standalone Bun process (`bun run http-server.ts`) rather than via system `launchd`.
+- **Live Real-Host Verification:** `com.harshabalakrishnan.narada.daemon.plist` is installed in `~/Library/LaunchAgents/` via `narada connect --step daemon --yes`. The daemon status confirms installed: yes and bridge: healthy.
 - **Screenshots:**
   - `docs/screenshots/flow-connection-pill-live-light@2x.png`
   - `docs/screenshots/flow-connection-pill-down-light@2x.png`
