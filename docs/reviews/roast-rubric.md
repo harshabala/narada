@@ -3,29 +3,29 @@
 ## 1. Executive Summary
 - **Baseline Score (Original Monolithic Menubar App):** 51 / 110 (Grade: D / Severe Product Deficiencies)
 - **Pre-Package Score (After Wave 1 & 2 Refactoring):** ~64 / 110 (Grade: C- / Improved Structure, Fragmented Surface)
-- **Current Post-Package Score (Wave 1, 2, 3 Complete):** **93 / 110** (Grade: **A- / Production Ready**)
+- **Current Calibrated Score (Wave 1, 2, 3 + Round 3 Corrections):** **84 / 110** (Grade: **B+ / Production Quality Code, Real-Host Activation Pending**)
 
-The transformation from an accessory menubar popover with silent buttons, permanent "Reconnecting" states, and hardcoded Obsidian iCloud dependencies into a full-fledged native macOS NavigationSplitView desktop application has resolved the fundamental product critique.
+The transformation from an accessory menubar popover with silent buttons, permanent "Reconnecting" states, and hardcoded Obsidian iCloud dependencies into a full-fledged native macOS NavigationSplitView desktop application has resolved the core architectural deficiencies. The code, automated test suite (326/326 passing), and visual rendering (88 full-window state renders) are solid. The remaining delta to 100/110 reflects that session hooks and the background launchd daemon are pending installation on the user's real host machine.
 
 ---
 
 ## 2. Detailed Scoring Breakdown
 
-The 10 product dimensions are evaluated below. As specified in the methodology, **Value Proposition** and **Jobs To Be Done (JTBD)** are weighted **2x**.
+The 10 product dimensions are evaluated below with explicit distinction between automated test verification and live real-host activation. As specified in the methodology, **Value Proposition** and **Jobs To Be Done (JTBD)** are weighted **2x**.
 
 | # | Dimension | Weight | Baseline | Pre-Pkg | Current | One-Line Evidence / Rationale |
 |---|---|:---:|:---:|:---:|:---:|---|
-| 1 | **Value Proposition** | **2x** | 5 / 10 (10) | 6 / 10 (12) | **9 / 10 (18)** | Local agent bus coordinates leases, events, and handoffs without forcing proprietary cloud lock-in. |
-| 2 | **Jobs To Be Done (JTBD)** | **2x** | 5 / 10 (10) | 6 / 10 (12) | **9 / 10 (18)** | Eliminates clipboard context copying and unprompted agent endings with automatic session hooks. |
-| 3 | **First-Time User Experience** | 1x | 4 / 10 | 5 / 10 | **8 / 10** | 4-step onboarding checklist in primary Hub window guides daemon, agent connect, and project init. |
-| 4 | **System Visibility & Status** | 1x | 3 / 10 | 5 / 10 | **9 / 10** | Live heartbeat-tracked connection pill (Live / Reconnecting / Down) with streaming dispatch progress. |
-| 5 | **Error Prevention & Recovery** | 1x | 4 / 10 | 6 / 10 | **9 / 10** | Reversible setup checklist with atomic backups (`.narada.bak.<ts>`) and single-click undo. |
-| 6 | **Interaction Speed & Ergonomics** | 1x | 5 / 10 | 6 / 10 | **9 / 10** | Full AppKit main menu, standard macOS shortcuts (`⌘N`, `⌘W`, `⌘,`, `⌘1`-`⌘6`, `⌘R`, `⌥⌘S`), native split view. |
-| 7 | **Truthfulness & Honesty** | 1x | 3 / 10 | 5 / 10 | **10 / 10** | Real auth measured via `claude auth status` / `codex login status`; never fakes ready state or silent successes. |
+| 1 | **Value Proposition** | **2x** | 5 / 10 (10) | 6 / 10 (12) | **8 / 10 (16)** | Local agent bus coordinates leases, events, and handoffs; full background loop awaits host LaunchAgent install. |
+| 2 | **Jobs To Be Done (JTBD)** | **2x** | 5 / 10 (10) | 6 / 10 (12) | **7 / 10 (14)** | Zero-touch hooks eliminate context copying in tests; real host hooks are pending registration. |
+| 3 | **First-Time User Experience** | 1x | 4 / 10 | 5 / 10 | **7 / 10** | 4-step onboarding checklist renders correctly; guided first-run wizard modal (B-02) remains on backlog. |
+| 4 | **System Visibility & Status** | 1x | 3 / 10 | 5 / 10 | **8 / 10** | Heartbeat-tracked connection pill (Live / Reconnecting / Down) and live SSE progress; in-banner actions pending. |
+| 5 | **Error Prevention & Recovery** | 1x | 4 / 10 | 6 / 10 | **9 / 10** | Reversible setup checklist with atomic backups (`.narada.bak.<ts>`), single-click undo, and token grace rotation. |
+| 6 | **Interaction Speed & Ergonomics** | 1x | 5 / 10 | 6 / 10 | **8 / 10** | Full AppKit main menu, standard macOS shortcuts (`⌘N`, `⌘W`, `⌘,`, `⌘1`-`⌘6`, `⌘R`, `⌥⌘S`), native split view. |
+| 7 | **Truthfulness & Honesty** | 1x | 3 / 10 | 5 / 10 | **9 / 10** | Tri-state auth check (`Ready`, `Not logged in`, `Can't verify`); eliminates false "Needs Login" on grok/agy and false ready on claude. |
 | 8 | **Data Ownership & Storage** | 1x | 4 / 10 | 6 / 10 | **9 / 10** | SQLite is canonical store; Obsidian completely decoupled and optional; export folder configurable in Settings. |
-| 9 | **Visual Polish & Design System** | 1x | 6 / 10 | 7 / 10 | **9 / 10** | Native macOS typography, semantic parchment inks, unified toolbar, and strict WCAG contrast compliance. |
-| 10 | **Motion & Feel** | 1x | 7 / 10 | 6 / 10 | **9 / 10** | Tokenized motion system (micro, state, panel) capped under 250ms with full reduce-motion accessibility. |
-| **Total** | | | **51 / 110** | **~64 / 110** | **93 / 110** | **Significant product upgrade across all core dimensions.** |
+| 9 | **Visual Polish & Design System** | 1x | 6 / 10 | 7 / 10 | **8 / 10** | 88 full-window state renders verified; relaxed capsule padding, improved chip contrast, and dark/light modes. |
+| 10 | **Motion & Feel** | 1x | 7 / 10 | 6 / 10 | **8 / 10** | Tokenized motion system (micro, state, panel) capped under 250ms with full reduce-motion accessibility. |
+| **Total** | | | **51 / 110** | **~64 / 110** | **84 / 110** | **Significant product upgrade; pending real-host hooks & daemon activation.** |
 
 ---
 

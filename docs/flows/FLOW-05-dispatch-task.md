@@ -32,19 +32,22 @@ Provide a transparent, responsive dispatch interface where the human developer c
 - **Outcome Card (Error/Login):** Card with root cause and copyable terminal fix action (`flow-dispatch-failed`).
 - **History Drawer:** Collapsible list of the last 10 dispatches with status badge and expandable detail.
 
-## 5. Live Verification Status: ✅ Verified
+## 5. Live Verification Status: ⚠️ Degraded / Partial (Gating & Stream Verified / Live Agent Login Pending)
 - **CLI Commands Verified:**
   ```bash
   narada supervise Beta-2 --executor fake --once
   # Returns structured JSON and logs progress cleanly
   ```
 - **Automated Tests:**
-  - `lib/executors/executors.test.ts` (Login failure detection, process termination, output sanitization)
+  - `lib/executors/executors.test.ts` (Login failure detection, process termination, output sanitization; 326/326 passing)
   - `menubar/Tests/NaradaTests/NaradaLogicTests.swift` (`testDispatchExecutorMapping`, `testHubConnectionStatusTransitions`)
+- **Live Real-Host Note:** The pre-dispatch readiness gate and live SSE stream progress are fully verified in tests and UI code. On this machine, Claude Code is detected but unauthenticated (`claude /login`), correctly disabling dispatch and displaying the copyable fix command. Live multi-turn execution with an external production LLM model is pending user login (Backlog B-04).
 - **Screenshots:**
   - `docs/screenshots/flow-dispatch-idle-light@2x.png`
   - `docs/screenshots/flow-dispatch-running-light@2x.png`
   - `docs/screenshots/flow-dispatch-failed-light@2x.png`
+  - `docs/screenshots/full/01-hub-timeline-populated-dark.png`
+  - `docs/screenshots/full/09-hub-agents-tab-dark.png`
 
 ## 6. Fixing PRs
 - PR #19 (`45343e9`): Fixed "claude reported success: Not logged in" mislabel bug and added executor auth guards.

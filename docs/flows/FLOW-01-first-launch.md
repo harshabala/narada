@@ -29,15 +29,18 @@ When a user launches Narada for the first time on a fresh macOS system with no p
 - **Success State:** All 4 steps checked, project card rendered in sidebar.
 - **Error State:** If bridge port is occupied or daemon install fails, card transitions to `bridgeDown` with explicit troubleshooting instructions.
 
-## 5. Live Verification Status: ✅ Verified
+## 5. Live Verification Status: ⚠️ Degraded / Partial (Sandbox Verified / Host Active)
 - **Automated Test:** `bun test lib/zerotouch.e2e.test.ts` (Step 1 Clean-Home Init, Adopt & Connect)
   ```
   ✓ §3.1 Zero-Touch & §3.2 Clean-Home E2E > complete zero-touch loop from a clean HOME without Obsidian, iCloud, or clipboard plumbing [3458.27ms]
   ```
 - **Swift Unit Tests:** `NaradaLogicTests.swift` passes `testNaradaEmptyStatesExposeRequiredContent`.
+- **Live Real-Host Note:** On this machine, `$HOME/.narada/` and active projects (Alpha, Subsume, Narada) are already established. The first-run onboarding screen is bypassed in normal app launches unless explicitly reset in a fresh environment.
 - **Screenshots:**
   - `docs/screenshots/01-first-run-checklist-light@2x.png`
   - `docs/screenshots/01-first-run-checklist-dark@2x.png`
+  - `docs/screenshots/full/22-first-run-checklist-dark.png`
+  - `docs/screenshots/full/22-first-run-checklist-light.png`
 
 ## 6. Fixing PRs
 - PR #17 (`9c8dd9d`): Added setup checklist engine and `lib/setup.ts`.
