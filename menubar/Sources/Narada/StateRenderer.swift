@@ -183,6 +183,513 @@ struct SettingsStoragePreview: View {
     }
 }
 
+struct RenderableHubSidebar: View {
+    @ObservedObject var projectStore: ProjectStore
+    @ObservedObject var hubStore: HubStore
+
+    private var filteredProjects: [ProjectItem] {
+        projectStore.projects.sorted { p1, p2 in
+            let a1 = projectStore.needsAttentionEffective(p1)
+            let a2 = projectStore.needsAttentionEffective(p2)
+            if a1 != a2 { return a1 && !a2 }
+            return p1.name.localizedCaseInsensitiveCompare(p2.name) == .orderedAscending
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Header
+            HStack(spacing: 8) {
+                Text("PROJECTS (\(projectStore.projects.count))")
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(0.6)
+                    .foregroundStyle(.secondary)
+                let attentionCount = projectStore.projects.filter { projectStore.needsAttentionEffective($0) }.count
+                if attentionCount > 0 {
+                    AttentionBadge(count: attentionCount)
+                }
+                Spacer()
+                Image(systemName: "plus")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(NaradaTheme.accent)
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 14)
+            .padding(.bottom, 8)
+
+            // Search filter bar
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                Text("Filter projects…")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary.opacity(0.7))
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.04)))
+            .padding(.horizontal, 10)
+            .padding(.bottom, 8)
+
+            // Projects List
+            if filteredProjects.isEmpty {
+                VStack(spacing: 8) {
+                    Text("No projects tracked")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(filteredProjects) { project in
+                        let isSelected = hubStore.selectedProject == project.name
+                        let needsAttn = projectStore.needsAttentionEffective(project)
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(needsAttn ? project.railColor : Color.clear)
+                                .frame(width: 7, height: 7)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(project.name)
+                                    .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                                    .lineLimit(1)
+                                if !project.activeFocus.isEmpty {
+                                    Text(project.activeFocus)
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                                .fill(isSelected ? NaradaTheme.accent.opacity(0.12) : Color.clear)
+                        )
+                    }
+                }
+                .padding(.horizontal, 6)
+                Spacer()
+            }
+
+            Divider()
+
+            // Footer
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 11))
+                    Text("Settings")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .foregroundStyle(.secondary)
+
+                Spacer()
+
+                Image(systemName: "folder")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+        }
+        .background(Color.primary.opacity(0.02))
+    }
+}
+
+struct RenderableTimelineTab: View {
+    let events: [StoreEvent]
+    var highlightedEventId: Int? = nil
+
+    var body: some View {
+        if events.isEmpty {
+            StateView(state: .projectNoEvents, onPrimaryAction: {})
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(events) { event in
+                    HStack(alignment: .top, spacing: 10) {
+                        Circle()
+                            .fill(colorFor(type: event.type))
+                            .frame(width: 6, height: 6)
+                            .padding(.top, 5)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(event.summary)
+                                .font(.system(size: 12))
+                                .lineLimit(3)
+                            HStack(spacing: 6) {
+                                Text(event.actor)
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                Text("·")
+                                    .foregroundStyle(.secondary)
+                                Text(relativeStamp(event.ts))
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 6)
+                    .background(
+                        highlightedEventId == event.id
+                            ? NaradaTheme.accent.opacity(0.10)
+                            : Color.clear
+                    )
+                }
+            }
+        }
+    }
+
+    private func colorFor(type: String) -> Color {
+        switch type {
+        case "issue_opened": return NaradaTheme.blocked
+        case "issue_closed": return NaradaTheme.success
+        case "claim", "claimed": return NaradaTheme.accent
+        case "goal_check": return NaradaTheme.review
+        default: return NaradaTheme.statusIdle
+        }
+    }
+}
+
+struct RenderableClaimsTab: View {
+    @ObservedObject var hubStore: HubStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Tasks (\(hubStore.tasks.count))")
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                HStack(spacing: 4) {
+                    Image(systemName: "plus")
+                    Text("Add Task")
+                }
+                .font(.system(size: 11, weight: .medium))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.06)))
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+
+            if hubStore.tasks.isEmpty {
+                StateView(state: .noTasks(hasGoal: hubStore.lastGoalCheck != nil)) {}
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(hubStore.tasks) { task in
+                        HStack(alignment: .center, spacing: 10) {
+                            Image(systemName: task.status == "done" ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 14))
+                                .foregroundStyle(task.status == "done" ? NaradaTheme.success : .secondary)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(task.title)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .strikethrough(task.status == "done", color: .secondary)
+                                    .foregroundStyle(task.status == "done" ? .secondary : Color.primary)
+                                    .lineLimit(2)
+                                HStack(spacing: 6) {
+                                    Text(task.status.capitalized)
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(.secondary)
+                                    if let owner = task.claimOwner {
+                                        Text("· \(owner)")
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    if let until = task.claimUntil {
+                                        let formatted = LeaseCountdownFormatter.format(claimUntil: until, now: hubStore.tick)
+                                        Text("· \(formatted.text)")
+                                            .font(.system(size: 10))
+                                            .monospacedDigit()
+                                            .foregroundStyle(urgencyColor(formatted.urgency))
+                                    }
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
+                    }
+                }
+            }
+        }
+    }
+
+    private func urgencyColor(_ tier: LeaseCountdownFormatter.UrgencyTier) -> Color {
+        switch tier {
+        case .expired: return NaradaTheme.blocked
+        case .warning: return NaradaTheme.planning
+        case .normal: return .secondary
+        }
+    }
+}
+
+struct RenderableIssuesTab: View {
+    let issues: [IssueDTO]
+
+    var body: some View {
+        if issues.isEmpty {
+            StateView(state: .noIssues)
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(issues) { issue in
+                    HStack(alignment: .top, spacing: 10) {
+                        Circle()
+                            .fill(color(for: issue.severity))
+                            .frame(width: 6, height: 6)
+                            .padding(.top, 5)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(issue.title)
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(2)
+                            Text("\(issue.severity.capitalized) · \(issue.status.capitalized)")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 6)
+                }
+            }
+        }
+    }
+
+    private func color(for severity: String) -> Color {
+        switch severity {
+        case "error": return NaradaTheme.blocked
+        case "warn": return NaradaTheme.planning
+        default: return NaradaTheme.statusIdle
+        }
+    }
+}
+
+struct RenderableApprovalsTab: View {
+    @ObservedObject var hubStore: HubStore
+
+    var body: some View {
+        if hubStore.approvals.isEmpty {
+            StateView(state: .allClear(lastActivity: nil))
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(hubStore.approvals) { approval in
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(approval.summary)
+                                .font(.system(size: 12, weight: .semibold))
+                            HStack(spacing: 6) {
+                                Text(approval.agent)
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                if let expires = approval.expiresAt {
+                                    Text("· expires \(LeaseFormatter.countdown(claimUntil: expires, now: hubStore.tick))")
+                                        .font(.system(size: 10))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        ActionButton(
+                            title: "Approve",
+                            systemName: "checkmark.shield",
+                            kind: .primary
+                        ) {}
+                        ActionButton(
+                            title: "Deny",
+                            systemName: "xmark.shield",
+                            kind: .secondary
+                        ) {}
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                }
+            }
+            .padding(.vertical, 8)
+        }
+    }
+}
+
+struct RenderableDispatchSection: View {
+    @ObservedObject var hubStore: HubStore
+
+    var nextTaskTitle: String {
+        if let openTask = hubStore.tasks.first(where: { $0.status == "open" || $0.status == "claimed" }) {
+            return openTask.title
+        }
+        return "No open task (supervisor will plan next task)"
+    }
+
+    var executorStatus: AgentStatusDTO? {
+        hubStore.agents.first { $0.id == hubStore.selectedExecutor.rawValue }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                HStack(spacing: 4) {
+                    Text(hubStore.selectedExecutor.label)
+                        .font(.system(size: 11, weight: .medium))
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 8))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.06)))
+
+                if let status = executorStatus {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(status.authStatus == .yes ? NaradaTheme.success : (status.authStatus == .no ? NaradaTheme.blocked : NaradaTheme.planning))
+                            .frame(width: 6, height: 6)
+                        Text(status.authStatus == .yes ? "Auth Ready" : (status.authStatus == .no ? "Needs Login" : "Auth Unknown"))
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(status.authStatus == .no ? NaradaTheme.blocked : Color.secondary)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.04)))
+                }
+
+                Text(nextTaskTitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                HStack(spacing: 5) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 8))
+                    Text("Dispatch")
+                }
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .frame(height: NaradaTheme.buttonHeight)
+                .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(NaradaTheme.accent))
+            }
+
+            if let status = executorStatus, status.authStatus == .no {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(NaradaTheme.blocked)
+                    Text("\(status.name) is not logged in: run \(status.fixCommand ?? "\(status.id) /login")")
+                        .font(.system(size: 11))
+                        .foregroundStyle(NaradaTheme.blocked)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+}
+
+struct RenderableHubDetail: View {
+    @ObservedObject var projectStore: ProjectStore
+    @ObservedObject var hubStore: HubStore
+    @ObservedObject var eventStream: HubStreamBridge
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Header
+            HStack(alignment: .center, spacing: 10) {
+                Text(hubStore.selectedProject ?? "No project selected")
+                    .font(.system(size: 15, weight: .semibold))
+                    .tracking(-0.2)
+
+                Image(systemName: "ellipsis.circle")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+
+                Spacer()
+
+                ConnectionPill(status: eventStream.status)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 6)
+
+            // Segmented Tab Bar
+            HStack(spacing: 2) {
+                ForEach(HubTab.allCases) { tab in
+                    let isSelected = hubStore.selectedTab == tab
+                    Text(tab.rawValue)
+                        .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(isSelected ? Color.primary.opacity(0.12) : Color.clear)
+                        )
+                }
+            }
+            .padding(2)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.05)))
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+
+            Divider()
+
+            // Tab Content
+            Group {
+                switch hubStore.selectedTab {
+                case .timeline:
+                    RenderableTimelineTab(
+                        events: hubStore.events,
+                        highlightedEventId: hubStore.highlightedEventId
+                    )
+                case .claims:
+                    RenderableClaimsTab(hubStore: hubStore)
+                case .issues:
+                    RenderableIssuesTab(issues: hubStore.issues)
+                case .approvals:
+                    RenderableApprovalsTab(hubStore: hubStore)
+                case .goal:
+                    GoalTab(hubStore: hubStore, event: hubStore.lastGoalCheck, now: hubStore.tick)
+                case .agents:
+                    AgentsTab(hubStore: hubStore, projectStore: projectStore)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            Divider()
+
+            // Bottom Dispatch Bar
+            RenderableDispatchSection(hubStore: hubStore)
+        }
+    }
+}
+
+struct RenderableHubRootView: View {
+    @ObservedObject var projectStore: ProjectStore
+    @ObservedObject var hubStore: HubStore
+    @ObservedObject var eventStream: HubStreamBridge
+
+    var body: some View {
+        HStack(spacing: 0) {
+            RenderableHubSidebar(projectStore: projectStore, hubStore: hubStore)
+                .frame(width: 250)
+            
+            Divider()
+            
+            RenderableHubDetail(projectStore: projectStore, hubStore: hubStore, eventStream: eventStream)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(width: 920, height: 600)
+    }
+}
+
 public enum StateRenderer {
     @MainActor
     public static func renderView<V: View>(
@@ -199,6 +706,7 @@ public enum StateRenderer {
             themedView = AnyView(
                 view
                     .environment(\.colorScheme, colorScheme)
+                    .background(colorScheme == .dark ? Color(hex: 0x1E1E1E) : Color(hex: 0xFDFDFD))
                     .frame(width: size.width, height: size.height)
             )
         } else {
@@ -284,7 +792,7 @@ public enum StateRenderer {
 
     @MainActor
     private static func makeMockHubStore(client: BridgeClient, project: String, tab: HubTab, empty: Bool = false) -> HubStore {
-        let hub = HubStore(client: client)
+        let hub = HubStore(client: client, polling: false)
         hub.selectedProject = project
         hub.selectedTab = tab
         if !empty {
@@ -343,75 +851,137 @@ public enum StateRenderer {
         let populatedProjectStore = makeMockProjectStore(empty: false)
         let emptyProjectStore = makeMockProjectStore(empty: true)
         
-        let liveStream = HubStreamBridge()
-        liveStream.isConnected = true
-        liveStream.lastHeartbeat = Date()
+        let liveStream = HubStreamBridge(polling: false)
+        liveStream.overrideStatus = .live(heartbeatAge: 2)
 
-        let reconnectingStream = HubStreamBridge()
-        reconnectingStream.isConnected = false
-        reconnectingStream.lastHeartbeat = Date().addingTimeInterval(-15)
+        let reconnectingStream = HubStreamBridge(polling: false)
+        reconnectingStream.overrideStatus = .reconnecting
 
-        let offlineStream = HubStreamBridge()
-        offlineStream.isConnected = false
-        offlineStream.lastHeartbeat = nil
+        let offlineStream = HubStreamBridge(polling: false)
+        offlineStream.overrideStatus = .down
         
-        let fullWindowItems: [(String, AnyView, CGSize)] = [
+        typealias ViewFactory = () -> AnyView
+        
+        let fullWindowItems: [(String, ViewFactory, CGSize)] = [
             // Hub Tabs (Populated)
-            ("01-hub-timeline-populated", AnyView(HubRootView(projectStore: populatedProjectStore, hubStore: makeMockHubStore(client: client, project: "narada", tab: .timeline), eventStream: liveStream)), CGSize(width: 920, height: 600)),
-            ("02-hub-timeline-empty", AnyView(HubRootView(projectStore: populatedProjectStore, hubStore: makeMockHubStore(client: client, project: "narada", tab: .timeline, empty: true), eventStream: liveStream)), CGSize(width: 920, height: 600)),
-            ("03-hub-claims-tab-populated", AnyView(HubRootView(projectStore: populatedProjectStore, hubStore: makeMockHubStore(client: client, project: "narada", tab: .claims), eventStream: liveStream)), CGSize(width: 920, height: 600)),
-            ("04-hub-claims-tab-empty", AnyView(HubRootView(projectStore: populatedProjectStore, hubStore: makeMockHubStore(client: client, project: "narada", tab: .claims, empty: true), eventStream: liveStream)), CGSize(width: 920, height: 600)),
-            ("05-hub-issues-tab-populated", AnyView(HubRootView(projectStore: populatedProjectStore, hubStore: makeMockHubStore(client: client, project: "narada", tab: .issues), eventStream: liveStream)), CGSize(width: 920, height: 600)),
-            ("06-hub-issues-tab-empty", AnyView(HubRootView(projectStore: populatedProjectStore, hubStore: makeMockHubStore(client: client, project: "narada", tab: .issues, empty: true), eventStream: liveStream)), CGSize(width: 920, height: 600)),
-            ("07-hub-approvals-tab-populated", AnyView(HubRootView(projectStore: populatedProjectStore, hubStore: makeMockHubStore(client: client, project: "narada", tab: .approvals), eventStream: liveStream)), CGSize(width: 920, height: 600)),
-            ("08-hub-approvals-tab-empty", AnyView(HubRootView(projectStore: populatedProjectStore, hubStore: makeMockHubStore(client: client, project: "narada", tab: .approvals, empty: true), eventStream: liveStream)), CGSize(width: 920, height: 600)),
-            ("09-hub-agents-tab", AnyView(HubRootView(projectStore: populatedProjectStore, hubStore: makeMockHubStore(client: client, project: "narada", tab: .agents), eventStream: liveStream)), CGSize(width: 920, height: 600)),
-            ("10-hub-goal-tab-populated", AnyView(HubRootView(projectStore: populatedProjectStore, hubStore: makeMockHubStore(client: client, project: "narada", tab: .goal), eventStream: liveStream)), CGSize(width: 920, height: 600)),
-            ("11-hub-goal-tab-empty", AnyView(HubRootView(projectStore: populatedProjectStore, hubStore: makeMockHubStore(client: client, project: "narada", tab: .goal, empty: true), eventStream: liveStream)), CGSize(width: 920, height: 600)),
+            ("01-hub-timeline-populated", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .timeline)
+                hub.highlightedEventId = 201
+                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
+            }, CGSize(width: 920, height: 600)),
+            
+            ("02-hub-timeline-empty", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .timeline, empty: true)
+                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
+            }, CGSize(width: 920, height: 600)),
+            
+            ("03-hub-claims-tab-populated", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .claims)
+                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
+            }, CGSize(width: 920, height: 600)),
+            
+            ("04-hub-claims-tab-empty", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .claims, empty: true)
+                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
+            }, CGSize(width: 920, height: 600)),
+            
+            ("05-hub-issues-tab-populated", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .issues)
+                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
+            }, CGSize(width: 920, height: 600)),
+            
+            ("06-hub-issues-tab-empty", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .issues, empty: true)
+                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
+            }, CGSize(width: 920, height: 600)),
+            
+            ("07-hub-approvals-tab-populated", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .approvals)
+                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
+            }, CGSize(width: 920, height: 600)),
+            
+            ("08-hub-approvals-tab-empty", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .approvals, empty: true)
+                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
+            }, CGSize(width: 920, height: 600)),
+            
+            ("09-hub-agents-tab", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .agents)
+                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
+            }, CGSize(width: 920, height: 600)),
+            
+            ("10-hub-goal-tab-populated", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .goal)
+                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
+            }, CGSize(width: 920, height: 600)),
+            
+            ("11-hub-goal-tab-empty", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .goal, empty: true)
+                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
+            }, CGSize(width: 920, height: 600)),
             
             // Connection States
-            ("12-hub-connection-live", AnyView(HubRootView(projectStore: populatedProjectStore, hubStore: makeMockHubStore(client: client, project: "narada", tab: .timeline), eventStream: liveStream)), CGSize(width: 920, height: 600)),
-            ("13-hub-connection-reconnecting", AnyView(HubRootView(projectStore: populatedProjectStore, hubStore: makeMockHubStore(client: client, project: "narada", tab: .timeline), eventStream: reconnectingStream)), CGSize(width: 920, height: 600)),
-            ("14-hub-connection-offline", AnyView(HubRootView(projectStore: populatedProjectStore, hubStore: makeMockHubStore(client: client, project: "narada", tab: .timeline), eventStream: offlineStream)), CGSize(width: 920, height: 600)),
+            ("12-hub-connection-live", {
+                let hub = makeMockHubStore(client: client, project: "agent-bus", tab: .timeline)
+                hub.highlightedEventId = nil
+                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
+            }, CGSize(width: 920, height: 600)),
+            
+            ("13-hub-connection-reconnecting", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .timeline)
+                hub.highlightedEventId = nil
+                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: reconnectingStream))
+            }, CGSize(width: 920, height: 600)),
+            
+            ("14-hub-connection-offline", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .timeline)
+                hub.highlightedEventId = nil
+                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: offlineStream))
+            }, CGSize(width: 920, height: 600)),
             
             // Popover Full
-            ("15-popover-populated", AnyView(HubView(store: populatedProjectStore)), CGSize(width: 440, height: 580)),
-            ("16-popover-empty", AnyView(HubView(store: emptyProjectStore)), CGSize(width: 440, height: 580)),
+            ("15-popover-populated", { AnyView(HubView(store: populatedProjectStore)) }, CGSize(width: 440, height: 580)),
+            ("16-popover-empty", { AnyView(HubView(store: emptyProjectStore)) }, CGSize(width: 440, height: 580)),
             
             // Settings Tabs
-            ("17-settings-general", AnyView(SettingsRootView(projectStore: populatedProjectStore, tabState: {
+            ("17-settings-general", { AnyView(SettingsRootView(projectStore: populatedProjectStore, tabState: {
                 let s = SettingsTabState()
                 s.current = .general
                 return s
-            }())), CGSize(width: 620, height: 500)),
-            ("18-settings-storage", AnyView(SettingsRootView(projectStore: populatedProjectStore, tabState: {
+            }())) }, CGSize(width: 620, height: 500)),
+            
+            ("18-settings-storage", { AnyView(SettingsRootView(projectStore: populatedProjectStore, tabState: {
                 let s = SettingsTabState()
                 s.current = .storage
                 return s
-            }())), CGSize(width: 620, height: 500)),
-            ("19-settings-integrations", AnyView(SettingsRootView(projectStore: populatedProjectStore, tabState: {
+            }())) }, CGSize(width: 620, height: 500)),
+            
+            ("19-settings-integrations", { AnyView(SettingsRootView(projectStore: populatedProjectStore, tabState: {
                 let s = SettingsTabState()
                 s.current = .integrations
                 return s
-            }())), CGSize(width: 620, height: 500)),
-            ("20-settings-agents", AnyView(SettingsRootView(projectStore: populatedProjectStore, tabState: {
+            }())) }, CGSize(width: 620, height: 500)),
+            
+            ("20-settings-agents", { AnyView(SettingsRootView(projectStore: populatedProjectStore, tabState: {
                 let s = SettingsTabState()
                 s.current = .agents
                 return s
-            }())), CGSize(width: 620, height: 500)),
-            ("21-settings-security", AnyView(SettingsRootView(projectStore: populatedProjectStore, tabState: {
+            }())) }, CGSize(width: 620, height: 500)),
+            
+            ("21-settings-security", { AnyView(SettingsRootView(projectStore: populatedProjectStore, tabState: {
                 let s = SettingsTabState()
                 s.current = .security
                 return s
-            }())), CGSize(width: 620, height: 500)),
+            }())) }, CGSize(width: 620, height: 500)),
             
             // First-run checklist full view
-            ("22-first-run-checklist", AnyView(HubView(store: emptyProjectStore)), CGSize(width: 920, height: 600))
+            ("22-first-run-checklist", { AnyView(HubView(store: emptyProjectStore)) }, CGSize(width: 920, height: 600))
         ]
         
-        for (name, view, size) in fullWindowItems {
+        for (name, factory, size) in fullWindowItems {
             for scheme in [ColorScheme.light, ColorScheme.dark] {
                 for scale in [CGFloat(1.0), CGFloat(2.0)] {
+                    let view = factory()
                     if let url = renderView(view, name: name, to: fullDir, scale: scale, colorScheme: scheme, size: size, isWindow: true) {
                         fullGenerated.append(url)
                     }

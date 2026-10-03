@@ -78,7 +78,7 @@ export async function hookMain(rawArgs: string[]): Promise<SessionStartResult | 
       runGoal: flags["run-goal"] === "true",
       goalTimeoutMs: flags["goal-timeout-ms"] ? Number(flags["goal-timeout-ms"]) : undefined,
     });
-    if (flags["json"] === "true") {
+    if (flags["json"] === "true" && !res.skipped) {
       console.log(JSON.stringify(res));
     }
     return res;
@@ -87,13 +87,21 @@ export async function hookMain(rawArgs: string[]): Promise<SessionStartResult | 
   if (subcommand === "install") {
     const repoPath = flags["repo"] || flags["root"] || positional[0] || process.cwd();
     const explicitProject = flags["project"] || positional[1];
-    const resolved = resolveHookProject({ project: explicitProject, repo: repoPath });
-    if (!resolved.project) {
-      throw new Error("Usage: narada hook install [--repo <dir>] --project <name>");
+    const scope = flags["scope"] === "global" ? "global" : "repo";
+    let project = explicitProject;
+    if (!project && scope !== "global") {
+      const resolved = resolveHookProject({ project: explicitProject, repo: repoPath });
+      project = resolved.project ?? undefined;
+      if (!project) {
+        throw new Error("Usage: narada hook install [--repo <dir>] --project <name> [--scope repo|global]");
+      }
     }
     const settingsFile = flags["settings-file"] === "settings.json" ? "settings.json" : "settings.local.json";
-    const res = installRepoSessionHooks(resolved.repoPath, resolved.project, { settingsFile });
-    console.log(`${res.action}: ${res.settingsPath} (${res.hooksRegistered.join(", ")})`);
+    const res = installRepoSessionHooks(repoPath, project, {
+      scope,
+      settingsFile,
+    });
+    console.log(`${res.action}: ${res.settingsPath} (${res.hooksRegistered.join(", ")}) [scope: ${res.scope}]`);
     return;
   }
 

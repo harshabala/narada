@@ -314,6 +314,39 @@ export function getArchiveDir(vaultPath: string = DEFAULT_VAULT_PATH): string {
   return dir;
 }
 
+export type ExportAccessStatus = "ok" | "blocked" | "missing";
+
+export function checkExportFolderAccess(vaultPath: string = DEFAULT_VAULT_PATH): {
+  status: ExportAccessStatus;
+  ok: boolean;
+  detail: string;
+  path: string;
+} {
+  const projectsDir = path.join(vaultPath, PROJECTS_DIR_NAME);
+  try {
+    if (!fs.existsSync(projectsDir)) {
+      fs.mkdirSync(projectsDir, { recursive: true });
+    }
+    fs.accessSync(projectsDir, fs.constants.R_OK | fs.constants.W_OK);
+    return { status: "ok", ok: true, detail: `writable at ${projectsDir}`, path: projectsDir };
+  } catch (err: any) {
+    if (err?.code === "EPERM" || err?.code === "EACCES") {
+      return {
+        status: "blocked",
+        ok: false,
+        detail: `Narada's background service can't access ${projectsDir}: grant Full Disk Access to bun or move the export folder`,
+        path: projectsDir,
+      };
+    }
+    return {
+      status: "missing",
+      ok: false,
+      detail: err?.message || String(err),
+      path: projectsDir,
+    };
+  }
+}
+
 export function getProjectDir(
   projectName: string,
   vaultPath: string = DEFAULT_VAULT_PATH,
@@ -1461,14 +1494,12 @@ export async function runDoctor(opts: {
   const port = opts.port ?? (Number(process.env.PORT) || 4040);
   const bunPath = opts.bunPath ?? resolveBunBin();
 
-  const projectsDir = path.join(vaultPath, PROJECTS_DIR_NAME);
-  try {
-    fs.mkdirSync(projectsDir, { recursive: true });
-    fs.accessSync(projectsDir, fs.constants.W_OK);
-    checks.push({ name: "vault", ok: true, detail: `writable at ${projectsDir}` });
-  } catch (err: any) {
-    checks.push({ name: "vault", ok: false, detail: err.message || String(err) });
-  }
+  const exportCheck = checkExportFolderAccess(vaultPath);
+  checks.push({
+    name: "vault",
+    ok: exportCheck.ok,
+    detail: exportCheck.detail,
+  });
 
   if (opts.vaultPath) {
     checks.push({ name: "vault-source", ok: true, detail: "explicit path" });
@@ -1524,13 +1555,14 @@ export async function runDoctor(opts: {
 
   try {
     const res = await fetch(`http://127.0.0.1:${port}/health`);
-    const body = (await res.json()) as { name?: string; status?: string };
-    const ok = res.ok && body.status === "active";
+    const body = (await res.json()) as { name?: string; status?: string; pid?: number };
+    const ok = res.ok && (body.status === "active" || body.status === "ok");
+    const pidDesc = typeof body.pid === "number" ? ` (pid ${body.pid})` : "";
     checks.push({
       name: "bridge-local",
       ok,
       detail: ok
-        ? `reachable on 127.0.0.1:${port} as ${body.name ?? "unknown"}`
+        ? `reachable on 127.0.0.1:${port} as ${body.name ?? "unknown"}${pidDesc}`
         : `unexpected health response (${res.status})`,
     });
   } catch (err: any) {

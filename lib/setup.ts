@@ -28,6 +28,7 @@ import {
 
 export type SetupStep = "mcp" | "hooks" | "daemon";
 export type SetupMode = "dry-run" | "apply" | "undo" | "status";
+export type HookScope = "repo" | "global";
 
 export interface McpAgentSetupResult {
   agent: AgentId;
@@ -70,6 +71,7 @@ export interface SetupChecklistReport {
 export interface SetupOptions {
   mode?: SetupMode;
   step?: SetupStep | "all";
+  scope?: HookScope;
   yes?: boolean;
   undo?: boolean;
   transport?: ConnectTransport;
@@ -212,9 +214,13 @@ export function resolveHookSettingsPath(opts: {
   repoPath?: string;
   settingsPath?: string;
   home?: string;
+  scope?: HookScope;
 }): string {
   if (opts.settingsPath) return path.resolve(opts.settingsPath);
   const home = opts.home ?? os.homedir();
+  if (opts.scope === "global") {
+    return path.join(home, ".claude", "settings.json");
+  }
   const repo = opts.repoPath ? path.resolve(opts.repoPath) : process.cwd();
   const repoClaude = path.join(repo, ".claude", "settings.local.json");
   const repoClaudeAlt = path.join(repo, ".claude", "settings.json");
@@ -480,6 +486,7 @@ export function runSetupChecklist(opts: SetupOptions = {}): SetupChecklistReport
       repoPath: opts.repoPath,
       settingsPath: opts.settingsPath,
       home,
+      scope: opts.scope,
     });
 
     const fileExists = fs.existsSync(settingsPath);
@@ -723,7 +730,7 @@ export function runSetupChecklist(opts: SetupOptions = {}): SetupChecklistReport
         step: "daemon",
         title: "Background daemon",
         description: "Runs background bridge and scheduler",
-        state: unitExists || statusText === "registered now" ? "installed" : "not_installed",
+        state: (unitExists && !diff) || statusText === "registered now" ? "installed" : "not_installed",
         status: statusText,
         file: daemonPaths.unitPath,
         diff,
@@ -742,6 +749,7 @@ export function runSetupChecklist(opts: SetupOptions = {}): SetupChecklistReport
   );
 
   const isAllSet = items.every((item) => {
+    if (item.status === "pending registration" || item.status.startsWith("failed:")) return false;
     if (item.id === "mcp") return item.state === "all_set";
     if (item.id === "session-start" || item.id === "session-end") return item.state === "enabled";
     if (item.id === "daemon") return item.state === "installed";

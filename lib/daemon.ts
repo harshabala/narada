@@ -4,6 +4,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { startSchedulerLoop } from "./scheduler.ts";
 import { getBridgeToken } from "./security.ts";
+import { openStore } from "./store.ts";
+import { checkExportFolderAccess, type ExportAccessStatus } from "./vault.ts";
 
 export const LAUNCH_AGENT_LABEL = "com.harshabalakrishnan.narada.daemon";
 export const SYSTEMD_UNIT_NAME = "narada-daemon.service";
@@ -36,6 +38,10 @@ export interface DaemonStateFile {
   port: number;
   intervalMs: number;
   launchctlSkipped: boolean;
+  crashTimestamps?: number[];
+  crashLoopBreakerTripped?: boolean;
+  lastExitCode?: number | null;
+  runs?: number | null;
 }
 
 export interface DaemonInstallResult {
@@ -52,6 +58,8 @@ export interface DaemonInstallResult {
   diff?: string;
 }
 
+export type BridgeOwner = "daemon" | "app" | "external" | "none";
+
 export interface DaemonStatus {
   installed: boolean;
   unitExists: boolean;
@@ -66,6 +74,15 @@ export interface DaemonStatus {
   running: boolean;
   platform: NodeJS.Platform;
   experimental: boolean;
+  launchctlLoaded?: boolean;
+  launchctlState?: string | null;
+  lastExitCode?: number | null;
+  runs?: number | null;
+  bridgeOwner: BridgeOwner;
+  bridgeOwnerPid?: number | null;
+  exportAccess: "ok" | "blocked" | "missing";
+  exportDetail?: string;
+  crashLoopBreakerTripped?: boolean;
 }
 
 export function resolveBunBin(env: NodeJS.ProcessEnv = process.env): string {
@@ -164,7 +181,12 @@ ${argLines}
   <key>WorkingDirectory</key>
   <string>${escapeXml(repoRoot)}</string>
   <key>KeepAlive</key>
-  <true/>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
   <key>RunAtLoad</key>
   <true/>
   <key>StandardOutPath</key>
@@ -432,13 +454,20 @@ function readStateFile(statePath: string): Partial<DaemonStateFile> | null {
   }
 }
 
+export type LaunchctlExecutor = (args: string[]) => { exitCode: number; stdout: string; stderr: string };
+export type LsofExecutor = (port: number) => number[];
+
 export async function getDaemonStatus(opts: {
   port?: number;
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
+  launchctlExecutor?: LaunchctlExecutor;
+  lsofExecutor?: LsofExecutor;
+  fetchFn?: typeof fetch;
 } = {}): Promise<DaemonStatus> {
   const env = opts.env ?? process.env;
-  const paths = resolveDaemonPaths({ env, platform: opts.platform });
+  const platform = opts.platform ?? process.platform;
+  const paths = resolveDaemonPaths({ env, platform });
   const state = readStateFile(paths.statePath);
   const unitExists = fs.existsSync(paths.unitPath);
   const installed = unitExists || Boolean(state?.installed);
@@ -446,16 +475,94 @@ export async function getDaemonStatus(opts: {
   const pidAlive = pid !== null && isPidAlive(pid);
   const port = opts.port ?? state?.port ?? (Number(env.PORT) || DEFAULT_DAEMON_PORT);
 
+  // 1. Check launchctl on macOS
+  let launchctlLoaded: boolean | undefined;
+  let launchctlState: string | null = null;
+  let lastExitCode: number | null = state?.lastExitCode ?? null;
+  let runs: number | null = state?.runs ?? null;
+
+  if (platform === "darwin" && (opts.launchctlExecutor !== undefined || env.NARADA_SKIP_LAUNCHCTL !== "1")) {
+    const uid = process.getuid?.() ?? 501;
+    const domain = `gui/${uid}`;
+    const execLaunchctl = opts.launchctlExecutor ?? ((args: string[]) => {
+      const res = spawnSync("launchctl", args, { encoding: "utf-8" });
+      return { exitCode: res.status ?? 1, stdout: res.stdout || "", stderr: res.stderr || "" };
+    });
+
+    const res = execLaunchctl(["print", `${domain}/${LAUNCH_AGENT_LABEL}`]);
+    if (res.exitCode === 0) {
+      launchctlLoaded = true;
+      const stateMatch = /state\s*=\s*(.+)/.exec(res.stdout);
+      if (stateMatch) launchctlState = stateMatch[1]!.trim();
+      const exitMatch = /last exit code\s*=\s*([0-9-]+)/.exec(res.stdout);
+      if (exitMatch) lastExitCode = Number(exitMatch[1]);
+      const runsMatch = /runs\s*=\s*(\d+)/.exec(res.stdout);
+      if (runsMatch) runs = Number(runsMatch[1]);
+    } else {
+      launchctlLoaded = false;
+      launchctlState = null;
+    }
+  }
+
+  // 2. Check bridge health and identify owner
   let healthy = false;
+  let bridgePid: number | null = null;
+  const fetcher = opts.fetchFn ?? fetch;
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/health`, {
+    const res = await fetcher(`http://127.0.0.1:${port}/health`, {
       signal: AbortSignal.timeout(800),
     });
     if (res.ok) {
-      const body = (await res.json()) as { name?: string; status?: string };
+      const body = (await res.json()) as { name?: string; status?: string; pid?: number };
       healthy = body?.name === "narada-bridge";
+      if (typeof body?.pid === "number") {
+        bridgePid = body.pid;
+      }
     }
   } catch {}
+
+  // If bridge responded but didn't supply pid, find listening pid on port
+  if (healthy && bridgePid === null) {
+    if (opts.lsofExecutor) {
+      const pids = opts.lsofExecutor(port);
+      if (pids.length > 0 && pids[0] !== undefined) bridgePid = pids[0];
+    } else {
+      try {
+        const lsof = spawnSync("lsof", ["-ti", `tcp:${port}`], { encoding: "utf-8" });
+        if (lsof.status === 0 && lsof.stdout.trim()) {
+          const first = Number(lsof.stdout.trim().split("\n")[0]);
+          if (Number.isInteger(first) && first > 0) bridgePid = first;
+        }
+      } catch {}
+    }
+  }
+
+  let bridgeOwner: BridgeOwner = "none";
+  let bridgeOwnerPid: number | null = null;
+
+  if (healthy) {
+    bridgeOwnerPid = bridgePid;
+    if (pid !== null && pidAlive && bridgePid === pid) {
+      bridgeOwner = "daemon";
+    } else if (bridgePid !== null) {
+      try {
+        const ps = spawnSync("ps", ["-p", String(bridgePid), "-o", "command="], { encoding: "utf-8" });
+        const cmd = ps.stdout || "";
+        if (cmd.includes("Narada.app") || cmd.includes("/Narada") || cmd.includes("menubar")) {
+          bridgeOwner = "app";
+        } else {
+          bridgeOwner = "external";
+        }
+      } catch {
+        bridgeOwner = "external";
+      }
+    } else {
+      bridgeOwner = "external";
+    }
+  }
+
+  // 3. Check export folder access
+  const exportCheck = checkExportFolderAccess();
 
   return {
     installed,
@@ -469,8 +576,17 @@ export async function getDaemonStatus(opts: {
     port,
     healthy,
     running: pidAlive || healthy,
-    platform: paths.platform,
-    experimental: paths.platform !== "darwin",
+    platform,
+    experimental: platform !== "darwin",
+    launchctlLoaded,
+    launchctlState,
+    lastExitCode,
+    runs,
+    bridgeOwner,
+    bridgeOwnerPid,
+    exportAccess: exportCheck.status,
+    exportDetail: exportCheck.detail,
+    crashLoopBreakerTripped: Boolean(state?.crashLoopBreakerTripped),
   };
 }
 
@@ -495,6 +611,7 @@ export async function runDaemonForeground(opts: {
   port?: number;
   intervalMs?: number;
   env?: NodeJS.ProcessEnv;
+  fetchFn?: typeof fetch;
 } = {}): Promise<void> {
   const env = opts.env ?? process.env;
   const paths = resolveDaemonPaths({ env });
@@ -503,14 +620,118 @@ export async function runDaemonForeground(opts: {
 
   fs.mkdirSync(paths.naradaHome, { recursive: true, mode: 0o700 });
   fs.mkdirSync(path.dirname(paths.logPath), { recursive: true });
+
+  // 1. Crash loop breaker check
+  const now = Date.now();
+  const state = (readStateFile(paths.statePath) ?? {}) as DaemonStateFile;
+  const recentCrashes = (state.crashTimestamps ?? []).filter((ts) => now - ts < 120_000);
+
+  if (recentCrashes.length >= 5) {
+    const breakerMsg = `[daemon] Crash loop detected (${recentCrashes.length} failures within 120s). Breaker tripped. Exiting 0 to prevent launchd restart loop.`;
+    console.error(breakerMsg);
+    try {
+      const store = openStore();
+      store.openIssue({
+        project: "narada",
+        severity: "error",
+        title: "Daemon crash loop breaker tripped",
+        evidence: breakerMsg,
+        actor: "Daemon",
+      });
+    } catch {}
+    state.crashLoopBreakerTripped = true;
+    state.lastExitCode = 0;
+    fs.writeFileSync(paths.statePath, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+    process.exit(0);
+    return;
+  }
+
+  // 2. Check for an existing healthy bridge
+  let existingBridge = false;
+  let existingPid: number | null = null;
+  const fetcher = opts.fetchFn ?? fetch;
+  try {
+    const res = await fetcher(`http://127.0.0.1:${port}/health`, {
+      signal: AbortSignal.timeout(800),
+    });
+    if (res.ok) {
+      const body = (await res.json()) as any;
+      if (body?.name === "narada-bridge") {
+        existingBridge = true;
+        if (typeof body?.pid === "number") existingPid = body.pid;
+      }
+    }
+  } catch {}
+
   fs.writeFileSync(paths.pidPath, `${process.pid}\n`, { mode: 0o600 });
+
+  if (existingBridge) {
+    console.log(
+      `[daemon] Existing healthy Narada bridge detected on port ${port}${existingPid ? ` (pid=${existingPid})` : ""}; running supervisor scheduler attached to existing bridge.`,
+    );
+    const scheduler = startSchedulerLoop(intervalMs, { env });
+
+    const cleanup = () => {
+      scheduler.stop();
+      try {
+        const recorded = readDaemonPid(paths.pidPath);
+        if (recorded === process.pid) {
+          fs.rmSync(paths.pidPath, { force: true });
+        }
+      } catch {}
+    };
+
+    const onSignal = () => {
+      cleanup();
+      process.exit(0);
+    };
+
+    process.on("SIGTERM", onSignal);
+    process.on("SIGINT", onSignal);
+    process.on("exit", cleanup);
+    return;
+  }
+
+  // 3. No existing bridge: daemon will own and start the bridge
+  recentCrashes.push(now);
+  state.crashTimestamps = recentCrashes;
+  fs.writeFileSync(paths.statePath, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
 
   process.env.PORT = String(port);
   getBridgeToken();
 
-  await import("../http-server.ts");
+  try {
+    await import("../http-server.ts");
+  } catch (err: any) {
+    const isAddrInUse = err?.code === "EADDRINUSE" || String(err?.message || "").includes("4040");
+    if (isAddrInUse) {
+      console.warn(`[daemon] Port ${port} was in use; falling back to supervisor scheduler attached to existing bridge.`);
+      const scheduler = startSchedulerLoop(intervalMs, { env });
+      const cleanup = () => {
+        scheduler.stop();
+        try {
+          const recorded = readDaemonPid(paths.pidPath);
+          if (recorded === process.pid) fs.rmSync(paths.pidPath, { force: true });
+        } catch {}
+      };
+      process.on("SIGTERM", () => { cleanup(); process.exit(0); });
+      process.on("SIGINT", () => { cleanup(); process.exit(0); });
+      process.on("exit", cleanup);
+      return;
+    }
+    throw err;
+  }
 
   const scheduler = startSchedulerLoop(intervalMs, { env });
+
+  setTimeout(() => {
+    try {
+      const curState = readStateFile(paths.statePath) ?? {};
+      curState.crashTimestamps = [];
+      curState.crashLoopBreakerTripped = false;
+      fs.writeFileSync(paths.statePath, `${JSON.stringify(curState, null, 2)}\n`, { mode: 0o600 });
+    } catch {}
+  }, 30_000).unref();
 
   const cleanup = () => {
     scheduler.stop();

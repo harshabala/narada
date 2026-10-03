@@ -13,10 +13,12 @@ import {
   renderSystemdUnit,
   resolveBunBin,
   resolveDaemonPaths,
+  runDaemonForeground,
   uninstallDaemon,
 } from "./daemon.ts";
 import { writeProjectToml } from "./project.ts";
 import { Store } from "./store.ts";
+import { checkExportFolderAccess } from "./vault.ts";
 
 const CLI = path.join(import.meta.dir, "..", "cli.ts");
 let homeDir: string;
@@ -91,7 +93,8 @@ describe("daemon paths and templates", () => {
     expect(plist).toContain("<string>/repo/cli.ts</string>");
     expect(plist).toContain("<string>daemon</string>");
     expect(plist).toContain("<string>run</string>");
-    expect(plist).toContain("<key>KeepAlive</key>\n  <true/>");
+    expect(plist).toContain("<key>KeepAlive</key>\n  <dict>\n    <key>SuccessfulExit</key>\n    <false/>\n  </dict>");
+    expect(plist).toContain("<key>ThrottleInterval</key>\n  <integer>30</integer>");
     expect(plist).toContain("<key>RunAtLoad</key>\n  <true/>");
     expect(plist).toContain("<key>StandardOutPath</key>\n  <string>/logs/daemon.log</string>");
     expect(plist).toContain("<key>StandardErrorPath</key>\n  <string>/logs/daemon.log</string>");
@@ -242,4 +245,132 @@ describe("narada daemon CLI end-to-end", () => {
     const pidFile = path.join(naradaHomeDir, "daemon.pid");
     expect(fs.existsSync(pidFile)).toBe(false);
   }, 20_000);
+});
+
+describe("H1: Daemon truth, adoption, crash breaker, and export access", () => {
+  test("getDaemonStatus parses fake launchctl output accurately", async () => {
+    const fakeRunning = (_args: string[]) => ({
+      exitCode: 0,
+      stdout: `com.harshabalakrishnan.narada.daemon = {
+\tstate = running
+\tpid = 4321
+\truns = 514
+\tlast exit code = 1
+}`,
+      stderr: "",
+    });
+
+    const status = await getDaemonStatus({
+      env,
+      platform: "darwin",
+      launchctlExecutor: fakeRunning,
+      fetchFn: (async () => new Response("down", { status: 503 })) as any,
+    });
+
+    expect(status.launchctlLoaded).toBe(true);
+    expect(status.launchctlState).toBe("running");
+    expect(status.runs).toBe(514);
+    expect(status.lastExitCode).toBe(1);
+    expect(status.bridgeOwner).toBe("none");
+  });
+
+  test("getDaemonStatus handles unloaded launchctl accurately", async () => {
+    const fakeUnloaded = (_args: string[]) => ({
+      exitCode: 113,
+      stdout: "",
+      stderr: 'Could not find service "com.harshabalakrishnan.narada.daemon"',
+    });
+
+    const status = await getDaemonStatus({
+      env,
+      platform: "darwin",
+      launchctlExecutor: fakeUnloaded,
+      fetchFn: (async () => new Response("down", { status: 503 })) as any,
+    });
+
+    expect(status.launchctlLoaded).toBe(false);
+    expect(status.launchctlState).toBeNull();
+  });
+
+  test("getDaemonStatus detects bridge owner as app vs daemon vs external", async () => {
+    fs.mkdirSync(naradaHomeDir, { recursive: true });
+    // 1. Responding PID equals daemon PID -> bridgeOwner: daemon
+    fs.writeFileSync(path.join(naradaHomeDir, "daemon.pid"), `${process.pid}\n`);
+    const statusDaemon = await getDaemonStatus({
+      env,
+      platform: "darwin",
+      fetchFn: (async () =>
+        new Response(JSON.stringify({ name: "narada-bridge", status: "active", pid: process.pid }), {
+          headers: { "Content-Type": "application/json" },
+        })) as any,
+    });
+    expect(statusDaemon.bridgeOwner).toBe("daemon");
+    expect(statusDaemon.bridgeOwnerPid).toBe(process.pid);
+
+    // 2. Responding PID is different and belongs to another process -> external or app
+    const statusExternal = await getDaemonStatus({
+      env,
+      platform: "darwin",
+      fetchFn: (async () =>
+        new Response(JSON.stringify({ name: "narada-bridge", status: "active", pid: 999999 }), {
+          headers: { "Content-Type": "application/json" },
+        })) as any,
+    });
+    expect(statusExternal.bridgeOwner).toBe("external");
+    expect(statusExternal.bridgeOwnerPid).toBe(999999);
+  });
+
+  test("runDaemonForeground adopts existing healthy bridge without crash or port conflict", async () => {
+    const fakeHealth = async () =>
+      new Response(JSON.stringify({ name: "narada-bridge", status: "active", pid: 8888 }), {
+        headers: { "Content-Type": "application/json" },
+      });
+
+    void runDaemonForeground({
+      env,
+      port: 4040,
+      intervalMs: 10_000,
+      fetchFn: fakeHealth as any,
+    });
+
+    await Bun.sleep(50);
+    const pid = fs.readFileSync(path.join(naradaHomeDir, "daemon.pid"), "utf-8").trim();
+    expect(Number(pid)).toBe(process.pid);
+  });
+
+  test("runDaemonForeground trips crash breaker after 5 failures in 120s and exits 0", async () => {
+    const statePath = path.join(naradaHomeDir, "daemon.json");
+    const now = Date.now();
+    const stateData = {
+      installed: true,
+      crashTimestamps: [now - 5000, now - 4000, now - 3000, now - 2000, now - 1000],
+    };
+    fs.mkdirSync(naradaHomeDir, { recursive: true });
+    fs.writeFileSync(statePath, JSON.stringify(stateData));
+
+    const origExit = process.exit;
+    let exitCode = -1;
+    process.exit = ((code?: number) => {
+      exitCode = code ?? 0;
+      throw new Error("PROCESS_EXITED");
+    }) as any;
+
+    try {
+      await expect(runDaemonForeground({ env, port: 4040 })).rejects.toThrow("PROCESS_EXITED");
+      expect(exitCode).toBe(0);
+      const updatedState = JSON.parse(fs.readFileSync(statePath, "utf-8"));
+      expect(updatedState.crashLoopBreakerTripped).toBe(true);
+    } finally {
+      process.exit = origExit;
+    }
+  });
+
+  test("checkExportFolderAccess handles accessible vs blocked paths", () => {
+    const normal = checkExportFolderAccess(vaultDir);
+    expect(normal.status).toBe("ok");
+    expect(normal.ok).toBe(true);
+
+    const invalid = checkExportFolderAccess("/proc/invalid-narada-vault-dir");
+    expect(invalid.ok).toBe(false);
+  });
 });

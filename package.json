@@ -8,7 +8,8 @@
     "test:unit": "bun test lib/",
     "test:e2e": "bun run test_suite.ts",
     "bridge": "bun run http-server.ts",
-    "mcp": "bun run server.ts"
+    "mcp": "bun run server.ts",
+    "check:screenshots": "bun scripts/check-screenshots.ts"
   },
   "devDependencies": {
     "@types/bun": "latest"

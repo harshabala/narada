@@ -137,9 +137,36 @@ let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let lastQmdReindex = 0;
 const changedProjects = new Set<string>();
 
+export let exportFolderBlocked = false;
+
+export function isExportFolderBlocked(): boolean {
+  return exportFolderBlocked;
+}
+
 function setupWatcher() {
   try {
     const watchPath = getProjectsDir();
+    if (!fs.existsSync(watchPath)) {
+      try {
+        fs.mkdirSync(watchPath, { recursive: true });
+      } catch (err: any) {
+        if (err?.code === "EPERM" || err?.code === "EACCES") {
+          exportFolderBlocked = true;
+          console.warn(`[narada] Export folder access restricted (${err.code}): ${watchPath}. Running in store-only mode.`);
+          return;
+        }
+      }
+    }
+    try {
+      fs.readdirSync(watchPath);
+    } catch (err: any) {
+      if (err?.code === "EPERM" || err?.code === "EACCES") {
+        exportFolderBlocked = true;
+        console.warn(`[narada] Export folder access restricted (${err.code}): ${watchPath}. Running in store-only mode.`);
+        return;
+      }
+    }
+
     const watcher = fs.watch(watchPath, { recursive: true }, (_eventType, filename) => {
       if (!filename) return;
       const parts = filename.split(/[/\\]/);
@@ -169,13 +196,23 @@ function setupWatcher() {
       }, 250);
     });
 
-    watcher.on("error", (err) => {
-      console.warn("Watcher encountered an error:", err);
+    watcher.on("error", (err: any) => {
+      if (err?.code === "EPERM" || err?.code === "EACCES") {
+        exportFolderBlocked = true;
+        console.warn(`[narada] Export folder access restricted (${err.code}): ${watchPath}. Running in store-only mode.`);
+      } else {
+        console.warn("Watcher encountered an error:", err);
+      }
     });
 
     console.log(`Watching for project updates in: ${watchPath}`);
-  } catch (err) {
-    console.warn("Could not attach fs.watch to projects dir:", err);
+  } catch (err: any) {
+    if (err?.code === "EPERM" || err?.code === "EACCES") {
+      exportFolderBlocked = true;
+      console.warn(`[narada] Export folder access restricted (${err.code}). Running in store-only mode.`);
+    } else {
+      console.warn("Could not attach fs.watch to projects dir:", err);
+    }
   }
 }
 
@@ -347,7 +384,12 @@ async function route(req: Request): Promise<Response> {
     }
 
     if (pathname === "/" || pathname === "/health") {
-      return json({ name: "narada-bridge", status: "active" });
+      return json({
+        name: "narada-bridge",
+        status: "active",
+        pid: process.pid,
+        exportAccess: exportFolderBlocked ? "blocked" : "ok",
+      });
     }
 
     try {

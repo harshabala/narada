@@ -455,6 +455,7 @@ final class ProjectStore: ObservableObject {
     }
 
     private func requestNotificationAuthorization() {
+        guard Bundle.main.bundleIdentifier != nil else { return }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, error in
             if let error {
                 NSLog("Narada: notification authorization request failed: \(error.localizedDescription)")
@@ -493,6 +494,7 @@ final class ProjectStore: ObservableObject {
     }
 
     private func fireAttentionNotification(title: String, body: String) {
+        guard Bundle.main.bundleIdentifier != nil else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
