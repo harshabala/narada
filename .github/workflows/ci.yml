@@ -10,6 +10,7 @@ jobs:
       - run: bunx tsc --noEmit
       - run: bun run scripts/check-obsidian.ts
       - run: bun run scripts/dead-exports.ts
+      - run: bun run check:screenshots
       - run: bun test lib/
       - run: bun run test_suite.ts
         env:

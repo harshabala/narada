@@ -39,6 +39,8 @@ const ALLOWED_TEST_OR_INTERNAL_EXPORTS = new Set([
   "renderSystemdUnit",
   "readDaemonPid",
   "isPidAlive",
+  "LaunchctlExecutor",
+  "LsofExecutor",
 
   // lib/rotate.ts
   "rotateHumanToken",

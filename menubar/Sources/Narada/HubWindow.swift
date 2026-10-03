@@ -78,7 +78,7 @@ final class HubStore: ObservableObject {
     private var activeDispatchProcess: Process?
     var eventBatcher = EventAnimationBatcher(windowSeconds: 0.25)
 
-    init(client: BridgeClient) {
+    init(client: BridgeClient, polling: Bool = true) {
         self.client = client
         if let savedProject = UserDefaults.standard.string(forKey: "narada.hubSelectedProject") {
             self.selectedProject = savedProject
@@ -90,13 +90,15 @@ final class HubStore: ObservableObject {
            let history = try? JSONDecoder().decode([DispatchHistoryItem].self, from: data) {
             self.dispatchHistory = history
         }
-        tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.tick = Date() }
+        if polling {
+            tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.tick = Date() }
+            }
+            refreshTimer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: true) { [weak self] _ in
+                Task { await self?.refreshAll() }
+            }
+            Task { await refreshAgents() }
         }
-        refreshTimer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: true) { [weak self] _ in
-            Task { await self?.refreshAll() }
-        }
-        Task { await refreshAgents() }
     }
 
     deinit {
@@ -781,11 +783,14 @@ final class HubStreamBridge: ObservableObject {
     @Published var isConnected = false
     @Published var lastHeartbeat: Date?
     @Published var now = Date()
+    var overrideStatus: HubConnectionStatus? = nil
     private var ticker: Timer?
 
-    init() {
-        ticker = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.now = Date() }
+    init(polling: Bool = true) {
+        if polling {
+            ticker = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.now = Date() }
+            }
         }
     }
 
@@ -799,6 +804,9 @@ final class HubStreamBridge: ObservableObject {
     }
 
     var status: HubConnectionStatus {
+        if let overrideStatus {
+            return overrideStatus
+        }
         if !isConnected {
             return .reconnecting
         }

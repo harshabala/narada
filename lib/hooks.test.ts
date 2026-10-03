@@ -507,4 +507,71 @@ describe("hooks (Z-2, Z-3, Q-10)", () => {
     expect(changedStop).toBe(true);
     expect(currentDoc.hooks.Stop).toBeUndefined();
   });
+
+  describe("H2: Two-scope session hooks and silent unadopted execution", () => {
+    test("sessionStart and sessionEnd exit silently on unadopted repo", async () => {
+      const unadoptedDir = path.join(tmpRoot, "unadopted-repo");
+      initGitRepo(unadoptedDir);
+
+      const startRes = sessionStart({ repo: unadoptedDir, store });
+      expect(startRes.ok).toBe(true);
+      expect(startRes.skipped).toBe(true);
+      expect(startRes.reason).toBe("no_project");
+      expect(startRes.output).toBe("");
+      expect(startRes.packet).toBe("");
+
+      const endRes = sessionEnd({ repo: unadoptedDir, store });
+      expect(endRes.ok).toBe(true);
+      expect(endRes.skipped).toBe(true);
+      expect(endRes.reason).toBe("no_project");
+      expect(endRes.summary).toBe("");
+      expect(endRes.draftWritten).toBe(false);
+
+      // Verify CLI hookMain also produces zero console output
+      const logs: string[] = [];
+      const origLog = console.log;
+      console.log = (...args: any[]) => { logs.push(args.join(" ")); };
+      try {
+        const cliStart = await hookMain(["session-start", "--repo", unadoptedDir]);
+        expect(cliStart?.ok).toBe(true);
+        expect(logs.length).toBe(0);
+
+        const cliEnd = await hookMain(["session-end", "--repo", unadoptedDir]);
+        expect(cliEnd?.ok).toBe(true);
+        expect(logs.length).toBe(0);
+      } finally {
+        console.log = origLog;
+      }
+    });
+
+    test("installRepoSessionHooks supports global scope writing to ~/.claude/settings.json", () => {
+      const fakeHome = path.join(tmpRoot, "fake-home");
+      const globalClaudeDir = path.join(fakeHome, ".claude");
+      fs.mkdirSync(globalClaudeDir, { recursive: true });
+      const globalSettingsPath = path.join(globalClaudeDir, "settings.json");
+
+      const res = installRepoSessionHooks(repoDir, undefined, {
+        scope: "global",
+        home: fakeHome,
+      });
+
+      expect(res.scope).toBe("global");
+      expect(res.settingsPath).toBe(globalSettingsPath);
+      expect(fs.existsSync(globalSettingsPath)).toBe(true);
+
+      const parsed = JSON.parse(fs.readFileSync(globalSettingsPath, "utf-8"));
+      expect(parsed.hooks.SessionStart[0].hooks[0].command).toBe("narada hook session-start");
+      expect(parsed.hooks.Stop[0].hooks[0].command).toBe("narada hook session-end");
+    });
+
+    test("resolveHookProject detects project from subdirectory via git toplevel", () => {
+      spawnSync("git", ["config", "--local", "narada.project", "sub-proj"], { cwd: repoDir });
+      const subDir = path.join(repoDir, "nested", "deeply", "src");
+      fs.mkdirSync(subDir, { recursive: true });
+
+      const resolved = resolveHookProject({ repo: subDir });
+      expect(resolved.project).toBe("sub-proj");
+      expect(resolved.source).toBe("git-config");
+    });
+  });
 });

@@ -1,4 +1,5 @@
 import {
+  type BridgeOwner,
   DEFAULT_DAEMON_INTERVAL_MS,
   DEFAULT_DAEMON_PORT,
   getDaemonStatus,
@@ -101,12 +102,32 @@ export async function daemonMain(args: string[]): Promise<void> {
         return;
       }
       if (status.experimental) {
-        console.log("Platform:  linux (experimental systemd user unit)");
+        console.log("Platform:    linux (experimental systemd user unit)");
       }
-      console.log(`Installed: ${status.installed ? "yes" : "no"} (${status.unitPath})`);
-      console.log(`PID:       ${status.pid ? `${status.pid} (${status.pidAlive ? "alive" : "stale"})` : "none"}`);
-      console.log(`Bridge:    ${status.healthy ? "healthy" : "unreachable"} (http://127.0.0.1:${status.port}/health)`);
-      console.log(`Logs:      ${status.logPath}`);
+      console.log(`Installed:   ${status.installed ? "yes" : "no"} (${status.unitPath})`);
+      if (status.platform === "darwin" && status.launchctlLoaded !== undefined) {
+        const details: string[] = [];
+        if (status.launchctlState) details.push(`state: ${status.launchctlState}`);
+        if (typeof status.runs === "number") details.push(`runs: ${status.runs}`);
+        if (typeof status.lastExitCode === "number") details.push(`last exit: ${status.lastExitCode}`);
+        const suffix = details.length ? ` (${details.join(", ")})` : "";
+        console.log(`LaunchAgent: ${status.launchctlLoaded ? "loaded" : "not loaded"}${suffix}`);
+      }
+      console.log(`Daemon PID:  ${status.pid ? `${status.pid} (${status.pidAlive ? "alive" : "stale"})` : "none"}`);
+      if (status.crashLoopBreakerTripped) {
+        console.log(`Breaker:     ⚠️ TRIPPED (stopped after crash loop)`);
+      }
+      let ownerDesc = "none";
+      if (status.bridgeOwner === "daemon") {
+        ownerDesc = `hosted by daemon PID ${status.bridgeOwnerPid ?? status.pid}`;
+      } else if (status.bridgeOwner === "app") {
+        ownerDesc = `hosted by app PID ${status.bridgeOwnerPid}`;
+      } else if (status.bridgeOwner === "external") {
+        ownerDesc = `hosted by external PID ${status.bridgeOwnerPid}`;
+      }
+      console.log(`Bridge:      ${status.healthy ? "healthy" : "unreachable"} (${ownerDesc}) (http://127.0.0.1:${status.port}/health)`);
+      console.log(`Export dir:  ${status.exportAccess === "ok" ? "ok" : "BLOCKED"} (${status.exportDetail})`);
+      console.log(`Logs:        ${status.logPath}`);
       return;
     }
 

@@ -33,14 +33,18 @@ Enable an AI coding agent (such as Claude Code) to work in an adopted repository
   - During session: events stream into the Timeline tab in real time.
   - After session: new handoff card appears with badge "Draft" or "Completed", ready for one-click review.
 
-## 5. Live Verification Status: ✅ Verified
-- **Automated Test:** `bun test lib/hooks.test.ts` & `bun test lib/zerotouch.e2e.test.ts`
+## 5. Live Verification Status: ⚠️ Partial (Automated Pass / Real Login Pending)
+- **Status Clarification (2026-10-03):** Previously marked verified on the basis of running `narada hook session-start` manually by hand. However, a live Claude Code session has not yet fired the hook in real use because Claude Code is not logged in on this machine.
+- **Dual Scope Support (H2):** Hooks support two scopes:
+  1. `this repo only` (`--scope repo`, writes `.claude/settings.local.json`).
+  2. `all repos` (`--scope global`, user-global `~/.claude/settings.json`).
+  In global scope, hooks resolve the project from the working directory and **exit 0 silently when the repo is not adopted**, ensuring zero noise in unrelated sessions.
+- **Automated Tests (Passing):**
+  ```bash
+  bun test lib/hooks.test.ts
+  bun test lib/zerotouch.e2e.test.ts
   ```
-  ✓ hooks (Z-2, Z-3, Q-10) > session-start reuses buildPacket, includes latest handoff, caps at 80 lines [102.85ms]
-  ✓ hooks (Z-2, Z-3, Q-10) > session-end generates deterministic draft handoff from commits, diff, events [341.95ms]
-  ✓ §3.1 Zero-Touch & §3.2 Clean-Home E2E > complete zero-touch loop from a clean HOME [3458.27ms]
-  ```
-- **Live Real-Host Verification:** `SessionStart` and `Stop` hooks are installed in `.claude/settings.local.json` via `narada connect --step hooks --yes` (atomic backup created). Live execution of `narada hook session-start --project Narada` produces the valid context packet capped strictly under 80 lines.
+- **Real Verification Requirement:** The user must log in to Claude Code (`claude login`), start a real Claude Code session in an adopted repo, and observe the injected context in that session's transcript.
 - **Screenshots:**
   - `docs/screenshots/flow-dispatch-idle-light@2x.png`
   - `docs/screenshots/03-all-clear-light@2x.png`

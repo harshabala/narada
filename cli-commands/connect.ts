@@ -6,6 +6,7 @@ import {
   getConnectStatus,
 } from "../lib/connect.ts";
 import {
+  type HookScope,
   type SetupStep,
   formatChecklistReport,
   runSetupChecklist,
@@ -18,6 +19,7 @@ function parseConnectArgs(args: string[]): {
   status: boolean;
   json: boolean;
   step?: SetupStep;
+  scope: HookScope;
   transport: ConnectTransport;
   port?: number;
 } {
@@ -27,6 +29,7 @@ function parseConnectArgs(args: string[]): {
   let status = false;
   let json = false;
   let step: SetupStep | undefined;
+  let scope: HookScope = "repo";
   let transport: ConnectTransport = "stdio";
   let port: number | undefined;
 
@@ -66,6 +69,18 @@ function parseConnectArgs(args: string[]): {
         throw new Error(`Invalid --transport value "${val}". Expected "stdio" or "http".`);
       }
       transport = val;
+    } else if (a === "--scope") {
+      const next = args[++i];
+      if (next !== "repo" && next !== "global") {
+        throw new Error(`Invalid --scope value "${next ?? ""}". Expected "repo" or "global".`);
+      }
+      scope = next;
+    } else if (a.startsWith("--scope=")) {
+      const val = a.slice("--scope=".length);
+      if (val !== "repo" && val !== "global") {
+        throw new Error(`Invalid --scope value "${val}". Expected "repo" or "global".`);
+      }
+      scope = val as HookScope;
     } else if (a === "--port") {
       const next = Number(args[++i]);
       if (!Number.isInteger(next) || next < 1 || next > 65535) {
@@ -80,12 +95,12 @@ function parseConnectArgs(args: string[]): {
       port = next;
     } else {
       throw new Error(
-        `Unknown argument "${a}". Usage: narada connect [--yes] [--undo] [--step mcp|hooks|daemon] [--dry-run] [--transport stdio|http] | narada connect --status [--json]`,
+        `Unknown argument "${a}". Usage: narada connect [--yes] [--undo] [--step mcp|hooks|daemon] [--scope repo|global] [--dry-run] [--transport stdio|http] | narada connect --status [--json]`,
       );
     }
   }
 
-  return { yes, undo, dryRunExplicit, status, json, step, transport, port };
+  return { yes, undo, dryRunExplicit, status, json, step, scope, transport, port };
 }
 
 export const command = {
@@ -103,6 +118,7 @@ export const command = {
       const checklistReport = runSetupChecklist({
         mode: "status",
         step: parsed.step ?? "all",
+        scope: parsed.scope,
         transport: parsed.transport,
         port: parsed.port,
       });
@@ -123,11 +139,12 @@ export const command = {
         console.log("\nSetup checklist status:");
         for (const item of checklistReport.items) {
           const isDone =
-            item.state === "all_set" ||
-            item.state === "enabled" ||
-            item.state === "installed" ||
-            item.status === "already registered (no change)" ||
-            item.status === "registered now";
+            (item.state === "all_set" ||
+              item.state === "enabled" ||
+              item.state === "installed" ||
+              item.status === "already registered (no change)" ||
+              item.status === "registered now") &&
+            item.status !== "pending registration";
           const icon = item.status.startsWith("failed:") ? "[!]" : isDone ? "[✓]" : "[ ]";
           console.log(`  ${icon} ${item.title.padEnd(28)}: ${item.status}`);
         }
@@ -161,6 +178,7 @@ export const command = {
       const report = runSetupChecklist({
         mode,
         step: parsed.step,
+        scope: parsed.scope,
         transport: parsed.transport,
         port: parsed.port,
       });
@@ -213,6 +231,7 @@ export const command = {
     const report = runSetupChecklist({
       mode: "dry-run",
       step: "all",
+      scope: parsed.scope,
       transport: parsed.transport,
       port: parsed.port,
     });

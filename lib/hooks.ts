@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { readGoal, type GoalCheckResult } from "./goal.ts";
 import { PACKET_MAX_LINES, buildPacket } from "./packet.ts";
@@ -83,12 +84,16 @@ export interface SessionEndResult {
 
 export interface InstallSessionHooksOptions {
   settingsFile?: "settings.local.json" | "settings.json";
+  settingsPath?: string;
+  scope?: "repo" | "global";
+  home?: string;
   sessionStartCommand?: string;
   sessionEndCommand?: string;
 }
 
 export interface InstallSessionHooksResult {
   settingsPath: string;
+  scope: "repo" | "global";
   action: "created" | "updated" | "unchanged";
   hooksRegistered: ("SessionStart" | "Stop")[];
 }
@@ -152,7 +157,7 @@ function readRepoTomlRaw(repoPath: string): {
  * 2. `.narada/project.toml` `id` in current repo / `--repo <dir>`
  * 3. `git config --local narada.project` in current repo
  */
-export function resolveHookProject(opts: { project?: string; repo?: string; env?: NodeJS.ProcessEnv } = {}): ResolvedHookProject {
+export function resolveHookProject(opts: { project?: string; repo?: string; env?: NodeJS.ProcessEnv; store?: Store } = {}): ResolvedHookProject {
   const env = opts.env ?? process.env;
   const repoPath = path.resolve(opts.repo || process.cwd());
 
@@ -166,6 +171,7 @@ export function resolveHookProject(opts: { project?: string; repo?: string; env?
     return { project: envCandidate, repoPath, source: "env" };
   }
 
+  // 1. Direct path check
   const toml = readRepoTomlRaw(repoPath);
   if (toml.id && PROJECT_NAME_RE.test(toml.id)) {
     return { project: toml.id, repoPath, source: "toml" };
@@ -177,6 +183,32 @@ export function resolveHookProject(opts: { project?: string; repo?: string; env?
       return { project: cfg.stdout, repoPath, source: "git-config" };
     }
   }
+
+  // 2. If in a subdirectory, check git root
+  let gitRoot: string | null = null;
+  const topRes = gitExec(repoPath, ["rev-parse", "--show-toplevel"], env);
+  if (topRes.ok && topRes.stdout && path.resolve(topRes.stdout) !== repoPath) {
+    gitRoot = path.resolve(topRes.stdout);
+    const rootToml = readRepoTomlRaw(gitRoot);
+    if (rootToml.id && PROJECT_NAME_RE.test(rootToml.id)) {
+      return { project: rootToml.id, repoPath: gitRoot, source: "toml" };
+    }
+    const rootCfg = gitExec(gitRoot, ["config", "--local", "--get", "narada.project"], env);
+    if (rootCfg.ok && rootCfg.stdout && PROJECT_NAME_RE.test(rootCfg.stdout)) {
+      return { project: rootCfg.stdout, repoPath: gitRoot, source: "git-config" };
+    }
+  }
+
+  // 3. Check store registered projects
+  try {
+    const st = opts.store ?? openStore();
+    const targetPath = gitRoot ?? repoPath;
+    const projects = st.listProjects();
+    const matched = projects.find((p) => typeof p.rootPath === "string" && path.resolve(p.rootPath) === targetPath);
+    if (matched && PROJECT_NAME_RE.test(matched.name)) {
+      return { project: matched.name, repoPath: targetPath, source: "git-config" };
+    }
+  } catch {}
 
   return { project: null, repoPath, source: null };
 }
@@ -782,21 +814,30 @@ function upsertClaudeHookEvent(
  */
 export function installRepoSessionHooks(
   repoPath: string,
-  projectName: string,
+  projectName?: string,
   opts: InstallSessionHooksOptions = {},
 ): InstallSessionHooksResult {
-  if (!PROJECT_NAME_RE.test(projectName)) {
+  const scope = opts.scope ?? "repo";
+  if (projectName && !PROJECT_NAME_RE.test(projectName)) {
     throw new Error(`Invalid project name: ${JSON.stringify(projectName)}`);
   }
 
   const resolvedRepo = path.resolve(repoPath);
-  if (fs.existsSync(path.join(resolvedRepo, ".git"))) {
+  if (projectName && fs.existsSync(path.join(resolvedRepo, ".git"))) {
     gitExec(resolvedRepo, ["config", "--local", "narada.project", projectName]);
   }
 
-  const settingsFileName = opts.settingsFile ?? "settings.local.json";
-  const claudeDir = path.join(resolvedRepo, ".claude");
-  const settingsPath = path.join(claudeDir, settingsFileName);
+  let settingsPath: string;
+  if (opts.settingsPath) {
+    settingsPath = path.resolve(opts.settingsPath);
+  } else if (scope === "global") {
+    const home = opts.home ?? os.homedir();
+    settingsPath = path.join(home, ".claude", "settings.json");
+  } else {
+    const settingsFileName = opts.settingsFile ?? "settings.local.json";
+    const claudeDir = path.join(resolvedRepo, ".claude");
+    settingsPath = path.join(claudeDir, settingsFileName);
+  }
 
   const sessionStartCmd = opts.sessionStartCommand ?? "narada hook session-start";
   const sessionEndCmd = opts.sessionEndCommand ?? "narada hook session-end";
@@ -828,10 +869,11 @@ export function installRepoSessionHooks(
   const serialized = `${JSON.stringify(doc, null, 2)}\n`;
 
   if (!existed) {
-    fs.mkdirSync(claudeDir, { recursive: true });
+    fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
     fs.writeFileSync(settingsPath, serialized, "utf-8");
     return {
       settingsPath,
+      scope,
       action: "created",
       hooksRegistered: ["SessionStart", "Stop"],
     };
@@ -840,6 +882,7 @@ export function installRepoSessionHooks(
   if (!changedStart && !changedStop && serialized === rawText) {
     return {
       settingsPath,
+      scope,
       action: "unchanged",
       hooksRegistered: ["SessionStart", "Stop"],
     };
@@ -855,6 +898,7 @@ export function installRepoSessionHooks(
   fs.writeFileSync(settingsPath, serialized, "utf-8");
   return {
     settingsPath,
+    scope,
     action: serialized === rawText ? "unchanged" : "updated",
     hooksRegistered: ["SessionStart", "Stop"],
   };
