@@ -227,6 +227,7 @@ final class ProjectStore: ObservableObject {
             if !reasons.isEmpty { reasonsByProject[item.name, default: []].formUnion(reasons) }
         }
         for entry in bridgeAttention where !entry.reasons.isEmpty {
+            guard projects.contains(where: { $0.name == entry.project }) else { continue }
             reasonsByProject[entry.project, default: []].formUnion(entry.reasons)
         }
         return reasonsByProject.map { AttentionEntry(project: $0.key, reasons: Array($0.value).sorted()) }

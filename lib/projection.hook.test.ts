@@ -115,6 +115,23 @@ describe("projection never fails the append", () => {
     expect(openStore().listIssues({ project: "Broken", status: "open" }).filter((i) => i.title.startsWith("Projection failed"))).toEqual([]);
     expect(read("Broken", ISSUES_FILE)).toContain("Projection failed");
   });
+
+  test("an EPERM/EACCES projection error opens a warn issue with clear repair guidance", () => {
+    initProject({ projectName: "PermBlocked", goal: "g", vaultPath: vault });
+    const pDir = dir("PermBlocked");
+    // Make directory read-only so write fails with EACCES / EPERM
+    fs.chmodSync(pDir, 0o555);
+    try {
+      openStore().appendEvent({ project: "PermBlocked", actor: "Daemon", type: "progress", summary: "daemon write" });
+      const issues = openStore().listIssues({ project: "PermBlocked" });
+      const permIssue = issues.find((i) => i.title.includes("Projection") || i.title.includes("cannot write"));
+      expect(permIssue).toBeDefined();
+      expect(permIssue!.severity).toBe("warn");
+      expect(permIssue!.evidence).toContain("Full Disk Access");
+    } finally {
+      fs.chmodSync(pDir, 0o755);
+    }
+  });
 });
 
 describe("concurrent writers", () => {

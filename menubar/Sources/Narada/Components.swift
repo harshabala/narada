@@ -276,24 +276,36 @@ struct ActionButton: View {
 
 struct NaradaActionStyle: ButtonStyle {
     let kind: ActionKind
+    @Environment(\.isEnabled) private var isEnabled: Bool
     @Environment(\.isFocused) private var isFocused: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
         let reduce = Motion.reduce
         configuration.label
-            .foregroundStyle((kind == .primary || kind == .destructive) ? Color.white : Color.primary.opacity(0.9))
+            .foregroundStyle(
+                !isEnabled
+                    ? Color.primary.opacity(0.35)
+                    : ((kind == .primary || kind == .destructive) ? Color.white : Color.primary.opacity(0.9))
+            )
             .background(
                 RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
-                    .fill(fill(pressed: pressed))
+                    .fill(!isEnabled ? Color.primary.opacity(0.06) : fill(pressed: pressed))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
-                    .stroke(isFocused ? (kind == .primary ? Color.white : NaradaTheme.accent) : (kind == .primary ? Color.clear : Color.primary.opacity(0.12)), lineWidth: isFocused ? 2 : 1)
+                    .stroke(
+                        !isEnabled
+                            ? Color.primary.opacity(0.05)
+                            : (isFocused ? (kind == .primary ? Color.white : NaradaTheme.accent) : (kind == .primary ? Color.clear : Color.primary.opacity(0.12))),
+                        lineWidth: isFocused ? 2 : 1
+                    )
             )
-            .scaleEffect((pressed && !reduce) ? 0.97 : 1)
+            .scaleEffect((pressed && !reduce && isEnabled) ? 0.97 : 1)
+            .opacity(!isEnabled ? 0.6 : 1.0)
             .animation(Motion.animation(.micro), value: pressed)
             .animation(Motion.animation(.micro), value: isFocused)
+            .animation(Motion.animation(.micro), value: isEnabled)
     }
 
     private func fill(pressed: Bool) -> Color {

@@ -99,6 +99,9 @@ export async function daemonMain(args: string[]): Promise<void> {
       const status = await getDaemonStatus({ port });
       if (flags["json"] === "true") {
         console.log(JSON.stringify(status, null, 2));
+        if (!status.ok || status.exportAccess === "blocked" || status.nonNaradaProcessOnPort) {
+          process.exitCode = 1;
+        }
         return;
       }
       if (status.experimental) {
@@ -125,9 +128,25 @@ export async function daemonMain(args: string[]): Promise<void> {
       } else if (status.bridgeOwner === "external") {
         ownerDesc = `hosted by external PID ${status.bridgeOwnerPid}`;
       }
-      console.log(`Bridge:      ${status.healthy ? "healthy" : "unreachable"} (${ownerDesc}) (http://127.0.0.1:${status.port}/health)`);
-      console.log(`Export dir:  ${status.exportAccess === "ok" ? "ok" : "BLOCKED"} (${status.exportDetail})`);
+      if (status.nonNaradaProcessOnPort) {
+        console.log(`Bridge:      UNAVAILABLE (port ${status.port} is occupied by a non-Narada process${status.bridgeOwnerPid ? ` PID ${status.bridgeOwnerPid}` : ""})`);
+      } else {
+        console.log(`Bridge:      ${status.healthy ? "healthy" : "unreachable"} (${ownerDesc}) (http://127.0.0.1:${status.port}/health)`);
+      }
+      if (status.exportAccess === "blocked") {
+        console.log(`Export dir:  ⚠️ BLOCKED (${status.exportDetail})`);
+        if (status.exportRepair) {
+          console.log(`Repair:      ${status.exportRepair}`);
+        }
+      } else if (status.exportAccess === "ok") {
+        console.log(`Export dir:  ok (${status.exportDetail})`);
+      } else {
+        console.log(`Export dir:  ${status.exportDetail || "unknown"}`);
+      }
       console.log(`Logs:        ${status.logPath}`);
+      if (!status.ok || status.exportAccess === "blocked" || status.nonNaradaProcessOnPort) {
+        process.exitCode = 1;
+      }
       return;
     }
 
