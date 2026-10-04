@@ -138,6 +138,21 @@ describe("store: attention", () => {
     store.close();
     fs.rmSync(dir, { recursive: true, force: true });
   });
+
+  test("archiving a project clears it from attention()", () => {
+    const dir = tmp("narada-attn-arch-");
+    const store = new Store(path.join(dir, "narada.db"));
+    store.appendEvent({ project: "Beta-2", actor: "agent", type: "blocked", summary: "stuck" });
+    store.openIssue({ project: "Beta-2", severity: "error", title: "broken", actor: "agent" });
+    expect(store.attention()).toHaveLength(1);
+    expect(store.attention()[0]?.project).toBe("Beta-2");
+
+    // Archive via meta key
+    store.setMeta("archived:Beta-2", "1");
+    expect(store.attention()).toEqual([]);
+    store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 describe("store: concurrent claimers in separate processes", () => {

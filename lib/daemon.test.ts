@@ -373,4 +373,82 @@ describe("H1: Daemon truth, adoption, crash breaker, and export access", () => {
     const invalid = checkExportFolderAccess("/proc/invalid-narada-vault-dir");
     expect(invalid.ok).toBe(false);
   });
+
+  test("getDaemonStatus reads exportAccess from running daemon /health and warns when blocked", async () => {
+    const fakeHealth = async () =>
+      new Response(JSON.stringify({ name: "narada-bridge", status: "active", pid: process.pid, exportAccess: "blocked" }), {
+        headers: { "Content-Type": "application/json" },
+      });
+
+    const status = await getDaemonStatus({
+      env,
+      platform: "darwin",
+      port: 4040,
+      fetchFn: fakeHealth as any,
+    });
+
+    expect(status.healthy).toBe(true);
+    expect(status.exportAccess).toBe("blocked");
+    expect(status.exportDetail).toContain("restricted");
+    expect(status.ok).toBe(false);
+  });
+
+  test("getDaemonStatus reports unknown (daemon not running) when bridge is unreachable", async () => {
+    const status = await getDaemonStatus({
+      env,
+      platform: "darwin",
+      port: 4040,
+      fetchFn: (async () => { throw new Error("ECONNREFUSED"); }) as any,
+      lsofExecutor: () => [],
+    });
+
+    expect(status.healthy).toBe(false);
+    expect(status.exportAccess).toBe("unknown");
+    expect(status.exportDetail).toBe("unknown (daemon not running)");
+  });
+
+  test("getDaemonStatus detects non-Narada process on port and marks unavailable and not ok", async () => {
+    const fakeForeign = async () =>
+      new Response(JSON.stringify({ name: "other-service", status: "ok" }), {
+        headers: { "Content-Type": "application/json" },
+      });
+
+    const status = await getDaemonStatus({
+      env,
+      platform: "darwin",
+      port: 4040,
+      fetchFn: fakeForeign as any,
+    });
+
+    expect(status.healthy).toBe(false);
+    expect(status.nonNaradaProcessOnPort).toBe(true);
+    expect(status.ok).toBe(false);
+  });
+
+  test("runDaemonForeground exits cleanly and opens issue when port is held by non-Narada process", async () => {
+    const fakeForeign = async () =>
+      new Response(JSON.stringify({ name: "rogue-http-server" }), {
+        headers: { "Content-Type": "application/json" },
+      });
+
+    const origExit = process.exit;
+    let exitCode = -1;
+    process.exit = ((code?: number) => {
+      exitCode = code ?? 0;
+      throw new Error("PROCESS_EXITED");
+    }) as any;
+
+    try {
+      await expect(
+        runDaemonForeground({
+          env,
+          port: 4040,
+          fetchFn: fakeForeign as any,
+        }),
+      ).rejects.toThrow("PROCESS_EXITED");
+      expect(exitCode).toBe(0);
+    } finally {
+      process.exit = origExit;
+    }
+  });
 });

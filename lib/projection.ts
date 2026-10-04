@@ -560,10 +560,26 @@ function reportProjectionFailure(store: Store, project: string, err: unknown): v
   console.error(`narada: projecting ${project} failed (${msg}); the event was recorded. Run \`narada rebuild ${project}\` to retry.`);
   try {
     store.setMeta(`projection_error:${project}`, msg);
-    const title = `Projection failed: ${msg}`.slice(0, 500);
-    const dup = store.listIssues({ project, status: "open" }).some((i) => i.title.startsWith("Projection failed"));
+    const isEperm = (err as any)?.code === "EPERM" || (err as any)?.code === "EACCES" || msg.includes("EPERM") || msg.includes("EACCES");
+    const severity: "warn" | "info" = isEperm ? "warn" : "info";
+    const title = isEperm
+      ? "Projection blocked: daemon cannot write iCloud export directory"
+      : `Projection failed: ${msg}`.slice(0, 500);
+    const dup = store.listIssues({ project, status: "open" }).some((i) => i.title.startsWith("Projection"));
     // quiet: recording the warning must not schedule another (failing) projection round
-    if (!dup) store.quiet(() => store.openIssue({ project, severity: "info", title, evidence: "Markdown may be stale until `narada rebuild` succeeds.", actor: "narada" }));
+    if (!dup) {
+      store.quiet(() =>
+        store.openIssue({
+          project,
+          severity,
+          title,
+          evidence: isEperm
+            ? `The running daemon process lacks permission to write to the export directory (${msg}). Grant Full Disk Access to bun, or run \`narada export link <folder>\` to move export out of iCloud. CLI/MCP-initiated projection remains functional.`
+            : "Markdown may be stale until `narada rebuild` succeeds.",
+          actor: "narada",
+        }),
+      );
+    }
   } catch {}
 }
 

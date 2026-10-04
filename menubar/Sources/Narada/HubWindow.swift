@@ -1083,6 +1083,41 @@ struct HubDetail: View {
                 Text("Archiving will remove this project from your active sidebar. Its events and handoff history remain intact in the Narada store.")
             }
 
+            if let projectionIssue = hubStore.issues.first(where: { $0.status == "open" && ($0.title.contains("Projection") || $0.title.contains("cannot write iCloud")) }) {
+                HStack(alignment: .center, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(NaradaTheme.planning)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(projectionIssue.title)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color.primary)
+                            .lineLimit(1)
+                        if let ev = projectionIssue.evidence, !ev.isEmpty {
+                            Text(ev)
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    Button("View Issues") {
+                        withAnimation(Motion.animation(.state)) {
+                            hubStore.selectedTab = .issues
+                        }
+                    }
+                    .buttonStyle(NaradaActionStyle(kind: .secondary))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusMd)
+                        .fill(NaradaTheme.planning.opacity(0.12))
+                )
+                .padding(.horizontal, 16)
+                .padding(.bottom, 6)
+            }
+
             Picker("", selection: $hubStore.selectedTab.animation(Motion.animation(.state))) {
                 ForEach(HubTab.allCases) { tab in
                     Text(tab.rawValue).tag(tab)
@@ -1732,7 +1767,7 @@ struct DispatchSection: View {
                         Circle()
                             .fill(status.authStatus == .yes ? NaradaTheme.success : (status.authStatus == .no ? NaradaTheme.blocked : NaradaTheme.planning))
                             .frame(width: 6, height: 6)
-                        Text(status.authStatus == .yes ? "Auth Ready" : (status.authStatus == .no ? "Needs Login" : "Auth Unknown"))
+                        Text(status.authStatus == .yes ? "Auth Ready" : (status.authStatus == .no ? "Not logged in" : "Auth Unknown"))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(status.authStatus == .no ? NaradaTheme.blocked : Color.secondary)
                     }

@@ -314,7 +314,7 @@ export function getArchiveDir(vaultPath: string = DEFAULT_VAULT_PATH): string {
   return dir;
 }
 
-export type ExportAccessStatus = "ok" | "blocked" | "missing";
+export type ExportAccessStatus = "ok" | "blocked" | "missing" | "unknown";
 
 export function checkExportFolderAccess(vaultPath: string = DEFAULT_VAULT_PATH): {
   status: ExportAccessStatus;
@@ -576,7 +576,12 @@ export function listProjects(
 ): ProjectSummary[] {
   const now = new Date();
   const projectsDir = getProjectsDir(vaultPath);
-  const entries = fs.existsSync(projectsDir) ? fs.readdirSync(projectsDir, { withFileTypes: true }) : [];
+  let entries: fs.Dirent[] = [];
+  try {
+    entries = fs.existsSync(projectsDir) ? fs.readdirSync(projectsDir, { withFileTypes: true }) : [];
+  } catch {
+    entries = [];
+  }
   const projects: ProjectSummary[] = [];
 
   for (const entry of entries) {
@@ -586,13 +591,15 @@ export function listProjects(
 
   if (opts.includeArchived) {
     const archiveDir = getArchiveDir(vaultPath);
-    if (fs.existsSync(archiveDir)) {
-      const archived = fs.readdirSync(archiveDir, { withFileTypes: true });
-      for (const entry of archived) {
-        if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-        projects.push(summarizeDir(entry.name, path.join(archiveDir, entry.name), true, now, vaultPath));
+    try {
+      if (fs.existsSync(archiveDir)) {
+        const archived = fs.readdirSync(archiveDir, { withFileTypes: true });
+        for (const entry of archived) {
+          if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+          projects.push(summarizeDir(entry.name, path.join(archiveDir, entry.name), true, now, vaultPath));
+        }
       }
-    }
+    } catch {}
   }
 
   if (process.env.NARADA_SKIP_STORE !== "1") {
@@ -604,7 +611,9 @@ export function listProjects(
       for (const name of knownProjects(store)) {
         if (seen.has(name)) continue;
         // If archived on disk in this vault and includeArchived is false, skip it
-        if (!opts.includeArchived && fs.existsSync(path.join(projectsDir, ARCHIVE_DIR_NAME, name))) continue;
+        try {
+          if (!opts.includeArchived && fs.existsSync(path.join(projectsDir, ARCHIVE_DIR_NAME, name))) continue;
+        } catch {}
         const recordedVault = store.getMeta(`vault_path:${name}`);
         if (recordedVault && recordedVault !== resolvedTarget) continue;
         if (!recordedVault && !isOff && resolvedTarget !== path.resolve(resolveVaultPath())) continue;
@@ -1555,21 +1564,56 @@ export async function runDoctor(opts: {
 
   try {
     const res = await fetch(`http://127.0.0.1:${port}/health`);
-    const body = (await res.json()) as { name?: string; status?: string; pid?: number };
-    const ok = res.ok && (body.status === "active" || body.status === "ok");
-    const pidDesc = typeof body.pid === "number" ? ` (pid ${body.pid})` : "";
-    checks.push({
-      name: "bridge-local",
-      ok,
-      detail: ok
-        ? `reachable on 127.0.0.1:${port} as ${body.name ?? "unknown"}${pidDesc}`
-        : `unexpected health response (${res.status})`,
-    });
+    let body: any = null;
+    try {
+      body = await res.json();
+    } catch {}
+    const isNarada = body?.name === "narada-bridge";
+    const ok = res.ok && isNarada && (body?.status === "active" || body?.status === "ok");
+    const pidDesc = typeof body?.pid === "number" ? ` (pid ${body.pid})` : "";
+    if (res.ok && !isNarada) {
+      checks.push({
+        name: "bridge-local",
+        ok: false,
+        detail: `port ${port} is in use by a non-Narada process; Narada bridge is unavailable`,
+      });
+    } else {
+      checks.push({
+        name: "bridge-local",
+        ok,
+        detail: ok
+          ? `reachable on 127.0.0.1:${port} as ${body?.name ?? "unknown"}${pidDesc}`
+          : `unexpected health response (${res.status})`,
+      });
+    }
+
+    if (body?.exportAccess === "blocked") {
+      checks.push({
+        name: "daemon-export",
+        ok: false,
+        detail: "daemon cannot write iCloud export directory (EPERM/EACCES); grant Full Disk Access to bun or run `narada export link <folder>`",
+      });
+    } else if (body?.exportAccess === "ok") {
+      checks.push({
+        name: "daemon-export",
+        ok: true,
+        detail: "daemon export access ok",
+      });
+    }
   } catch (err: any) {
+    let portOccupied = false;
+    try {
+      const lsof = spawnSync("lsof", ["-ti", `tcp:${port}`], { encoding: "utf-8" });
+      if (lsof.status === 0 && lsof.stdout.trim()) {
+        portOccupied = true;
+      }
+    } catch {}
     checks.push({
       name: "bridge-local",
       ok: false,
-      detail: `not reachable on 127.0.0.1:${port} (${err.message || err})`,
+      detail: portOccupied
+        ? `port ${port} is in use by a non-Narada process; Narada bridge is unavailable`
+        : `not reachable on 127.0.0.1:${port} (${err.message || err})`,
     });
   }
 

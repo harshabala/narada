@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { randomBytes, randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { resolveVaultPath } from "./paths.ts";
 import { PROJECT_NAME_RE, naradaHome } from "./security.ts";
 
 export const EVENT_TYPES = [
@@ -751,6 +752,22 @@ export class Store {
     }));
   }
 
+  isArchived(project: string): boolean {
+    if (this.getMeta(`archived:${project}`) === "1") return true;
+    try {
+      const vaultPath = this.getMeta(`vault_path:${project}`) || resolveVaultPath();
+      if (vaultPath) {
+        if (
+          fs.existsSync(path.join(vaultPath, "My Projects", ".archive", project)) ||
+          fs.existsSync(path.join(vaultPath, ".archive", project))
+        ) {
+          return true;
+        }
+      }
+    } catch {}
+    return false;
+  }
+
   attention(): { project: string; reasons: string[] }[] {
     this.sweepExpired();
     const projects = this.db
@@ -758,6 +775,7 @@ export class Store {
       .all() as { project: string }[];
     const out: { project: string; reasons: string[] }[] = [];
     for (const { project } of projects) {
+      if (this.isArchived(project)) continue;
       const reasons: string[] = [];
       const last = this.db
         .query(`SELECT type FROM events WHERE project = ? AND type IN (${STATUS_EVENTS.map(() => "?").join(",")}) ORDER BY id DESC LIMIT 1`)

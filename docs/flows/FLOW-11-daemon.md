@@ -28,20 +28,36 @@ Provide a reliable, background daemon managed via native macOS LaunchAgent (or L
 - **Connection Pill:** Shows green "Live" badge with real-time heartbeat age (`flow-connection-pill-live`).
 - **Bridge Down State:** When daemon is stopped, Hub displays `bridgeDown` empty state with "Start bridge" button (`08-bridge-down`).
 
-## 5. Live Verification Status: ❌ Blocked / Under Repair
-- **Audit Finding (2026-10-03):** Previously marked verified based on a status line (`Bridge: healthy`), but that health check was answered by `Narada.app`, not the daemon. Under `launchd`, the daemon had crash-looped 514 times (`state = spawn scheduled, runs = 514, last exit code = 1`) due to two independent root causes:
-  1. Port 4040 collision: `Narada.app` was already listening on 4040, causing `narada daemon run` to throw `EADDRINUSE` and exit 1 in an infinite loop.
-  2. iCloud TCC EPERM: Background `launchd` services lack Full Disk Access to iCloud Drive directories (`Mobile Documents/.../Documents/My Projects`), causing `fs.watch` to fail with `EPERM`.
-- **Status:** The user manually disabled and booted out the LaunchAgent daemon (`launchctl bootout` + `launchctl disable`).
-- **Remediation in Progress:**
-  - LaunchAgent plist updated with `<key>ThrottleInterval</key><integer>30</integer>` and `<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>`.
-  - Bridge adoption: `runDaemonForeground` probes port 4040 first; if a healthy Narada bridge already exists (e.g. hosted by `Narada.app`), it adopts it and runs scheduler-only mode without crashing.
-  - Stateful crash-loop breaker: stops after 5 failures in 120s, logs an issue, and exits 0 to prevent restart loops.
-  - TCC fallback: export folder `EPERM`/`EACCES` degrades gracefully to SQLite store-only mode without crashing.
-  - Truthful status reporting: `narada daemon status` reports LaunchAgent state, last exit code, restart count, real daemon PID, bridge owner (daemon vs app vs external vs none), and export folder access status.
-- **Pending Live Verification:** With the menubar app closed, re-enable the daemon under user consent, confirm real PID answering :4040, kill it and observe restart via `launchctl print`, then start the menubar app and verify zero crash looping.
+## 5. Live Verification Status: ✅ Verified on Host (Supervised Run)
+
+Independent live verification executed with the user on host system (`darwin arm64`):
+
+| Step | Result [V] |
+|---|---|
+| App closed; new plist installed (`KeepAlive={SuccessfulExit:false}`, `ThrottleInterval=30`); `launchctl enable` + `bootstrap` | `state = running`, `pid = 80435`, `runs = 1`, `last exit code = (never exited)` |
+| Who owns :4040 | `lsof` listener PID == launchd PID 80435; `/health` -> `{"pid":80435,"exportAccess":"blocked"}` |
+| `kill -9` the daemon | `state = spawn scheduled` at t+3s; at t+43s `state = running, runs = 2, pid = 80560`, listener moved to 80560 |
+| Start the menubar app while the daemon owns the bridge | app running; **0** separate `http-server.ts` processes; `runs` stayed 2 over 60 s; `narada doctor`: bridge-local ok (pid 80560); SSE stayed open 20 s with 4 heartbeats |
+| `daemon.log` | no new "Failed to start server" lines after enabling (total 401 = the 366 seen earlier + the 35 restarts between 479 and 514 `runs` before the job was disabled) |
+
+### iCloud Permission Limitation & Path Degradation Matrix
+
+Background daemons run under `launchd` without macOS TCC (Full Disk Access) privileges to iCloud Drive (`~/Library/Mobile Documents/com~apple~CloudDocs/Documents/...`).
+
+- **Intact Paths (Full Markdown + Store Sync):**
+  - CLI operations (e.g. `narada progress`, `narada handoff`, `narada adopt`, `narada snapshot`).
+  - MCP tool invocations (run from terminal agent sessions or editor plugins that inherit user shell TCC).
+  - Git session hooks (post-commit, pre-push run inside user terminal).
+  - Explicit user rebuilds (`narada rebuild <project>`).
+
+- **Degraded Paths (Store-Only Mode):**
+  - Writes originating strictly inside the background daemon process (REST HTTP writes sent to the daemon bridge, background supervisor auto-ticks).
+  - These writes persist 100% reliably in SQLite (`~/.narada/narada.db`), but background markdown file projection to iCloud fails with `EPERM`.
+  - **Degradation Visibility:** Never silent. When daemon projection hits `EPERM`, `reportProjectionFailure` opens a `warn` issue event on the project, surfaces in `narada doctor` as `daemon-export: FAIL`, causes `narada daemon status` to warn and return non-zero exit code, and renders an attention banner in the Narada Hub.
+  - **Remediation:** Grant Full Disk Access to the `bun` binary in macOS System Settings > Privacy & Security > Full Disk Access, or migrate the export folder out of iCloud using `narada export link <folder>`.
 
 ## 6. Fixing PRs
 - PR #15 (`0c7d54b`): Supervisor scheduler engine and daemon CLI command.
 - PR #17 (`9c8dd9d`): Daemon step in setup checklist.
 - PR #22 (`f7ebe7d`): Live connection status pill with Start Bridge quick action.
+- PR #30 (`97c982e`): Bridge adoption, plist throttle interval, crash breaker, and iCloud EPERM fallback.

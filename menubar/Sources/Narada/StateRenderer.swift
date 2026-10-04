@@ -72,7 +72,7 @@ struct DispatchFailedPreview: View {
                 Text("Dispatch Failed: Claude Code")
                     .font(.system(size: 14, weight: .semibold))
                 Spacer()
-                Text("needs_login")
+                Text("Not logged in")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(NaradaTheme.planning)
             }
@@ -86,6 +86,31 @@ struct DispatchFailedPreview: View {
                     .background(Color.primary.opacity(0.05))
                     .cornerRadius(4)
                 Button("Copy Command") {}
+                    .buttonStyle(NaradaActionStyle(kind: .secondary))
+            }
+        }
+    }
+}
+
+struct DispatchDisabledPreview: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Dispatch: Claude Code")
+                    .font(.system(size: 14, weight: .semibold))
+                Spacer()
+                Text("Not logged in")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(NaradaTheme.blocked)
+            }
+            Text("Claude Code is not logged in. Complete authentication in your terminal to enable autonomous dispatch.")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Button("Dispatch") {}
+                    .buttonStyle(NaradaActionStyle(kind: .primary))
+                    .disabled(true)
+                Button("Login: claude /login") {}
                     .buttonStyle(NaradaActionStyle(kind: .secondary))
             }
         }
@@ -550,7 +575,7 @@ struct RenderableDispatchSection: View {
                         Circle()
                             .fill(status.authStatus == .yes ? NaradaTheme.success : (status.authStatus == .no ? NaradaTheme.blocked : NaradaTheme.planning))
                             .frame(width: 6, height: 6)
-                        Text(status.authStatus == .yes ? "Auth Ready" : (status.authStatus == .no ? "Needs Login" : "Auth Unknown"))
+                        Text(status.authStatus == .yes ? "Auth Ready" : (status.authStatus == .no ? "Not logged in" : "Auth Unknown"))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(status.authStatus == .no ? NaradaTheme.blocked : Color.secondary)
                     }
@@ -566,16 +591,17 @@ struct RenderableDispatchSection: View {
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
+                let isDispatchEnabled = (executorStatus?.authStatus == .yes)
                 HStack(spacing: 5) {
                     Image(systemName: "play.fill")
                         .font(.system(size: 8))
                     Text("Dispatch")
                 }
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white)
+                .foregroundStyle(isDispatchEnabled ? Color.white : Color.primary.opacity(0.35))
                 .padding(.horizontal, 12)
                 .frame(height: NaradaTheme.buttonHeight)
-                .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(NaradaTheme.accent))
+                .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(isDispatchEnabled ? NaradaTheme.accent : Color.primary.opacity(0.06)))
             }
 
             if let status = executorStatus, status.authStatus == .no {
@@ -1049,6 +1075,7 @@ public enum StateRenderer {
             ("flow-dispatch-idle", AnyView(DispatchIdlePreview())),
             ("flow-dispatch-running", AnyView(DispatchRunningPreview())),
             ("flow-dispatch-failed", AnyView(DispatchFailedPreview())),
+            ("flow-dispatch-disabled", AnyView(DispatchDisabledPreview())),
             ("flow-approval-card", AnyView(ApprovalCardPreview())),
             ("flow-agents-matrix", AnyView(AgentsStatusPreview())),
             ("flow-settings-storage", AnyView(SettingsStoragePreview()))

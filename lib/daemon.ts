@@ -59,8 +59,10 @@ export interface DaemonInstallResult {
 }
 
 export type BridgeOwner = "daemon" | "app" | "external" | "none";
+export type { ExportAccessStatus };
 
 export interface DaemonStatus {
+  ok: boolean;
   installed: boolean;
   unitExists: boolean;
   unitPath: string;
@@ -80,8 +82,10 @@ export interface DaemonStatus {
   runs?: number | null;
   bridgeOwner: BridgeOwner;
   bridgeOwnerPid?: number | null;
-  exportAccess: "ok" | "blocked" | "missing";
+  nonNaradaProcessOnPort?: boolean;
+  exportAccess: ExportAccessStatus;
   exportDetail?: string;
+  exportRepair?: string;
   crashLoopBreakerTripped?: boolean;
 }
 
@@ -507,22 +511,35 @@ export async function getDaemonStatus(opts: {
   // 2. Check bridge health and identify owner
   let healthy = false;
   let bridgePid: number | null = null;
+  let exportAccess: ExportAccessStatus = "unknown";
+  let exportDetail: string | undefined;
+  let exportRepair: string | undefined;
+  let nonNaradaProcessOnPort = false;
+
   const fetcher = opts.fetchFn ?? fetch;
   try {
     const res = await fetcher(`http://127.0.0.1:${port}/health`, {
       signal: AbortSignal.timeout(800),
     });
-    if (res.ok) {
-      const body = (await res.json()) as { name?: string; status?: string; pid?: number };
-      healthy = body?.name === "narada-bridge";
+    let body: any = null;
+    try {
+      body = await res.json();
+    } catch {}
+    if (res.ok && body?.name === "narada-bridge") {
+      healthy = true;
       if (typeof body?.pid === "number") {
         bridgePid = body.pid;
       }
+      if (body?.exportAccess === "blocked" || body?.exportAccess === "ok" || body?.exportAccess === "missing") {
+        exportAccess = body.exportAccess;
+      }
+    } else if (res.ok && body?.name !== "narada-bridge") {
+      nonNaradaProcessOnPort = true;
     }
   } catch {}
 
   // If bridge responded but didn't supply pid, find listening pid on port
-  if (healthy && bridgePid === null) {
+  if ((healthy || nonNaradaProcessOnPort) && bridgePid === null) {
     if (opts.lsofExecutor) {
       const pids = opts.lsofExecutor(port);
       if (pids.length > 0 && pids[0] !== undefined) bridgePid = pids[0];
@@ -559,12 +576,34 @@ export async function getDaemonStatus(opts: {
     } else {
       bridgeOwner = "external";
     }
+  } else if (nonNaradaProcessOnPort) {
+    bridgeOwner = "external";
+    bridgeOwnerPid = bridgePid;
   }
 
-  // 3. Check export folder access
-  const exportCheck = checkExportFolderAccess();
+  // 3. Export folder access: read from running daemon's /health; if not running, report unknown
+  if (healthy) {
+    if (exportAccess === "blocked") {
+      exportDetail = "Export folder access restricted (EPERM/EACCES)";
+      exportRepair = "grant Full Disk Access to the bun binary, or move the export folder out of iCloud (narada export link <folder>)";
+    } else if (exportAccess === "ok") {
+      exportDetail = "ok (writable)";
+    } else {
+      exportDetail = "unknown";
+    }
+  } else {
+    exportAccess = "unknown";
+    exportDetail = "unknown (daemon not running)";
+  }
+
+  const crashLoopBreakerTripped = Boolean(state?.crashLoopBreakerTripped);
+  const ok =
+    !crashLoopBreakerTripped &&
+    !nonNaradaProcessOnPort &&
+    exportAccess !== "blocked";
 
   return {
+    ok,
     installed,
     unitExists,
     unitPath: paths.unitPath,
@@ -584,9 +623,11 @@ export async function getDaemonStatus(opts: {
     runs,
     bridgeOwner,
     bridgeOwnerPid,
-    exportAccess: exportCheck.status,
-    exportDetail: exportCheck.detail,
-    crashLoopBreakerTripped: Boolean(state?.crashLoopBreakerTripped),
+    nonNaradaProcessOnPort,
+    exportAccess,
+    exportDetail,
+    exportRepair,
+    crashLoopBreakerTripped,
   };
 }
 
@@ -646,22 +687,43 @@ export async function runDaemonForeground(opts: {
     return;
   }
 
-  // 2. Check for an existing healthy bridge
+  // 2. Check for an existing healthy bridge or foreign listener
   let existingBridge = false;
   let existingPid: number | null = null;
+  let foreignProcessOnPort = false;
   const fetcher = opts.fetchFn ?? fetch;
   try {
     const res = await fetcher(`http://127.0.0.1:${port}/health`, {
       signal: AbortSignal.timeout(800),
     });
-    if (res.ok) {
-      const body = (await res.json()) as any;
-      if (body?.name === "narada-bridge") {
-        existingBridge = true;
-        if (typeof body?.pid === "number") existingPid = body.pid;
-      }
+    let body: any = null;
+    try {
+      body = await res.json();
+    } catch {}
+    if (res.ok && body?.name === "narada-bridge") {
+      existingBridge = true;
+      if (typeof body?.pid === "number") existingPid = body.pid;
+    } else if (res.ok && body?.name !== "narada-bridge") {
+      foreignProcessOnPort = true;
     }
   } catch {}
+
+  if (foreignProcessOnPort) {
+    const errMsg = `[daemon] Port ${port} is in use by a non-Narada process. Narada bridge is unavailable.`;
+    console.error(errMsg);
+    try {
+      const store = openStore();
+      store.openIssue({
+        project: "narada",
+        severity: "error",
+        title: `Port ${port} in use by non-Narada process`,
+        evidence: `A non-Narada process is occupying port ${port}. The bridge cannot start and supervisor cannot attach.`,
+        actor: "Daemon",
+      });
+    } catch {}
+    process.exit(0);
+    return;
+  }
 
   fs.writeFileSync(paths.pidPath, `${process.pid}\n`, { mode: 0o600 });
 
@@ -705,19 +767,45 @@ export async function runDaemonForeground(opts: {
   } catch (err: any) {
     const isAddrInUse = err?.code === "EADDRINUSE" || String(err?.message || "").includes("4040");
     if (isAddrInUse) {
-      console.warn(`[daemon] Port ${port} was in use; falling back to supervisor scheduler attached to existing bridge.`);
-      const scheduler = startSchedulerLoop(intervalMs, { env });
-      const cleanup = () => {
-        scheduler.stop();
+      let isNarada = false;
+      try {
+        const probe = await fetcher(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(800) });
+        if (probe.ok) {
+          const body = (await probe.json()) as any;
+          if (body?.name === "narada-bridge") isNarada = true;
+        }
+      } catch {}
+
+      if (isNarada) {
+        console.warn(`[daemon] Port ${port} was in use; falling back to supervisor scheduler attached to existing bridge.`);
+        const scheduler = startSchedulerLoop(intervalMs, { env });
+        const cleanup = () => {
+          scheduler.stop();
+          try {
+            const recorded = readDaemonPid(paths.pidPath);
+            if (recorded === process.pid) fs.rmSync(paths.pidPath, { force: true });
+          } catch {}
+        };
+        process.on("SIGTERM", () => { cleanup(); process.exit(0); });
+        process.on("SIGINT", () => { cleanup(); process.exit(0); });
+        process.on("exit", cleanup);
+        return;
+      } else {
+        const errMsg = `[daemon] Port ${port} is in use by a non-Narada process. Narada bridge is unavailable.`;
+        console.error(errMsg);
         try {
-          const recorded = readDaemonPid(paths.pidPath);
-          if (recorded === process.pid) fs.rmSync(paths.pidPath, { force: true });
+          const store = openStore();
+          store.openIssue({
+            project: "narada",
+            severity: "error",
+            title: `Port ${port} in use by non-Narada process`,
+            evidence: `A non-Narada process is occupying port ${port}. The bridge cannot start.`,
+            actor: "Daemon",
+          });
         } catch {}
-      };
-      process.on("SIGTERM", () => { cleanup(); process.exit(0); });
-      process.on("SIGINT", () => { cleanup(); process.exit(0); });
-      process.on("exit", cleanup);
-      return;
+        process.exit(0);
+        return;
+      }
     }
     throw err;
   }
