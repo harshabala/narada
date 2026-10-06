@@ -176,8 +176,8 @@ function diskFocus(dir: string): string | null {
   }
 }
 
-function load(store: Store, project: string, dir: string) {
-  const entries = allEvents(store, project).map(toEntry).filter((e): e is Entry => e !== null).sort(newestFirst);
+function load(store: Store, project: string, dir: string, events?: EventRow[]) {
+  const entries = (events ?? allEvents(store, project)).map(toEntry).filter((e): e is Entry => e !== null).sort(newestFirst);
   const feed = entries.filter((e) => e.feed);
   const latestStatus = feed.find((e) => e.kind === "status");
   const focus =
@@ -216,10 +216,10 @@ ${h.nextSteps}
 ${h.notes}`;
 }
 
-export function renderDashboard(project: string, opts: { vaultPath?: string; store?: Store } = {}): string {
+export function renderDashboard(project: string, opts: { vaultPath?: string; store?: Store; events?: EventRow[] } = {}): string {
   const store = opts.store ?? openStore();
   const dir = path.join(opts.vaultPath ?? DEFAULT_VAULT_PATH, PROJECTS_DIR_NAME, project.trim());
-  const { feed, latestStatus, focus, initStamp } = load(store, project, dir);
+  const { feed, latestStatus, focus, initStamp } = load(store, project, dir, opts.events);
   const top = feed[0];
   const status = latestStatus?.status ?? "planning";
   const stamp = top?.stamp ?? initStamp;
@@ -256,10 +256,10 @@ export function withMarker(content: string): string {
   return `${content.slice(0, cut)}${GENERATED_MARKER}\n${content.slice(cut)}`;
 }
 
-export function renderHandoff(project: string, opts: { vaultPath?: string; store?: Store } = {}): string {
+export function renderHandoff(project: string, opts: { vaultPath?: string; store?: Store; events?: EventRow[] } = {}): string {
   const store = opts.store ?? openStore();
   const dir = path.join(opts.vaultPath ?? DEFAULT_VAULT_PATH, PROJECTS_DIR_NAME, project.trim());
-  const { entries, initStamp, initAgent } = load(store, project, dir);
+  const { entries, initStamp, initAgent } = load(store, project, dir, opts.events);
   const handoffs = entries.filter((e) => e.kind === "handoff");
   const active = handoffs[0];
   if (!active) return withMarker(handoffTemplate(project, initStamp, initAgent));
@@ -322,9 +322,9 @@ ${TIMELINE_INTRO}`;
 }
 
 /** Renders 03-Timeline.md from snapshot artifact events, or null when the project has none (nothing to write). */
-export function renderTimeline(project: string, opts: { store?: Store } = {}): string | null {
+export function renderTimeline(project: string, opts: { store?: Store; events?: EventRow[] } = {}): string | null {
   const store = opts.store ?? openStore();
-  const shots = allEvents(store, project)
+  const shots = (opts.events ?? allEvents(store, project))
     .filter((e) => e.type === "artifact" && (e.payload as any)?.kind === "snapshot")
     .sort((a, b) => {
       if (a.ts !== b.ts) return a.ts < b.ts ? 1 : -1;
@@ -356,13 +356,13 @@ export interface RenderedProject {
   issues: string;
 }
 
-export function renderPrd(project: string, opts: { vaultPath?: string; store?: Store } = {}): string {
+export function renderPrd(project: string, opts: { vaultPath?: string; store?: Store; events?: EventRow[] } = {}): string {
   const store = opts.store ?? openStore();
   const dir = path.join(opts.vaultPath ?? DEFAULT_VAULT_PATH, PROJECTS_DIR_NAME, project.trim());
   const prdPath = path.join(dir, PRD_FILE);
   const disk = readDisk(prdPath);
   if (disk !== null) return disk;
-  const { initGoal, initStamp } = load(store, project, dir);
+  const { initGoal, initStamp } = load(store, project, dir, opts.events);
   const reqs = store.getMeta(`prd_requirements:${project.trim()}`) || undefined;
   return prdTemplate(project, initGoal, initStamp, reqs);
 }
@@ -386,12 +386,13 @@ export function renderProject(
     project = typeof projectOrOpts === "string" ? projectOrOpts : "";
     vaultPath = maybeOpts.vaultPath;
   }
-  const ro = { store, vaultPath };
+  const events = allEvents(store, project);
+  const ro = { store, vaultPath, events };
   return {
     prd: renderPrd(project, ro),
     dashboard: renderDashboard(project, ro),
     handoff: renderHandoff(project, ro),
-    timeline: renderTimeline(project, { store }),
+    timeline: renderTimeline(project, ro),
     issues: renderIssues(project, { store }),
   };
 }
@@ -481,7 +482,8 @@ export function projectProject(
     try {
       ensureImported(store, project, dir);
       const written: string[] = [];
-      const ro = { vaultPath, store };
+      const events = allEvents(store, project);
+      const ro = { vaultPath, store, events };
       const jobs: [string, () => string | null][] = [
         [DASHBOARD_FILE, () => renderDashboard(project, ro)],
         [HANDOFF_FILE, () => renderHandoff(project, ro)],

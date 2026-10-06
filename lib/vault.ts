@@ -500,6 +500,22 @@ function hasStoreProject(store: Store, projectName: string, vaultPath: string): 
   return true;
 }
 
+function requireExistingProject(projectName: string, vaultPath: string, projDir: string): void {
+  if (fs.existsSync(projDir)) return;
+  const store = process.env.NARADA_SKIP_STORE === "1" ? null : openStore();
+  if (!store || !hasStoreProject(store, projectName, vaultPath)) {
+    throw new Error(`Project "${projectName}" does not exist.`);
+  }
+}
+
+function readFileIfExists(filePath: string): string | null {
+  try {
+    return fs.readFileSync(filePath, "utf-8");
+  } catch {
+    return null;
+  }
+}
+
 function summarizeMarkdown(
   name: string,
   dashContent: string | null,
@@ -542,19 +558,8 @@ function summarizeMarkdown(
 function summarizeDir(name: string, dir: string, archived: boolean, now: Date, vaultPath?: string): ProjectSummary {
   const dashPath = path.join(dir, DASHBOARD_FILE);
   const handoffPath = path.join(dir, HANDOFF_FILE);
-  let dashContent: string | null = null;
-  let handoffContent: string | null = null;
-
-  if (fs.existsSync(dashPath)) {
-    try {
-      dashContent = fs.readFileSync(dashPath, "utf-8");
-    } catch {}
-  }
-  if (fs.existsSync(handoffPath)) {
-    try {
-      handoffContent = fs.readFileSync(handoffPath, "utf-8");
-    } catch {}
-  }
+  let dashContent = readFileIfExists(dashPath);
+  let handoffContent = readFileIfExists(handoffPath);
 
   if (dashContent === null && process.env.NARADA_SKIP_STORE !== "1" && PROJECT_NAME_RE.test(name)) {
     try {
@@ -740,11 +745,7 @@ export function getContext(
   if (!dirExists && !inStore) {
     throw new Error(`Project "${projectName}" does not exist.`);
   }
-  const readDisk = (file: string): string | null => {
-    if (!dirExists) return null;
-    const p = path.join(projDir, file);
-    return fs.existsSync(p) ? fs.readFileSync(p, "utf-8") : null;
-  };
+  const readDisk = (file: string): string | null => (dirExists ? readFileIfExists(path.join(projDir, file)) : null);
   const diskPrd = readDisk(PRD_FILE);
   const diskDash = readDisk(DASHBOARD_FILE);
   const diskHandoff = readDisk(HANDOFF_FILE);
@@ -774,10 +775,8 @@ export function getContext(
 export function getLatestHandoff(projectName: string, vaultPath: string = DEFAULT_VAULT_PATH): string {
   const projDir = getProjectDir(projectName, vaultPath);
   const handoffPath = path.join(projDir, HANDOFF_FILE);
-  let content: string | null = null;
-  if (fs.existsSync(handoffPath)) {
-    content = fs.readFileSync(handoffPath, "utf-8");
-  } else if (process.env.NARADA_SKIP_STORE !== "1") {
+  let content = readFileIfExists(handoffPath);
+  if (content === null && process.env.NARADA_SKIP_STORE !== "1") {
     const store = openStore();
     if (hasStoreProject(store, projectName, vaultPath)) {
       content = renderProject(store, projectName.trim(), { vaultPath }).handoff;
@@ -805,13 +804,16 @@ export function logProgress(opts: {
   const projDir = getProjectDir(opts.projectName, vaultPath);
   const dirExists = fs.existsSync(projDir);
   const mode = projectionMode();
+  requireExistingProject(opts.projectName, vaultPath, projDir);
 
-  if (!dirExists) {
-    const store = process.env.NARADA_SKIP_STORE === "1" ? null : openStore();
-    if (!store || !hasStoreProject(store, opts.projectName, vaultPath)) {
-      throw new Error(`Project "${opts.projectName}" does not exist.`);
-    }
-  }
+  const progressPayload = (timestamp: string, status: ProjectStatus, summary: string) => ({
+    status,
+    blockers: opts.blockersOrRisks ?? null,
+    files: opts.filesChanged ?? [],
+    focus: opts.focus ?? null,
+    pm_summary: summary,
+    stamp: timestamp,
+  });
 
   if (mode === "off" || !dirExists) {
     const dashPath = path.join(projDir, DASHBOARD_FILE);
@@ -824,14 +826,7 @@ export function logProgress(opts: {
       actor: agent,
       type: eventTypeForStatus(status),
       summary: opts.milestoneOrTask,
-      payload: {
-        status,
-        blockers: opts.blockersOrRisks ?? null,
-        files: opts.filesChanged ?? [],
-        focus: opts.focus ?? null,
-        pm_summary: summary,
-        stamp: timestamp,
-      },
+      payload: progressPayload(timestamp, status, summary),
     });
     return { path: dashPath };
   }
@@ -851,16 +846,14 @@ export function logProgress(opts: {
         actor: agent,
         type: eventTypeForStatus(status),
         summary: opts.milestoneOrTask,
-        payload: { status, blockers: opts.blockersOrRisks ?? null, files: opts.filesChanged ?? [], focus: opts.focus ?? null, pm_summary: summary, stamp: timestamp },
+        payload: progressPayload(timestamp, status, summary),
       });
       projectProject(opts.projectName.trim(), vaultPath, { alreadyLocked: true });
       return { path: dashPath };
     }
 
-    let currentContent = "";
-    if (fs.existsSync(dashPath)) {
-      currentContent = fs.readFileSync(dashPath, "utf-8");
-    } else {
+    let currentContent = readFileIfExists(dashPath);
+    if (currentContent === null) {
       currentContent = dashboardTemplate(opts.projectName, opts.focus || opts.milestoneOrTask, timestamp, agent);
     }
 
@@ -898,7 +891,7 @@ export function logProgress(opts: {
       actor: agent,
       type: eventTypeForStatus(status),
       summary: opts.milestoneOrTask,
-      payload: { status, blockers: opts.blockersOrRisks ?? null, files: opts.filesChanged ?? [], focus: opts.focus ?? null, pm_summary: summary, stamp: timestamp },
+      payload: progressPayload(timestamp, status, summary),
     });
     return { path: dashPath };
   });
@@ -918,13 +911,7 @@ export function createHandoff(opts: {
   const projDir = getProjectDir(opts.projectName, vaultPath);
   const dirExists = fs.existsSync(projDir);
   const mode = projectionMode();
-
-  if (!dirExists) {
-    const store = process.env.NARADA_SKIP_STORE === "1" ? null : openStore();
-    if (!store || !hasStoreProject(store, opts.projectName, vaultPath)) {
-      throw new Error(`Project "${opts.projectName}" does not exist.`);
-    }
-  }
+  requireExistingProject(opts.projectName, vaultPath, projDir);
 
   if (mode === "off" || !dirExists) {
     const handoffPath = path.join(projDir, HANDOFF_FILE);
@@ -1220,13 +1207,7 @@ export function addSnapshot(opts: {
 }): { image: string; timeline: string; relative: string } {
   const vaultPath = opts.vaultPath ?? DEFAULT_VAULT_PATH;
   const projDir = getProjectDir(opts.projectName, vaultPath);
-  const dirExists = fs.existsSync(projDir);
-  if (!dirExists) {
-    const store = process.env.NARADA_SKIP_STORE === "1" ? null : openStore();
-    if (!store || !hasStoreProject(store, opts.projectName, vaultPath)) {
-      throw new Error(`Project "${opts.projectName}" does not exist.`);
-    }
-  }
+  requireExistingProject(opts.projectName, vaultPath, projDir);
   if (!opts.caption?.trim()) {
     throw new Error("Snapshot caption cannot be empty.");
   }
@@ -1280,10 +1261,8 @@ export function addSnapshot(opts: {
       }
       return { image: dest, timeline: timelinePath, relative };
     }
-    let existing = "";
-    if (fs.existsSync(timelinePath)) {
-      existing = fs.readFileSync(timelinePath, "utf-8");
-    } else {
+    let existing = readFileIfExists(timelinePath);
+    if (existing === null) {
       existing = `---
 type: project-timeline
 project: "${sanitizeYAML(opts.projectName)}"
@@ -1360,10 +1339,7 @@ ${HOOK_MARKER_END}
 }
 
 function installHookScript(hookPath: string, body: string): void {
-  let existing = "";
-  if (fs.existsSync(hookPath)) {
-    existing = fs.readFileSync(hookPath, "utf-8");
-  }
+  const existing = readFileIfExists(hookPath) ?? "";
 
   const startIdx = existing.indexOf(HOOK_MARKER_START);
   const endIdx = existing.indexOf(HOOK_MARKER_END);

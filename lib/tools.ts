@@ -119,6 +119,11 @@ function tool<I extends z.ZodType, O extends z.ZodType>(spec: {
 
 const httpImagePathError = "image_path is not accepted over HTTP (no server-side file paths); send image_base64 instead.";
 
+let cachedHumanVerifier: HumanTokenVerifier | undefined;
+function humanVerifier(): HumanTokenVerifier {
+  return (cachedHumanVerifier ??= new HumanTokenVerifier());
+}
+
 const narada: ToolDefinition[] = [
   tool({
     name: "narada_status",
@@ -550,7 +555,7 @@ export const APPROVAL_TOOLS: ToolDefinition[] = [
       { store, transport },
     ) => {
       const tok = (human_token ?? humanToken ?? "").trim();
-      if (!tok || !new HumanTokenVerifier().verify(tok)) {
+      if (!tok || !humanVerifier().verify(tok)) {
         throw new Error("403 Forbidden: human token required");
       }
       const id = (approval_id ?? approvalId ?? "").trim();
@@ -578,8 +583,13 @@ export const APPROVAL_TOOLS: ToolDefinition[] = [
 export const TOOLS: ToolDefinition[] = [...narada, ...legacy];
 export const ALL_TOOLS: ToolDefinition[] = [...narada, ...APPROVAL_TOOLS, ...legacy];
 
+const STDIO_TOOLS = ALL_TOOLS;
+const HTTP_TOOLS = ALL_TOOLS.filter((t) => !t.stdioOnly);
+const STDIO_BY_NAME = new Map(STDIO_TOOLS.map((t) => [t.name, t]));
+const HTTP_BY_NAME = new Map(HTTP_TOOLS.map((t) => [t.name, t]));
+
 export function listTools(transport: Transport): ToolDefinition[] {
-  return ALL_TOOLS.filter((t) => !(t.stdioOnly && transport === "http"));
+  return transport === "http" ? HTTP_TOOLS : STDIO_TOOLS;
 }
 
 function ownedClaim(store: Store, claimIdValue: string, projectName: string, who: string): void {
@@ -599,7 +609,7 @@ export function errorText(err: unknown): string {
 }
 
 export function callTool(name: string, args: unknown, ctx: ToolContext): ToolResult {
-  const def = listTools(ctx.transport).find((t) => t.name === name);
+  const def = (ctx.transport === "http" ? HTTP_BY_NAME : STDIO_BY_NAME).get(name);
   if (!def) return { isError: true, content: [{ type: "text", text: `Unknown tool: ${name}` }] };
   try {
     const out = def.handler(args, ctx);

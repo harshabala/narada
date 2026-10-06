@@ -472,7 +472,7 @@ export class Store {
     }
   }
 
-  listEvents(opts: { project?: string; sinceId?: number; limit?: number; types?: EventType[] } = {}): EventRow[] {
+  listEvents(opts: { project?: string; sinceId?: number; limit?: number; types?: EventType[]; parsePayload?: boolean } = {}): EventRow[] {
     const where: string[] = ["id > ?"];
     const args: (string | number)[] = [opts.sinceId ?? 0];
     if (opts.project) {
@@ -488,7 +488,8 @@ export class Store {
     const rows = this.db
       .query(`SELECT * FROM events WHERE ${where.join(" AND ")} ORDER BY id ASC LIMIT ${limit}`)
       .all(...args) as any[];
-    return rows.map(this.toEvent);
+    const parsePayload = opts.parsePayload !== false;
+    return parsePayload ? rows.map(this.toEvent) : rows.map(this.toEventBrief);
   }
 
   eventByClientId(clientEventId: string): EventRow | null {
@@ -509,6 +510,18 @@ export class Store {
     type: r.type,
     summary: r.summary,
     payload: JSON.parse(r.payload),
+    clientEventId: r.client_event_id,
+  });
+
+  /** Same row mapping without JSON.parse of payload (SSE briefs discard it). */
+  private toEventBrief = (r: any): EventRow => ({
+    id: r.id,
+    ts: r.ts,
+    project: r.project,
+    actor: r.actor,
+    type: r.type,
+    summary: r.summary,
+    payload: undefined,
     clientEventId: r.client_event_id,
   });
 
@@ -773,19 +786,66 @@ export class Store {
     const projects = this.db
       .query("SELECT project FROM events UNION SELECT project FROM issues UNION SELECT project FROM tasks ORDER BY project")
       .all() as { project: string }[];
+    if (!projects.length) return [];
+
+    const archived = new Set<string>();
+    const vaultByProject = new Map<string, string>();
+    const metas = this.db
+      .query("SELECT key, value FROM meta WHERE key LIKE 'archived:%' OR key LIKE 'vault_path:%'")
+      .all() as { key: string; value: string }[];
+    for (const m of metas) {
+      if (m.key.startsWith("archived:") && m.value === "1") archived.add(m.key.slice("archived:".length));
+      else if (m.key.startsWith("vault_path:")) vaultByProject.set(m.key.slice("vault_path:".length), m.value);
+    }
+    const defaultVault = resolveVaultPath();
+    const names = projects.map((p) => p.project).filter((project) => {
+      if (archived.has(project)) return false;
+      try {
+        const vaultPath = vaultByProject.get(project) || defaultVault;
+        if (
+          vaultPath &&
+          (fs.existsSync(path.join(vaultPath, "My Projects", ".archive", project)) ||
+            fs.existsSync(path.join(vaultPath, ".archive", project)))
+        ) {
+          return false;
+        }
+      } catch {}
+      return true;
+    });
+    if (!names.length) return [];
+
+    const lastByProject = new Map<string, string>();
+    const lastRows = this.db
+      .query(
+        `SELECT e.project, e.type FROM events e
+         INNER JOIN (
+           SELECT project, MAX(id) AS id FROM events WHERE type IN (${STATUS_EVENTS.map(() => "?").join(",")}) GROUP BY project
+         ) t ON e.id = t.id`,
+      )
+      .all(...STATUS_EVENTS) as { project: string; type: string }[];
+    for (const r of lastRows) lastByProject.set(r.project, r.type);
+
+    const issuesByProject = new Map<string, { severity: string; n: number }[]>();
+    const issueRows = this.db
+      .query(
+        "SELECT project, severity, COUNT(*) AS n FROM issues WHERE status = 'open' AND severity IN ('warn','error') GROUP BY project, severity ORDER BY project, severity",
+      )
+      .all() as { project: string; severity: string; n: number }[];
+    for (const r of issueRows) {
+      const list = issuesByProject.get(r.project);
+      if (list) list.push(r);
+      else issuesByProject.set(r.project, [r]);
+    }
+
     const out: { project: string; reasons: string[] }[] = [];
-    for (const { project } of projects) {
-      if (this.isArchived(project)) continue;
+    for (const project of names) {
       const reasons: string[] = [];
-      const last = this.db
-        .query(`SELECT type FROM events WHERE project = ? AND type IN (${STATUS_EVENTS.map(() => "?").join(",")}) ORDER BY id DESC LIMIT 1`)
-        .get(project, ...STATUS_EVENTS) as { type: string } | null;
-      if (last?.type === "blocked") reasons.push("blocked");
-      if (last?.type === "needs_review") reasons.push("needs_review");
-      const open = this.db
-        .query("SELECT severity, COUNT(*) AS n FROM issues WHERE project = ? AND status = 'open' AND severity IN ('warn','error') GROUP BY severity")
-        .all(project) as { severity: string; n: number }[];
-      for (const o of open) reasons.push(`${o.n} open ${o.severity} issue${o.n === 1 ? "" : "s"}`);
+      const last = lastByProject.get(project);
+      if (last === "blocked") reasons.push("blocked");
+      if (last === "needs_review") reasons.push("needs_review");
+      for (const o of issuesByProject.get(project) ?? []) {
+        reasons.push(`${o.n} open ${o.severity} issue${o.n === 1 ? "" : "s"}`);
+      }
       if (reasons.length) out.push({ project, reasons });
     }
     return out;
