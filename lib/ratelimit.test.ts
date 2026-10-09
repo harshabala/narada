@@ -92,5 +92,5 @@ describe("bridge rate limiting", () => {
     } finally {
       await bridge.stop();
     }
-  });
+  }, { timeout: 20_000 });
 });

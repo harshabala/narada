@@ -29,11 +29,10 @@ import {
   rateLimitConfig,
 } from "./lib/security.ts";
 import { recordAudit, safeActor, safeProject } from "./lib/audit.ts";
-import { listTools } from "./lib/tools.ts";
+import { eventToJson, listTools } from "./lib/tools.ts";
 import { handleMcpRequest } from "./lib/mcp-http.ts";
 import { resolvePort } from "./lib/paths.ts";
 import { openStore, type ApprovalStatus } from "./lib/store.ts";
-import { eventToJson } from "./lib/tools.ts";
 
 const textEncoder = new TextEncoder();
 const PORT = resolvePort();
@@ -98,7 +97,7 @@ function pollStore() {
     let changed = false;
     if (max > lastEventId) {
       for (;;) {
-        const batch = store.listEvents({ sinceId: lastEventId, limit: 1000 });
+        const batch = store.listEvents({ sinceId: lastEventId, limit: 1000, parsePayload: false });
         if (!batch.length) break;
         for (const e of batch) {
           const { payload: _p, ...brief } = eventToJson(e);
@@ -143,6 +142,14 @@ export function isExportFolderBlocked(): boolean {
   return exportFolderBlocked;
 }
 
+function markExportBlocked(err: any, watchPath?: string): boolean {
+  if (err?.code !== "EPERM" && err?.code !== "EACCES") return false;
+  exportFolderBlocked = true;
+  const where = watchPath ? `: ${watchPath}` : "";
+  console.warn(`[narada] Export folder access restricted (${err.code})${where}. Running in store-only mode.`);
+  return true;
+}
+
 function setupWatcher() {
   try {
     const watchPath = getProjectsDir();
@@ -150,21 +157,13 @@ function setupWatcher() {
       try {
         fs.mkdirSync(watchPath, { recursive: true });
       } catch (err: any) {
-        if (err?.code === "EPERM" || err?.code === "EACCES") {
-          exportFolderBlocked = true;
-          console.warn(`[narada] Export folder access restricted (${err.code}): ${watchPath}. Running in store-only mode.`);
-          return;
-        }
+        if (markExportBlocked(err, watchPath)) return;
       }
     }
     try {
       fs.readdirSync(watchPath);
     } catch (err: any) {
-      if (err?.code === "EPERM" || err?.code === "EACCES") {
-        exportFolderBlocked = true;
-        console.warn(`[narada] Export folder access restricted (${err.code}): ${watchPath}. Running in store-only mode.`);
-        return;
-      }
+      if (markExportBlocked(err, watchPath)) return;
     }
 
     const watcher = fs.watch(watchPath, { recursive: true }, (_eventType, filename) => {
@@ -197,22 +196,12 @@ function setupWatcher() {
     });
 
     watcher.on("error", (err: any) => {
-      if (err?.code === "EPERM" || err?.code === "EACCES") {
-        exportFolderBlocked = true;
-        console.warn(`[narada] Export folder access restricted (${err.code}): ${watchPath}. Running in store-only mode.`);
-      } else {
-        console.warn("Watcher encountered an error:", err);
-      }
+      if (!markExportBlocked(err, watchPath)) console.warn("Watcher encountered an error:", err);
     });
 
     console.log(`Watching for project updates in: ${watchPath}`);
   } catch (err: any) {
-    if (err?.code === "EPERM" || err?.code === "EACCES") {
-      exportFolderBlocked = true;
-      console.warn(`[narada] Export folder access restricted (${err.code}). Running in store-only mode.`);
-    } else {
-      console.warn("Could not attach fs.watch to projects dir:", err);
-    }
+    if (!markExportBlocked(err)) console.warn("Could not attach fs.watch to projects dir:", err);
   }
 }
 
@@ -318,7 +307,7 @@ async function handle(req: Request): Promise<Response> {
 
   const auditRest = write && url.pathname !== "/mcp" && url.pathname.startsWith("/api/");
   const { project, actor } = auditRest ? await restProject(req) : { project: null, actor: null };
-  const res = await route(req);
+  const res = await route(req, url);
 
   if (auditRest) {
     recordAudit({
@@ -336,319 +325,299 @@ async function handle(req: Request): Promise<Response> {
   return res;
 }
 
-async function route(req: Request): Promise<Response> {
-  {
-    const url = new URL(req.url);
-    const pathname = url.pathname;
-    const headers = {
-      "Content-Type": "application/json",
-    };
+function textPlain(body: string): Response {
+  return new Response(body, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+}
 
-    if (pathname === "/mcp") return handleMcpRequest(req);
+async function readJson(req: Request): Promise<Record<string, any>> {
+  return (await req.json()) as Record<string, any>;
+}
 
-    if (req.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers });
+function approvalOk(approval: { approvalId: string }) {
+  return json({ ok: true, approval, approval_id: approval.approvalId, approvalId: approval.approvalId });
+}
+
+type RouteFn = (req: Request, url: URL) => Response | Promise<Response>;
+
+const GET_ROUTES: Record<string, RouteFn> = {
+  "/api/attention": () => json({ attention: openStore().attention() }),
+  "/api/store-events": (_req, url) => {
+    const project = url.searchParams.get("project") || undefined;
+    const since = Number(url.searchParams.get("since") || 0);
+    const limit = Number(url.searchParams.get("limit") || 100);
+    if (!Number.isFinite(since) || !Number.isFinite(limit)) return json({ error: "since and limit must be numbers" }, 400);
+    return json({ events: openStore().listEvents({ project, sinceId: since, limit }).map(eventToJson) });
+  },
+  "/api/tasks": (_req, url) => {
+    const project = url.searchParams.get("project") || "";
+    if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid or missing 'project' query parameter" }, 400);
+    return json({ tasks: openStore().listTasks(project) });
+  },
+  "/api/goal": (_req, url) => {
+    const project = url.searchParams.get("project") || "";
+    if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid 'project' query parameter" }, 400);
+    const store = openStore();
+    const p = store.getProject(project);
+    if (!p?.rootPath) return json({ ok: true, goal: null });
+    return json({ ok: true, goal: readGoal(p.rootPath) });
+  },
+  "/api/issues": (_req, url) => {
+    const project = url.searchParams.get("project") || undefined;
+    const status = url.searchParams.get("status") || undefined;
+    if (project !== undefined && !PROJECT_NAME_RE.test(project)) return json({ error: "Invalid 'project' query parameter" }, 400);
+    if (status !== undefined && status !== "open" && status !== "closed") return json({ error: "status must be 'open' or 'closed'" }, 400);
+    return json({ issues: openStore().listIssues({ project, status }) });
+  },
+  "/api/approvals": (_req, url) => {
+    const project = url.searchParams.get("project") || undefined;
+    const status = url.searchParams.get("status") || undefined;
+    if (project !== undefined && !PROJECT_NAME_RE.test(project)) return json({ error: "Invalid 'project' query parameter" }, 400);
+    if (status !== undefined && !["pending", "approved", "denied", "expired", "all"].includes(status)) {
+      return json({ error: "status must be 'pending', 'approved', 'denied', 'expired', or 'all'" }, 400);
     }
+    return json({ approvals: openStore().listApprovals({ project, status: status as ApprovalStatus | "all" | undefined }) });
+  },
+  "/api/projects": (_req, url) => {
+    const projects = listProjects(DEFAULT_VAULT_PATH, { includeArchived: url.searchParams.get("archived") === "true" });
+    return json({ count: projects.length, projects });
+  },
+  "/api/context": (_req, url) => {
+    const project = url.searchParams.get("project");
+    if (!project) return json({ error: "Missing 'project' query parameter" }, 400);
+    const ctx = getContext(project);
+    if (url.searchParams.get("format") === "text") {
+      return textPlain(
+        `# Context for Project: ${project}\n\n=== 00-PRD.md ===\n${ctx.prd}\n\n=== 01-Dashboard.md ===\n${ctx.dashboard}\n\n=== 02-Handoff.md ===\n${ctx.handoff}`,
+      );
+    }
+    return json(ctx);
+  },
+  "/api/handoff": (_req, url) => {
+    const project = url.searchParams.get("project");
+    if (!project) return json({ error: "Missing 'project' query parameter" }, 400);
+    const activeHandoff = getLatestHandoff(project);
+    if (url.searchParams.get("format") === "text") return textPlain(activeHandoff);
+    return json({ project, activeHandoff });
+  },
+  "/api/search": (_req, url) => {
+    const q = url.searchParams.get("q") || url.searchParams.get("query");
+    if (!q) return json({ error: "Missing 'q' query parameter" }, 400);
+    return json(searchVault(q));
+  },
+};
 
-    if (pathname === "/api/events" && req.method === "GET") {
-      let clientObj: SSEClient | null = null;
-      const cleanup = () => {
-        if (clientObj && sseClients.has(clientObj)) {
-          sseClients.delete(clientObj);
-          try {
-            clientObj.controller.close();
-          } catch {}
-          clientObj = null;
-        }
+const POST_ROUTES: Record<string, RouteFn> = {
+  "/api/tasks": async (req) => {
+    const body = await readJson(req);
+    const project = String(body?.project ?? body?.projectName ?? "");
+    const title = String(body?.title ?? body?.task ?? "");
+    if (!PROJECT_NAME_RE.test(project) || !title.trim()) {
+      return json({ error: "Missing or invalid 'project' or 'title'" }, 400);
+    }
+    const taskId = openStore().createTask(project, title.trim());
+    return json({ ok: true, taskId, id: taskId });
+  },
+  "/api/tasks/complete": async (req) => {
+    const body = await readJson(req);
+    const project = String(body?.project ?? "");
+    const taskId = String(body?.taskId ?? body?.id ?? "");
+    if (!PROJECT_NAME_RE.test(project) || !taskId) {
+      return json({ error: "Missing or invalid 'project' or 'taskId'" }, 400);
+    }
+    openStore().completeTask(project, taskId);
+    return json({ ok: true, taskId });
+  },
+  "/api/goal": async (req) => {
+    const body = await readJson(req);
+    const project = String(body?.project ?? "");
+    const checkCmd = body?.check !== undefined ? String(body.check) : (body?.goalCmd !== undefined ? String(body.goalCmd) : undefined);
+    const description = body?.description !== undefined ? String(body.description) : undefined;
+    if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid 'project'" }, 400);
+    const store = openStore();
+    const p = store.getProject(project);
+    if (p?.rootPath) {
+      const toml = readProjectToml(p.rootPath) ?? { id: project, name: project };
+      toml.goal = {
+        ...toml.goal,
+        ...(checkCmd !== undefined ? { check: checkCmd } : {}),
+        ...(description !== undefined ? { description } : {}),
       };
-      req.signal?.addEventListener("abort", cleanup);
-
-      const stream = new ReadableStream<Uint8Array>({
-        start(controller) {
-          clientObj = { id: nextClientId++, controller };
-          sseClients.add(clientObj);
-          controller.enqueue(textEncoder.encode(`: keepalive\n\nevent: connected\ndata: {"status":"listening"}\n\n`));
-        },
-        cancel() {
-          cleanup();
-        },
-      });
-
-      return new Response(stream, {
-        headers: {
-          "Content-Type": "text/event-stream",
-          "Cache-Control": "no-cache",
-          Connection: "keep-alive",
-        },
+      writeProjectToml(p.rootPath, toml, { overwrite: true });
+    }
+    let checkResult: any = null;
+    if (body?.runNow && checkCmd && p?.rootPath) {
+      checkResult = await runGoalCheck(checkCmd, p.rootPath);
+      store.appendEvent({
+        project,
+        actor: "human",
+        type: "goal_check",
+        summary: checkResult.passed ? "Goal check passed" : `Goal check failed: exit ${checkResult.exitCode}`,
+        payload: { ...checkResult },
       });
     }
-
-    if (pathname === "/" || pathname === "/health") {
-      return json({
-        name: "narada-bridge",
-        status: "active",
-        pid: process.pid,
-        exportAccess: exportFolderBlocked ? "blocked" : "ok",
+    return json({ ok: true, goal: { check: checkCmd, description }, checkResult });
+  },
+  "/api/approvals/request": async (req) => {
+    const body = await readJson(req);
+    const project = String(body?.project ?? body?.projectName ?? "");
+    const agent = String(body?.agent ?? body?.agentName ?? "");
+    const actionSummary = String(body?.actionSummary ?? body?.action_summary ?? body?.summary ?? "");
+    if (!project || !agent || !actionSummary) {
+      return json({ error: "Missing required fields: project, agent, actionSummary" }, 400);
+    }
+    const approval = openStore().requestApproval({
+      project,
+      agent: canonicalizeAgent(agent),
+      actionSummary,
+      metadata: body?.metadata,
+      ttlSeconds: body?.ttlSeconds ?? body?.ttl_seconds,
+    });
+    return approvalOk(approval);
+  },
+  "/api/approvals/resolve": async (req) => {
+    const body = await readJson(req);
+    const approvalId = String(body?.approvalId ?? body?.approval_id ?? body?.id ?? "");
+    const rawDecision = body?.decision ?? (typeof body?.approved === "boolean" ? (body.approved ? "approved" : "denied") : "");
+    if (!approvalId || (rawDecision !== "approved" && rawDecision !== "denied")) {
+      return json({ error: "Missing or invalid approvalId / decision ('approved' | 'denied')" }, 400);
+    }
+    const approval = openStore().resolveApproval({
+      approvalId,
+      decision: rawDecision,
+      resolvedBy: body?.resolvedBy ?? body?.resolved_by ?? "human",
+      reason: body?.reason ?? body?.decisionReason ?? body?.decision_reason,
+      allowForProject: body?.allowForProject ?? body?.allow_for_project ?? body?.scope === "project",
+      transport: "rest",
+    });
+    return approvalOk(approval);
+  },
+  "/api/init": async (req) => {
+    const body = await readJson(req);
+    const { projectName, goal } = body;
+    if (!projectName) return json({ error: "Missing 'projectName'" }, 400);
+    const result = initProject({ projectName, goal, agentName: "API" });
+    return json({ success: true, project: projectName, path: result.path });
+  },
+  "/api/progress": async (req) => {
+    const body = await readJson(req);
+    const { projectName, agentName, status, milestoneOrTask, pmSummary, blockersOrRisks, focus, filesChanged } = body;
+    if (!projectName || !agentName || !milestoneOrTask) {
+      return json({ error: "Missing required fields" }, 400);
+    }
+    const result = logProgress({
+      projectName,
+      agentName,
+      status,
+      milestoneOrTask,
+      pmSummary,
+      blockersOrRisks,
+      filesChanged,
+      focus,
+    });
+    return json({ success: true, updated: result.path });
+  },
+  "/api/handoff": async (req) => {
+    const body = await readJson(req);
+    const { projectName, toAgent, fromAgent, summary, nextSteps, notes } = body;
+    if (!projectName || !toAgent) return json({ error: "Missing projectName or toAgent" }, 400);
+    const result = createHandoff({
+      projectName,
+      toAgent,
+      fromAgent: fromAgent || "API",
+      summary: summary || "Handoff triggered via HTTP API",
+      nextSteps,
+      notes,
+    });
+    return json({ success: true, updated: result.path });
+  },
+  "/api/archive": async (req) => {
+    const body = await readJson(req);
+    const { projectName } = body;
+    if (!projectName) return json({ error: "Missing 'projectName'" }, 400);
+    const result = archiveProject(projectName);
+    return json({ success: true, ...result });
+  },
+  "/api/snapshot": async (req) => {
+    const contentType = req.headers.get("content-type") || "";
+    if (contentType.includes("multipart/form-data")) {
+      const form = await req.formData();
+      const projectName = String(form.get("projectName") || "");
+      const caption = String(form.get("caption") || "");
+      const agentName = form.get("agentName") ? String(form.get("agentName")) : undefined;
+      const file = form.get("image");
+      if (!projectName || !caption) return json({ error: "Missing projectName or caption" }, 400);
+      if (!(file instanceof File)) return json({ error: "Missing image file field" }, 400);
+      const buf = Buffer.from(await file.arrayBuffer());
+      const result = addSnapshot({
+        projectName,
+        caption,
+        agentName,
+        imageBase64: buf.toString("base64"),
       });
+      return json({ success: true, ...result });
     }
+    const body = await readJson(req);
+    const { projectName, caption, agentName, imageBase64 } = body;
+    if (!projectName || !caption) return json({ error: "Missing projectName or caption" }, 400);
+    if (!imageBase64) return json({ error: "Missing imageBase64 (server-side file paths are not accepted over HTTP; use the CLI or MCP)" }, 400);
+    const result = addSnapshot({ projectName, caption, agentName, imageBase64 });
+    return json({ success: true, ...result });
+  },
+};
 
-    try {
-      if (pathname === "/api/attention" && req.method === "GET") {
-        return json({ attention: openStore().attention() });
-      }
-
-      if (pathname === "/api/store-events" && req.method === "GET") {
-        const project = url.searchParams.get("project") || undefined;
-        const since = Number(url.searchParams.get("since") || 0);
-        const limit = Number(url.searchParams.get("limit") || 100);
-        if (!Number.isFinite(since) || !Number.isFinite(limit)) return json({ error: "since and limit must be numbers" }, 400);
-        return json({ events: openStore().listEvents({ project, sinceId: since, limit }).map(eventToJson) });
-      }
-
-      if (pathname === "/api/tasks" && req.method === "GET") {
-        const project = url.searchParams.get("project") || "";
-        if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid or missing 'project' query parameter" }, 400);
-        return json({ tasks: openStore().listTasks(project) });
-      }
-
-      if (pathname === "/api/tasks" && req.method === "POST") {
-        const body = (await req.json()) as Record<string, any>;
-        const project = String(body?.project ?? body?.projectName ?? "");
-        const title = String(body?.title ?? body?.task ?? "");
-        if (!PROJECT_NAME_RE.test(project) || !title.trim()) {
-          return json({ error: "Missing or invalid 'project' or 'title'" }, 400);
-        }
-        const taskId = openStore().createTask(project, title.trim());
-        return json({ ok: true, taskId, id: taskId });
-      }
-
-      if (pathname === "/api/tasks/complete" && req.method === "POST") {
-        const body = (await req.json()) as Record<string, any>;
-        const project = String(body?.project ?? "");
-        const taskId = String(body?.taskId ?? body?.id ?? "");
-        if (!PROJECT_NAME_RE.test(project) || !taskId) {
-          return json({ error: "Missing or invalid 'project' or 'taskId'" }, 400);
-        }
-        openStore().completeTask(project, taskId);
-        return json({ ok: true, taskId });
-      }
-
-      if (pathname === "/api/goal" && req.method === "GET") {
-        const project = url.searchParams.get("project") || "";
-        if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid 'project' query parameter" }, 400);
-        const store = openStore();
-        const p = store.getProject(project);
-        if (!p?.rootPath) return json({ ok: true, goal: null });
-        const goal = readGoal(p.rootPath);
-        return json({ ok: true, goal });
-      }
-
-      if (pathname === "/api/goal" && req.method === "POST") {
-        const body = (await req.json()) as Record<string, any>;
-        const project = String(body?.project ?? "");
-        const checkCmd = body?.check !== undefined ? String(body.check) : (body?.goalCmd !== undefined ? String(body.goalCmd) : undefined);
-        const description = body?.description !== undefined ? String(body.description) : undefined;
-        if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid 'project'" }, 400);
-        const store = openStore();
-        const p = store.getProject(project);
-        if (p?.rootPath) {
-          const toml = readProjectToml(p.rootPath) ?? { id: project, name: project };
-          toml.goal = {
-            ...toml.goal,
-            ...(checkCmd !== undefined ? { check: checkCmd } : {}),
-            ...(description !== undefined ? { description } : {}),
-          };
-          writeProjectToml(p.rootPath, toml, { overwrite: true });
-        }
-        let checkResult: any = null;
-        if (body?.runNow && checkCmd && p?.rootPath) {
-          checkResult = await runGoalCheck(checkCmd, p.rootPath);
-          store.appendEvent({
-            project,
-            actor: "human",
-            type: "goal_check",
-            summary: checkResult.passed ? "Goal check passed" : `Goal check failed: exit ${checkResult.exitCode}`,
-            payload: { ...checkResult },
-          });
-        }
-        return json({ ok: true, goal: { check: checkCmd, description }, checkResult });
-      }
-
-      if (pathname === "/api/issues" && req.method === "GET") {
-        const project = url.searchParams.get("project") || undefined;
-        const status = url.searchParams.get("status") || undefined;
-        if (project !== undefined && !PROJECT_NAME_RE.test(project)) return json({ error: "Invalid 'project' query parameter" }, 400);
-        if (status !== undefined && status !== "open" && status !== "closed") return json({ error: "status must be 'open' or 'closed'" }, 400);
-        return json({ issues: openStore().listIssues({ project, status }) });
-      }
-
-      if (pathname === "/api/approvals" && req.method === "GET") {
-        const project = url.searchParams.get("project") || undefined;
-        const status = url.searchParams.get("status") || undefined;
-        if (project !== undefined && !PROJECT_NAME_RE.test(project)) return json({ error: "Invalid 'project' query parameter" }, 400);
-        if (status !== undefined && !["pending", "approved", "denied", "expired", "all"].includes(status)) {
-          return json({ error: "status must be 'pending', 'approved', 'denied', 'expired', or 'all'" }, 400);
-        }
-        return json({ approvals: openStore().listApprovals({ project, status: status as ApprovalStatus | "all" | undefined }) });
-      }
-
-      if (pathname === "/api/approvals/request" && req.method === "POST") {
-        const body = (await req.json()) as Record<string, any>;
-        const project = String(body?.project ?? body?.projectName ?? "");
-        const agent = String(body?.agent ?? body?.agentName ?? "");
-        const actionSummary = String(body?.actionSummary ?? body?.action_summary ?? body?.summary ?? "");
-        if (!project || !agent || !actionSummary) {
-          return json({ error: "Missing required fields: project, agent, actionSummary" }, 400);
-        }
-        const approval = openStore().requestApproval({
-          project,
-          agent: canonicalizeAgent(agent),
-          actionSummary,
-          metadata: body?.metadata,
-          ttlSeconds: body?.ttlSeconds ?? body?.ttl_seconds,
-        });
-        return json({ ok: true, approval, approval_id: approval.approvalId, approvalId: approval.approvalId });
-      }
-
-      if (pathname === "/api/approvals/resolve" && req.method === "POST") {
-        const body = (await req.json()) as Record<string, any>;
-        const approvalId = String(body?.approvalId ?? body?.approval_id ?? body?.id ?? "");
-        const rawDecision = body?.decision ?? (typeof body?.approved === "boolean" ? (body.approved ? "approved" : "denied") : "");
-        if (!approvalId || (rawDecision !== "approved" && rawDecision !== "denied")) {
-          return json({ error: "Missing or invalid approvalId / decision ('approved' | 'denied')" }, 400);
-        }
-        const approval = openStore().resolveApproval({
-          approvalId,
-          decision: rawDecision,
-          resolvedBy: body?.resolvedBy ?? body?.resolved_by ?? "human",
-          reason: body?.reason ?? body?.decisionReason ?? body?.decision_reason,
-          allowForProject: body?.allowForProject ?? body?.allow_for_project ?? body?.scope === "project",
-          transport: "rest",
-        });
-        return json({ ok: true, approval, approval_id: approval.approvalId, approvalId: approval.approvalId });
-      }
-
-      if (pathname === "/api/projects" && req.method === "GET") {
-        const projects = listProjects(DEFAULT_VAULT_PATH, {
-          includeArchived: url.searchParams.get("archived") === "true",
-        });
-        return json({ count: projects.length, projects });
-      }
-
-      if (pathname === "/api/context" && req.method === "GET") {
-        const project = url.searchParams.get("project");
-        if (!project) return json({ error: "Missing 'project' query parameter" }, 400);
-        const ctx = getContext(project);
-        if (url.searchParams.get("format") === "text") {
-          return new Response(
-            `# Context for Project: ${project}\n\n=== 00-PRD.md ===\n${ctx.prd}\n\n=== 01-Dashboard.md ===\n${ctx.dashboard}\n\n=== 02-Handoff.md ===\n${ctx.handoff}`,
-            { headers: { ...headers, "Content-Type": "text/plain; charset=utf-8" } },
-          );
-        }
-        return json(ctx);
-      }
-
-      if (pathname === "/api/handoff" && req.method === "GET") {
-        const project = url.searchParams.get("project");
-        if (!project) return json({ error: "Missing 'project' query parameter" }, 400);
-        const activeHandoff = getLatestHandoff(project);
-        if (url.searchParams.get("format") === "text") {
-          return new Response(activeHandoff, {
-            headers: { ...headers, "Content-Type": "text/plain; charset=utf-8" },
-          });
-        }
-        return json({ project, activeHandoff });
-      }
-
-      if (pathname === "/api/init" && req.method === "POST") {
-        const body = (await req.json()) as Record<string, any>;
-        const { projectName, goal } = body;
-        if (!projectName) return json({ error: "Missing 'projectName'" }, 400);
-        const result = initProject({ projectName, goal, agentName: "API" });
-        return json({ success: true, project: projectName, path: result.path });
-      }
-
-      if (pathname === "/api/progress" && req.method === "POST") {
-        const body = (await req.json()) as Record<string, any>;
-        const { projectName, agentName, status, milestoneOrTask, pmSummary, blockersOrRisks, focus, filesChanged } =
-          body;
-        if (!projectName || !agentName || !milestoneOrTask) {
-          return json({ error: "Missing required fields" }, 400);
-        }
-        const result = logProgress({
-          projectName,
-          agentName,
-          status,
-          milestoneOrTask,
-          pmSummary,
-          blockersOrRisks,
-          filesChanged,
-          focus,
-        });
-        return json({ success: true, updated: result.path });
-      }
-
-      if (pathname === "/api/handoff" && req.method === "POST") {
-        const body = (await req.json()) as Record<string, any>;
-        const { projectName, toAgent, fromAgent, summary, nextSteps, notes } = body;
-        if (!projectName || !toAgent) return json({ error: "Missing projectName or toAgent" }, 400);
-        const result = createHandoff({
-          projectName,
-          toAgent,
-          fromAgent: fromAgent || "API",
-          summary: summary || "Handoff triggered via HTTP API",
-          nextSteps,
-          notes,
-        });
-        return json({ success: true, updated: result.path });
-      }
-
-      if (pathname === "/api/archive" && req.method === "POST") {
-        const body = (await req.json()) as Record<string, any>;
-        const { projectName } = body;
-        if (!projectName) return json({ error: "Missing 'projectName'" }, 400);
-        const result = archiveProject(projectName);
-        return json({ success: true, ...result });
-      }
-
-      if (pathname === "/api/search" && req.method === "GET") {
-        const q = url.searchParams.get("q") || url.searchParams.get("query");
-        if (!q) return json({ error: "Missing 'q' query parameter" }, 400);
-        return json(searchVault(q));
-      }
-
-      if (pathname === "/api/snapshot" && req.method === "POST") {
-        const contentType = req.headers.get("content-type") || "";
-        if (contentType.includes("multipart/form-data")) {
-          const form = await req.formData();
-          const projectName = String(form.get("projectName") || "");
-          const caption = String(form.get("caption") || "");
-          const agentName = form.get("agentName") ? String(form.get("agentName")) : undefined;
-          const file = form.get("image");
-          if (!projectName || !caption) return json({ error: "Missing projectName or caption" }, 400);
-          if (!(file instanceof File)) return json({ error: "Missing image file field" }, 400);
-          const buf = Buffer.from(await file.arrayBuffer());
-          const result = addSnapshot({
-            projectName,
-            caption,
-            agentName,
-            imageBase64: buf.toString("base64"),
-          });
-          return json({ success: true, ...result });
-        }
-        const body = (await req.json()) as Record<string, any>;
-        const { projectName, caption, agentName, imageBase64 } = body;
-        if (!projectName || !caption) return json({ error: "Missing projectName or caption" }, 400);
-        if (!imageBase64) return json({ error: "Missing imageBase64 (server-side file paths are not accepted over HTTP; use the CLI or MCP)" }, 400);
-        const result = addSnapshot({ projectName, caption, agentName, imageBase64 });
-        return json({ success: true, ...result });
-      }
-    } catch (err: any) {
-      return json({ error: err.message }, statusFor(err));
+function sseResponse(req: Request): Response {
+  let clientObj: SSEClient | null = null;
+  const cleanup = () => {
+    if (clientObj && sseClients.has(clientObj)) {
+      sseClients.delete(clientObj);
+      try {
+        clientObj.controller.close();
+      } catch {}
+      clientObj = null;
     }
+  };
+  req.signal?.addEventListener("abort", cleanup);
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      clientObj = { id: nextClientId++, controller };
+      sseClients.add(clientObj);
+      controller.enqueue(textEncoder.encode(`: keepalive\n\nevent: connected\ndata: {"status":"listening"}\n\n`));
+    },
+    cancel() {
+      cleanup();
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+    },
+  });
+}
 
-    return json({ error: "Not found" }, 404);
+async function route(req: Request, url: URL): Promise<Response> {
+  const pathname = url.pathname;
+  if (pathname === "/mcp") return handleMcpRequest(req);
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: { "Content-Type": "application/json" } });
   }
+  if (pathname === "/api/events" && req.method === "GET") return sseResponse(req);
+  if (pathname === "/" || pathname === "/health") {
+    return json({
+      name: "narada-bridge",
+      status: "active",
+      pid: process.pid,
+      exportAccess: exportFolderBlocked ? "blocked" : "ok",
+    });
+  }
+  try {
+    const handler = req.method === "GET" ? GET_ROUTES[pathname] : req.method === "POST" ? POST_ROUTES[pathname] : undefined;
+    if (handler) return await handler(req, url);
+  } catch (err: any) {
+    return json({ error: err.message }, statusFor(err));
+  }
+  return json({ error: "Not found" }, 404);
 }
 
 const server = Bun.serve({
