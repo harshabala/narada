@@ -408,8 +408,27 @@ export class Store {
     this.db.query("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
   }
 
+  /**
+   * Returns the existing spelling of `project` when one differs only by case. Export folders live on
+   * case-insensitive filesystems, so "narada" and "Narada" must never become two projects.
+   */
+  canonicalProject(project: string): string {
+    assertProject(project);
+    const row = this.db
+      .query(
+        // Registered projects win, then the spelling with the most history.
+        `SELECT name FROM (
+           SELECT name, 0 AS rank, 0 AS n FROM projects WHERE name = ?1 COLLATE NOCASE
+           UNION ALL
+           SELECT project, 1, COUNT(*) FROM events WHERE project = ?1 COLLATE NOCASE GROUP BY project
+         ) ORDER BY rank, n DESC, (name = ?1) DESC LIMIT 1`,
+      )
+      .get(project) as { name: string } | null;
+    return row?.name ?? project;
+  }
+
   registerProject(name: string, rootPath: string | null): boolean {
-    assertProject(name);
+    name = this.canonicalProject(name);
     const res = this.db
       .query("INSERT OR IGNORE INTO projects (name, root_path, created_ts) VALUES (?, ?, ?)")
       .run(name, rootPath, this.nowIso());
@@ -443,7 +462,7 @@ export class Store {
     clientEventId?: string;
     ts?: string;
   }): { id: number; deduped: boolean } {
-    assertProject(e.project);
+    e = { ...e, project: this.canonicalProject(e.project) };
     if (!EVENT_TYPES.includes(e.type)) throw new Error(`Unknown event type: ${JSON.stringify(e.type)}`);
     const actor = clip((e.actor || "").trim(), 80, "actor");
     if (!actor) throw new Error("actor cannot be empty");
@@ -559,7 +578,7 @@ export class Store {
   }
 
   createTask(project: string, title: string): string {
-    assertProject(project);
+    project = this.canonicalProject(project);
     const clean = clip(title.trim(), 500, "title");
     if (!clean) throw new Error("Task title cannot be empty");
     const id = `t_${randomBytes(4).toString("hex")}`;
@@ -707,7 +726,7 @@ export class Store {
     actor?: string;
     clientEventId?: string;
   }): number {
-    assertProject(opts.project);
+    opts = { ...opts, project: this.canonicalProject(opts.project) };
     if (!["info", "warn", "error"].includes(opts.severity)) throw new Error(`Invalid severity: ${JSON.stringify(opts.severity)}`);
     const title = clip(opts.title.trim(), 500, "title");
     if (!title) throw new Error("Issue title cannot be empty");
@@ -901,7 +920,7 @@ export class Store {
   }
 
   requestApproval(opts: RequestApprovalOptions): ApprovalRow {
-    assertProject(opts.project);
+    opts = { ...opts, project: this.canonicalProject(opts.project) };
     const agent = clip((opts.agent || "").trim(), 80, "agent");
     if (!agent) throw new Error("agent cannot be empty");
     const rawSummary = (opts.actionSummary ?? opts.action_summary ?? opts.summary ?? "").trim();

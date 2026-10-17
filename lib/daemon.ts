@@ -7,6 +7,9 @@ import { getBridgeToken } from "./security.ts";
 import { openStore } from "./store.ts";
 import { checkExportFolderAccess, type ExportAccessStatus } from "./vault.ts";
 
+// Daemon health issues get their own project so they never land in a user project named "Narada".
+const DAEMON_PROJECT = "narada-daemon";
+
 export const LAUNCH_AGENT_LABEL = "com.harshabalakrishnan.narada.daemon";
 export const SYSTEMD_UNIT_NAME = "narada-daemon.service";
 export const DEFAULT_DAEMON_PORT = 4040;
@@ -673,7 +676,7 @@ export async function runDaemonForeground(opts: {
     try {
       const store = openStore();
       store.openIssue({
-        project: "narada",
+        project: DAEMON_PROJECT,
         severity: "error",
         title: "Daemon crash loop breaker tripped",
         evidence: breakerMsg,
@@ -714,7 +717,7 @@ export async function runDaemonForeground(opts: {
     try {
       const store = openStore();
       store.openIssue({
-        project: "narada",
+        project: DAEMON_PROJECT,
         severity: "error",
         title: `Port ${port} in use by non-Narada process`,
         evidence: `A non-Narada process is occupying port ${port}. The bridge cannot start and supervisor cannot attach.`,
@@ -796,7 +799,7 @@ export async function runDaemonForeground(opts: {
         try {
           const store = openStore();
           store.openIssue({
-            project: "narada",
+            project: DAEMON_PROJECT,
             severity: "error",
             title: `Port ${port} in use by non-Narada process`,
             evidence: `A non-Narada process is occupying port ${port}. The bridge cannot start.`,

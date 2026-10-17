@@ -21,6 +21,26 @@ describe("store: events", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  test("writes that differ only by case land in the existing project", () => {
+    store.appendEvent({ project: "Narada", actor: "Grok", type: "progress", summary: "one" });
+    store.appendEvent({ project: "Narada", actor: "Grok", type: "progress", summary: "two" });
+    store.appendEvent({ project: "narada", actor: "Codex", type: "progress", summary: "three" });
+    store.openIssue({ project: "NARADA", severity: "warn", title: "case" });
+    store.createTask("narada", "a task");
+    expect(store.db.query("SELECT DISTINCT project FROM events").all()).toEqual([{ project: "Narada" }]);
+    expect(store.listIssues({ project: "Narada" })).toHaveLength(1);
+    expect(store.listTasks("Narada")).toHaveLength(1);
+  });
+
+  test("a registered project's spelling wins over event history", () => {
+    store.registerProject("Subsume", null);
+    store.appendEvent({ project: "subsume", actor: "Grok", type: "progress", summary: "lowercase" });
+    store.appendEvent({ project: "subsume", actor: "Grok", type: "progress", summary: "again" });
+    expect(store.canonicalProject("SUBSUME")).toBe("Subsume");
+    expect(store.registerProject("SUBSUME", null)).toBe(false);
+    expect(store.canonicalProject("Other")).toBe("Other");
+  });
+
   test("appends in order and filters by project and cursor", () => {
     store.appendEvent({ project: "A", actor: "Grok", type: "progress", summary: "one" });
     const two = store.appendEvent({ project: "B", actor: "Grok", type: "blocked", summary: "two" });
