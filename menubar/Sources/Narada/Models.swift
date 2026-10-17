@@ -46,49 +46,61 @@ enum NaradaPaths {
         return false
     }
 
-    static var vault: String {
-        let env = ProcessInfo.processInfo.environment
-        if let exportDir = env["NARADA_EXPORT_DIR"], !exportDir.isEmpty {
-            return exportDir
+    /// Mirrors `resolveVault` in lib/paths.ts so the app and CLI always pick the same export folder.
+    /// `obsidian_vault` is an integration setting, never an export location. The legacy iCloud folder
+    /// is only used where the CLI would pin it: no config.toml yet, a legacy `My Projects` folder, and
+    /// nothing under the default export folder (the CLI then writes it to config.toml on first use).
+    static func resolveExportDir(
+        env: [String: String],
+        home: String,
+        configContent: String?,
+        isDirectory: (String) -> Bool,
+        hasProjects: (String) -> Bool
+    ) -> (path: String, source: String) {
+        if let dir = env["NARADA_EXPORT_DIR"], !dir.isEmpty {
+            return (dir, "NARADA_EXPORT_DIR environment variable")
         }
-        if let obsEnv = env["OBSIDIAN_VAULT_PATH"], !obsEnv.isEmpty {
-            return obsEnv
+        if let dir = env["OBSIDIAN_VAULT_PATH"], !dir.isEmpty {
+            return (dir, "OBSIDIAN_VAULT_PATH (deprecated environment alias)")
         }
-        if let cfgExport = configValue("export_dir"), !cfgExport.isEmpty {
-            return cfgExport
+        let defaultDir = "\(home)/.narada/export"
+        guard let config = configContent else {
+            let legacy = "\(home)/Library/Mobile Documents/iCloud~md~obsidian/Documents"
+            if isDirectory("\(legacy)/My Projects") && !hasProjects("\(defaultDir)/My Projects") {
+                return (legacy, "Legacy iCloud export folder (pinned to config.toml on first CLI use)")
+            }
+            return (defaultDir, "Default location (~/.narada/export)")
         }
-        if let cfgObs = configValue("obsidian_vault"), !cfgObs.isEmpty {
-            return cfgObs
+        if let dir = configValue("export_dir", configContent: config), !dir.isEmpty {
+            return (dir, "~/.narada/config.toml (export_dir)")
         }
-        let legacyICloud = "\(home)/Library/Mobile Documents/iCloud~md~obsidian/Documents"
-        if FileManager.default.fileExists(atPath: legacyICloud) {
-            return legacyICloud
-        }
-        return "\(naradaHome)/export"
+        return (defaultDir, "Default location (~/.narada/export)")
     }
+
+    private static var resolvedExport: (path: String, source: String) {
+        let fm = FileManager.default
+        return resolveExportDir(
+            env: ProcessInfo.processInfo.environment,
+            home: home,
+            configContent: try? String(contentsOfFile: configPath, encoding: .utf8),
+            isDirectory: { path in
+                var isDir: ObjCBool = false
+                return fm.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
+            },
+            hasProjects: { path in
+                ((try? fm.contentsOfDirectory(atPath: path)) ?? []).contains { name in
+                    var isDir: ObjCBool = false
+                    return !name.hasPrefix(".") && fm.fileExists(atPath: "\(path)/\(name)", isDirectory: &isDir) && isDir.boolValue
+                }
+            }
+        )
+    }
+
+    static var vault: String { resolvedExport.path }
 
     static var exportDir: String { vault }
 
-    static var vaultSource: String {
-        let env = ProcessInfo.processInfo.environment
-        if let exportDir = env["NARADA_EXPORT_DIR"], !exportDir.isEmpty {
-            return "NARADA_EXPORT_DIR environment variable"
-        }
-        if let obsEnv = env["OBSIDIAN_VAULT_PATH"], !obsEnv.isEmpty {
-            return "OBSIDIAN_VAULT_PATH (deprecated environment alias)"
-        }
-        if let cfgExport = configValue("export_dir"), !cfgExport.isEmpty {
-            return "~/.narada/config.toml (export_dir)"
-        }
-        if let cfgObs = configValue("obsidian_vault"), !cfgObs.isEmpty {
-            return "~/.narada/config.toml (obsidian_vault)"
-        }
-        let legacyICloud = "\(home)/Library/Mobile Documents/iCloud~md~obsidian/Documents"
-        if FileManager.default.fileExists(atPath: legacyICloud) {
-            return "Legacy iCloud export folder"
-        }
-        return "Default location (~/.narada/export)"
-    }
+    static var vaultSource: String { resolvedExport.source }
 
     static var projectionMode: String {
         let env = ProcessInfo.processInfo.environment
