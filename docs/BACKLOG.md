@@ -13,7 +13,7 @@ Items are prioritized into **P0** (Essential product completeness), **P1** (Core
 | **B-01** | **Hub Inline Task & Goal Editor** | Inline task creation, task completion toggling, and goal check command editing/execution shipped in Hub Tasks & Goal tabs (PR #22, #26). Future polish: inline title editing and drag-to-reorder. | Done / Polish | **Shipped** (Core) |
 | **B-02** | **First-Run Welcome Wizard** | Complement the empty state checklist with an interactive guided onboarding modal on very first launch that steps through Daemon setup, Agent discovery, and first repo adoption. | Small (2d) | Open |
 | **B-03** | **Interactive Notification Actions** | Implement `UNNotificationAction` for `com.apple.usernotifications` so approval requests display "Approve" and "Deny" buttons directly inside the macOS banner, resolving approvals without foregrounding the app. | Medium (3d) | Open |
-| **B-04** | **Live Real-Agent Zero-Touch Run** | Once the developer authenticates Claude Code (`claude /login`) or Codex (`codex login`), perform an end-to-end live verification run with a real coding agent and record the full lifecycle. | Small (1d) | Open |
+| **B-04** | **Live Real-Agent Zero-Touch Run** | Verified 2026-10-17 with Codex 0.163.0: two supervised cycles (claim -> edit -> MCP heartbeat/post_event -> done) in an isolated sandbox; see docs/executors.md. Claude Code and Grok live runs still need login. | Small (1d) | **Done** (Codex) |
 
 ---
 
@@ -24,7 +24,7 @@ Items are prioritized into **P0** (Essential product completeness), **P1** (Core
 | **B-05** | **Per-Project Supervisor Settings UI** | Allow configuring supervisor parameters (`max_cycles`, `max_minutes`, `autostart`, `claim_ttl_s`, custom executor) via a dedicated project settings tab in the Hub, saving directly to `.narada/project.toml`. | Medium (2d) | Menubar / Bridge |
 | **B-06** | **Menubar Popover State Parity** | Port the Hub's primary action state machine (`CardActionStateMachine`) and live dispatch streaming controls back into the compact menubar popover so quick actions share 100% parity with the Hub window. | Medium (3d) | Menubar / SwiftUI |
 | **B-07** | **Audit Log Visual Viewer** | Add an Audit Log viewer tab in the Hub window that inspects `$NARADA_HOME/audit.jsonl` with filtering by project, actor, and tool call, providing visual auditability for all agent tool invocations. | Medium (2d) | Menubar / UI |
-| **B-08** | **Captured Real ACP Transcript Fixture** | Capture an authentic multi-turn Agent Client Protocol (ACP) JSON-RPC conversation transcript from a live agent session and add it as a deterministic mock test fixture in `lib/executors/executors.test.ts`. | Small (1d) | Backend / Testing |
+| **B-08** | **Captured Real Transcript Fixture** | Codex done 2026-10-17: a real `codex exec --json` success stream (`fixtures/codex-live-turn-completed.jsonl`) is replayed in `executors.test.ts`. Still open: an ACP (Grok) transcript, which needs `grok login`. | Small (1d) | Backend / Testing (Codex done) |
 | **B-09** | **Linux Daemon (systemd) Hardware Validation** | The systemd user unit generator exists in `lib/daemon.ts`. Validate the service unit and scheduler loop on a native Ubuntu / Debian headless Linux machine. | Small (1d) | Systems / Linux |
 
 ---

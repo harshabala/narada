@@ -103,21 +103,23 @@ memory of older CLI versions.
 - Gemini CLI is retired for this account and Cursor is not installed; per the brief,
   neither has an executor here.
 
-### codex (partially verified, 2026-10-17)
+### codex (verified live, 2026-10-17, codex-cli 0.163.0)
 
 - `lib/executors/codex.ts` runs `codex exec --json --ephemeral --sandbox <mode> -c mcp_servers.narada.* -`
   with the prompt and claim trailer on stdin. The Narada MCP server is injected per run through
   `-c` overrides, so `~/.codex/config.toml` is never modified (unlike agy, codex gets MCP tools).
 - Policy maps onto Codex's own sandbox: deny -> `read-only`, allow-edits -> `workspace-write`,
   allow-all -> `danger-full-access`.
-- Verified against the real `codex-cli 0.142.0` binary: the JSONL envelope (`thread.started`,
-  `turn.started`, `item.completed` with `item.type` `error` for non-fatal warnings, top-level
-  `error`, `turn.failed`). That run failed because the configured model needs a newer CLI; the
-  real stream is checked in as `fixtures/codex-turn-failed-upgrade.jsonl` and maps to
-  `reason: "needs_upgrade"`.
-- **Not yet verified live:** the success path (`agent_message`, `command_execution`,
-  `file_change`, `mcp_tool_call`, `turn.completed`). Re-run
-  `NARADA_LIVE_EXECUTORS=1 ... bun lib/executors/live.smoke.ts codex` after upgrading Codex.
+- Live: `live.smoke.ts codex` PASS in 12.4 s. Two `narada supervise --executor codex --once` cycles
+  in an isolated sandbox (temp NARADA_HOME, export dir and git repo) made the requested edits;
+  Codex called `narada_heartbeat` and `narada_post_event` (with claim_id) over MCP, and each task
+  ended `done`. Real streams are fixtures: `codex-live-turn-completed.jsonl` (success, local file
+  output and paths redacted) and `codex-turn-failed-upgrade.jsonl` (0.142 vs a newer model ->
+  `reason: "needs_upgrade"`).
+- The summary is Codex's final `agent_message`; earlier messages are running commentary.
+- Found by the live run and fixed: a dispatched agent could not heartbeat the supervisor's claim
+  (`claim_not_owned`). Stdio calls presenting the run's own `NARADA_CLAIM_ID` may now heartbeat and
+  post on it; releasing stays with the supervisor.
 
 ## Permission policy
 
