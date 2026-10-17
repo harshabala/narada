@@ -15,7 +15,7 @@ const FAKE = path.join(import.meta.dir, "fixtures", "fake-agent.ts");
 let tmp: string;
 let outFile: string;
 let saved: Record<string, string | undefined>;
-const KEYS = ["NARADA_FAKE_PROTO", "NARADA_FAKE_MODE", "NARADA_FAKE_OUT", "NARADA_FAKE_PIDFILE", "NARADA_FAKE_KIND", "SECRET_TOKEN", "AWS_SECRET_ACCESS_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"];
+const KEYS = ["NARADA_FAKE_EXIT", "NARADA_FAKE_REPLAY", "NARADA_FAKE_PROTO", "NARADA_FAKE_MODE", "NARADA_FAKE_OUT", "NARADA_FAKE_PIDFILE", "NARADA_FAKE_KIND", "SECRET_TOKEN", "AWS_SECRET_ACCESS_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"];
 
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "narada-exec-"));
@@ -385,6 +385,20 @@ describe("codex (exec --json)", () => {
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("needs_upgrade");
     expect(r.summary).toContain("requires a newer version of Codex");
+  });
+
+  test("replays a real successful codex run (B-08): the final message is the summary", async () => {
+    const h = harness("codex", "replay", {
+      NARADA_FAKE_REPLAY: path.join(import.meta.dir, "fixtures", "codex-live-turn-completed.jsonl"),
+      NARADA_FAKE_EXIT: "0",
+    });
+    const r = await mk(h).run(h.input, h.emit);
+    expect(r.ok).toBe(true);
+    expect(r.summary).toContain("Added `farewell(name)`");
+    expect(r.summary).not.toContain("I’ll update");
+    // An instant replay collapses rate-limited progress into one event.
+    expect(h.events).toHaveLength(1);
+    expect(JSON.stringify(h.events)).not.toContain("redacted");
   });
 
   test("auth failure is needs_login; a stream with no turn.completed is a failure", async () => {

@@ -101,7 +101,7 @@ if (proto === "acp") {
   record({ kind: "stdin", lines: input });
   if (mode === "replay") {
     process.stdout.write(fs.readFileSync(process.env.NARADA_FAKE_REPLAY!, "utf-8"));
-    process.exit(1);
+    process.exit(Number(process.env.NARADA_FAKE_EXIT ?? 1));
   }
   send({ type: "thread.started", thread_id: "th1" });
   send({ type: "turn.started" });

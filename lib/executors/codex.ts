@@ -117,6 +117,7 @@ export class CodexExecutor implements Executor {
     const limiter = new ProgressLimiter(emit);
     const tail = new TextTail();
     let completed = false;
+    let lastMessage = "";
     let failure: string | null = null;
     const run = await runStreamJson({
       cmd: [...bin, ...codexArgs(policy, input.env)],
@@ -134,6 +135,7 @@ export class CodexExecutor implements Executor {
           const item = m.item ?? {};
           if (item.type === "agent_message" && m.type === "item.completed" && typeof item.text === "string") {
             tail.add(item.text);
+            lastMessage = item.text;
             limiter.progress(`agent writing (${tail.total} chars)`);
           } else if (item.type === "command_execution" && m.type === "item.started") {
             limiter.progress(`command: ${clip(String(item.command ?? "shell"), 80)}`);
@@ -149,7 +151,8 @@ export class CodexExecutor implements Executor {
     if (run.fired === "timeout") return { ok: false, summary: "codex executor timed out" };
     if (run.fired === "aborted") return { ok: false, summary: "codex executor aborted" };
 
-    const text = clip(tail.text());
+    // Codex's final agent_message is its answer; earlier ones are running commentary.
+    const text = clip(lastMessage.trim() || tail.text());
     const why = failure ?? (completed ? "" : run.exitCode === 0 ? "no turn.completed event in stream" : `exited with code ${run.exitCode}`);
     if (!completed || failure || run.exitCode !== 0) {
       const detail = why || `exited with code ${run.exitCode}`;
