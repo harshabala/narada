@@ -30,6 +30,10 @@ beforeAll(async () => {
   const closed = store.openIssue({ project: "hub-a", severity: "error", title: "old", actor: "Grok" });
   store.closeIssue(closed);
   store.openIssue({ project: "hub-b", severity: "info", title: "elsewhere", actor: "Grok" });
+  const row = { transport: "stdio", actor: "codex", durationMs: 3, bytesIn: 10, bytesOut: 20 };
+  store.appendAudit({ ...row, ts: "2026-10-17T00:00:00Z", tool: "narada_claim", project: "hub-a", ok: true, errorCode: null });
+  store.appendAudit({ ...row, ts: "2026-10-17T00:00:01Z", tool: "narada_heartbeat", project: "hub-a", ok: false, errorCode: "tool_error" });
+  store.appendAudit({ ...row, ts: "2026-10-17T00:00:02Z", tool: "narada_post_event", project: "hub-b", ok: true, errorCode: null });
   store.close();
   bridge = spawn("bun", ["run", "http-server.ts"], { cwd: ROOT, env, stdio: "ignore" });
   for (let i = 0; i < 100; i++) {
@@ -42,6 +46,23 @@ beforeAll(async () => {
 });
 afterAll(() => {
   bridge?.kill();
+});
+
+describe("GET /api/audit", () => {
+  test("requires the bearer token", async () => {
+    expect((await fetch(`${BASE}/api/audit`)).status).toBe(401);
+  });
+  test("is scoped to a project (case-insensitively) and newest first", async () => {
+    const res = await fetch(`${BASE}/api/audit?project=HUB-A`, { headers: auth });
+    const { entries } = (await res.json()) as { entries: any[] };
+    const ours = entries.filter((e) => e.tool.startsWith("narada_"));
+    expect(ours.map((e) => e.tool)).toEqual(["narada_heartbeat", "narada_claim"]);
+    expect(ours[0]).toMatchObject({ ok: false, errorCode: "tool_error", actor: "codex" });
+  });
+  test("rejects bad parameters", async () => {
+    expect((await fetch(`${BASE}/api/audit?limit=0`, { headers: auth })).status).toBe(400);
+    expect((await fetch(`${BASE}/api/audit?project=../x`, { headers: auth })).status).toBe(400);
+  });
 });
 
 describe("GET /api/tasks", () => {

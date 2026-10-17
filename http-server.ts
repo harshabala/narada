@@ -368,6 +368,14 @@ const GET_ROUTES: Record<string, RouteFn> = {
     if (status !== undefined && status !== "open" && status !== "closed") return json({ error: "status must be 'open' or 'closed'" }, 400);
     return json({ issues: openStore().listIssues({ project, status }) });
   },
+  "/api/audit": (_req, url) => {
+    const project = url.searchParams.get("project") || undefined;
+    if (project !== undefined && !PROJECT_NAME_RE.test(project)) return json({ error: "Invalid 'project' query parameter" }, 400);
+    const limit = Number(url.searchParams.get("limit") ?? 200);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000) return json({ error: "limit must be an integer from 1 to 1000" }, 400);
+    // Newest first for display; rows hold metadata only (never arguments or tokens).
+    return json({ entries: openStore().listAudit({ project, limit }).reverse() });
+  },
   "/api/approvals": (_req, url) => {
     const project = url.searchParams.get("project") || undefined;
     const status = url.searchParams.get("status") || undefined;

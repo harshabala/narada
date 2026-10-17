@@ -110,7 +110,7 @@ final class NaradaLogicTests {
 
     // MARK: - 2. NaradaEmptyState (§5.2)
 
-    @Test func testAllFourteenEmptyStatesHaveSymbolSentenceAndExpectedAction() {
+    @Test func testAllEmptyStatesHaveSymbolSentenceAndExpectedAction() {
         let states: [(NaradaEmptyState, String?)] = [
             (.firstRunNoProjects(bridgeUp: false, agentConnected: false, firstProject: false, firstEvent: false), "Start daemon"),
             (.noProjectsMatchFilter, "Clear filter"),
@@ -119,6 +119,7 @@ final class NaradaLogicTests {
             (.noTasks(hasGoal: false), "Add task"),
             (.noTasks(hasGoal: true), nil),
             (.noIssues, nil),
+            (.noAuditEntries, nil),
             (.noGoalCheckSet, "Set a goal check"),
             (.bridgeDown, "Start bridge"),
             (.bridgeAuthFailed, "Re-sync token"),
@@ -129,7 +130,7 @@ final class NaradaLogicTests {
             (.loadingSkeleton, nil),
         ]
 
-        XCTAssertEqual(states.count, 15) // 14 enum cases with both hasGoal=false and hasGoal=true tested
+        XCTAssertEqual(states.count, 16) // 15 enum cases with both hasGoal=false and hasGoal=true tested
         for (state, expectedAction) in states {
             XCTAssertFalse(state.symbol.isEmpty, "Symbol should not be empty for \(state)")
             XCTAssertFalse(state.sentence.isEmpty, "Sentence should not be empty for \(state)")

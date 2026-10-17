@@ -134,6 +134,23 @@ struct IssueDTO: Codable, Identifiable, Equatable {
 
 struct IssuesResponse: Codable { let issues: [IssueDTO] }
 
+/// One audit row: metadata only (tool, actor, outcome, timing), never arguments or tokens.
+struct AuditEntryDTO: Codable, Identifiable, Equatable {
+    let id: Int
+    let ts: String
+    let transport: String
+    let tool: String
+    let project: String?
+    let actor: String?
+    let ok: Bool
+    let errorCode: String?
+    let durationMs: Int
+    let bytesIn: Int
+    let bytesOut: Int
+}
+
+struct AuditResponse: Codable { let entries: [AuditEntryDTO] }
+
 struct ApprovalDTO: Codable, Identifiable, Equatable {
     let id: String
     let project: String
@@ -489,6 +506,12 @@ final class BridgeClient {
         if let status { query.append(URLQueryItem(name: "status", value: status)) }
         let data = try await send(path: "/api/issues", query: query)
         return try JSONDecoder().decode(IssuesResponse.self, from: data).issues
+    }
+
+    func audit(project: String, limit: Int = 200) async throws -> [AuditEntryDTO] {
+        let query = [URLQueryItem(name: "project", value: project), URLQueryItem(name: "limit", value: String(limit))]
+        let data = try await send(path: "/api/audit", query: query)
+        return try JSONDecoder().decode(AuditResponse.self, from: data).entries
     }
 
     func storeEvents(project: String? = nil, since: Int = 0, limit: Int = 200) async throws -> [StoreEvent] {

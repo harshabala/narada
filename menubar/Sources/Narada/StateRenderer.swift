@@ -685,6 +685,8 @@ struct RenderableHubDetail: View {
                     GoalTab(hubStore: hubStore, event: hubStore.lastGoalCheck, now: hubStore.tick)
                 case .agents:
                     AgentsTab(hubStore: hubStore, projectStore: projectStore)
+                case .audit:
+                    AuditTab(entries: hubStore.auditEntries, renderable: true)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -847,6 +849,15 @@ public enum StateRenderer {
                     expiresAt: ISO8601DateFormatter().string(from: Date().addingTimeInterval(600))
                 )
             ]
+            let now = Date()
+            func ago(_ s: Double) -> String { ISO8601DateFormatter().string(from: now.addingTimeInterval(-s)) }
+            hub.auditEntries = [
+                AuditEntryDTO(id: 6, ts: ago(40), transport: "stdio", tool: "narada_post_event", project: project, actor: "codex", ok: true, errorCode: nil, durationMs: 4, bytesIn: 310, bytesOut: 38),
+                AuditEntryDTO(id: 5, ts: ago(95), transport: "stdio", tool: "narada_unclaim", project: project, actor: "codex", ok: false, errorCode: "tool_error", durationMs: 2, bytesIn: 140, bytesOut: 96),
+                AuditEntryDTO(id: 4, ts: ago(160), transport: "stdio", tool: "narada_heartbeat", project: project, actor: "codex", ok: true, errorCode: nil, durationMs: 3, bytesIn: 120, bytesOut: 74),
+                AuditEntryDTO(id: 3, ts: ago(900), transport: "http", tool: "narada_get_handoff", project: project, actor: "claude", ok: true, errorCode: nil, durationMs: 9, bytesIn: 60, bytesOut: 2210),
+                AuditEntryDTO(id: 2, ts: ago(1800), transport: "http", tool: "POST /api/progress", project: project, actor: nil, ok: true, errorCode: nil, durationMs: 12, bytesIn: 420, bytesOut: 30),
+            ]
             hub.agents = [
                 AgentStatusDTO(id: "claude", name: "Claude Code", installed: true, authenticated: false, authStatus: .no, fixCommand: "claude /login", registered: true, lastSeen: "2m ago"),
                 AgentStatusDTO(id: "codex", name: "Codex CLI", installed: true, authenticated: true, authStatus: .yes, fixCommand: nil, registered: true, lastSeen: "12m ago"),
@@ -858,6 +869,7 @@ public enum StateRenderer {
             hub.issues = []
             hub.events = []
             hub.approvals = []
+            hub.auditEntries = []
             hub.agents = [
                 AgentStatusDTO(id: "claude", name: "Claude Code", installed: true, authenticated: false, authStatus: .no, fixCommand: "claude /login", registered: true, lastSeen: nil),
                 AgentStatusDTO(id: "codex", name: "Codex CLI", installed: true, authenticated: true, authStatus: .yes, fixCommand: nil, registered: true, lastSeen: nil),
@@ -943,6 +955,16 @@ public enum StateRenderer {
             
             ("11-hub-goal-tab-empty", {
                 let hub = makeMockHubStore(client: client, project: "narada", tab: .goal, empty: true)
+                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
+            }, CGSize(width: 920, height: 600)),
+
+            ("11a-hub-audit-tab-populated", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .audit)
+                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
+            }, CGSize(width: 920, height: 600)),
+
+            ("11b-hub-audit-tab-empty", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .audit, empty: true)
                 return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
             }, CGSize(width: 920, height: 600)),
             

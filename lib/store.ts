@@ -378,12 +378,14 @@ export class Store {
   }
 
   /** With sinceId: rows after it, oldest first. Without: the most recent `limit` rows, oldest first. */
-  listAudit(opts: { sinceId?: number; limit?: number } = {}): AuditRow[] {
+  listAudit(opts: { sinceId?: number; limit?: number; project?: string } = {}): AuditRow[] {
     const limit = Math.max(1, Math.min(opts.limit ?? 50, 10_000));
+    const where = opts.project === undefined ? "" : "AND project = ? COLLATE NOCASE";
+    const scope = opts.project === undefined ? [] : [opts.project];
     const rows =
       opts.sinceId !== undefined
-        ? (this.db.query("SELECT * FROM audit WHERE id > ? ORDER BY id LIMIT ?").all(opts.sinceId, limit) as any[])
-        : (this.db.query("SELECT * FROM (SELECT * FROM audit ORDER BY id DESC LIMIT ?) ORDER BY id").all(limit) as any[]);
+        ? (this.db.query(`SELECT * FROM audit WHERE id > ? ${where} ORDER BY id LIMIT ?`).all(opts.sinceId, ...scope, limit) as any[])
+        : (this.db.query(`SELECT * FROM (SELECT * FROM audit WHERE 1 ${where} ORDER BY id DESC LIMIT ?) ORDER BY id`).all(...scope, limit) as any[]);
     return rows.map((r) => ({
       id: r.id,
       ts: r.ts,

@@ -14,6 +14,7 @@ enum NaradaEmptyState: Equatable {
     case projectNoEvents
     case noTasks(hasGoal: Bool)
     case noIssues
+    case noAuditEntries
     case noGoalCheckSet
     case bridgeDown
     case bridgeAuthFailed
@@ -37,6 +38,8 @@ enum NaradaEmptyState: Equatable {
             return "tray"
         case .noIssues:
             return "checkmark.shield"
+        case .noAuditEntries:
+            return "list.bullet.rectangle"
         case .noGoalCheckSet:
             return "flag.checkered"
         case .bridgeDown:
@@ -76,6 +79,8 @@ enum NaradaEmptyState: Equatable {
             return "No tasks queued for this project yet."
         case .noIssues:
             return "No open issues reported for this project."
+        case .noAuditEntries:
+            return "No agent tool calls recorded for this project yet."
         case .noGoalCheckSet:
             return "No goal check has run yet. Add a [goal] check command in .narada/project.toml."
         case .bridgeDown:
@@ -111,7 +116,7 @@ enum NaradaEmptyState: Equatable {
             return "Log a test event"
         case .noTasks(let hasGoal):
             return hasGoal ? nil : "Add task"
-        case .noIssues:
+        case .noIssues, .noAuditEntries:
             return nil
         case .noGoalCheckSet:
             return "Set a goal check"

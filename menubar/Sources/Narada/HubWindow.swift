@@ -43,6 +43,7 @@ enum HubTab: String, CaseIterable, Identifiable {
     case approvals = "Approvals"
     case goal = "Goal"
     case agents = "Agents"
+    case audit = "Audit"
     var id: String { rawValue }
 }
 
@@ -56,6 +57,7 @@ final class HubStore: ObservableObject {
     @Published var issues: [IssueDTO] = []
     @Published var events: [StoreEvent] = []
     @Published var approvals: [ApprovalDTO] = []
+    @Published var auditEntries: [AuditEntryDTO] = []
     @Published var agents: [AgentStatusDTO] = []
     @Published var highlightedEventId: Int?
     @Published var isLoading = false
@@ -168,13 +170,15 @@ final class HubStore: ObservableObject {
             async let i = client.issues(project: project, status: nil)
             async let e = client.storeEvents(project: project, since: 0, limit: 500)
             async let a = try? client.approvals(project: project, status: "pending")
-            let (loadedTasks, loadedIssues, loadedEvents, loadedApprovals) = try await (t, i, e, a)
+            async let au = try? client.audit(project: project)
+            let (loadedTasks, loadedIssues, loadedEvents, loadedApprovals, loadedAudit) = try await (t, i, e, a, au)
             guard selectedProject == project else { return }
             withAnimation(Motion.animation(.state)) {
                 tasks = loadedTasks
                 issues = loadedIssues.sorted { $0.ts > $1.ts }
                 events = loadedEvents.sorted { $0.id > $1.id } // newest first
                 approvals = loadedApprovals ?? []
+                auditEntries = loadedAudit ?? []
                 isLoading = false
                 lastError = nil
                 lastErrorIsAuth = false
@@ -1165,6 +1169,8 @@ struct HubDetail: View {
                         GoalTab(hubStore: hubStore, event: hubStore.lastGoalCheck, now: hubStore.tick)
                     case .agents:
                         AgentsTab(hubStore: hubStore, projectStore: projectStore)
+                    case .audit:
+                        AuditTab(entries: hubStore.auditEntries)
                     }
                 }
             }
@@ -1399,6 +1405,94 @@ struct IssuesTab: View {
         case "warn": return NaradaTheme.planning
         default: return NaradaTheme.statusIdle
         }
+    }
+}
+
+/// Every MCP tool call and REST write for the project, newest first. Failures are the signal:
+/// a refused claim, an auth error, a tool an agent called wrong.
+struct AuditTab: View {
+    let entries: [AuditEntryDTO]
+    /// Offscreen screenshots (StateRenderer) cannot draw lazy stacks or AppKit checkboxes.
+    var renderable = false
+    @State private var failuresOnly = false
+
+    private var shown: [AuditEntryDTO] { failuresOnly ? entries.filter { !$0.ok } : entries }
+    private var failureCount: Int { entries.filter { !$0.ok }.count }
+
+    var body: some View {
+        if entries.isEmpty {
+            StateView(state: .noAuditEntries)
+        } else {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("\(entries.count) calls · \(failureCount) failed")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if renderable {
+                        Label("Failures only", systemImage: "square")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Toggle("Failures only", isOn: $failuresOnly)
+                            .toggleStyle(.checkbox)
+                            .font(.system(size: 11))
+                            .disabled(failureCount == 0)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                Divider()
+                if renderable {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(shown) { entry in
+                            AuditRow(entry: entry)
+                        }
+                    }
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(shown) { entry in
+                                AuditRow(entry: entry)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct AuditRow: View {
+    let entry: AuditEntryDTO
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: entry.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
+                .font(.system(size: 11))
+                .foregroundStyle(entry.ok ? NaradaTheme.statusIdle : NaradaTheme.blocked)
+                .accessibilityLabel(entry.ok ? "Succeeded" : "Failed")
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(entry.tool)
+                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    if let code = entry.errorCode {
+                        Text(code)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(NaradaTheme.blocked)
+                    }
+                }
+                Text([entry.actor, entry.transport, "\(entry.durationMs) ms"].compactMap { $0 }.joined(separator: " · "))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Text(relativeStamp(entry.ts))
+                .font(.system(size: 10).monospacedDigit())
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 5)
     }
 }
 
