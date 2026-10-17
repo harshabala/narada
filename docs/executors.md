@@ -1,4 +1,4 @@
-# Phase 4 executors: grok (ACP), claude (stream-json), agy (stream-json)
+# Executors: grok (ACP), claude (stream-json), agy (stream-json), codex (exec --json)
 
 Real vendor-CLI adapters behind the existing `Executor` interface (`lib/executor.ts`). Each
 adapter spawns the vendor's own CLI with the user's own credentials, feeds it the handoff
@@ -102,6 +102,22 @@ memory of older CLI versions.
   are therefore **not** available to this executor's subprocess — a known gap (see below).
 - Gemini CLI is retired for this account and Cursor is not installed; per the brief,
   neither has an executor here.
+
+### codex (partially verified, 2026-10-17)
+
+- `lib/executors/codex.ts` runs `codex exec --json --ephemeral --sandbox <mode> -c mcp_servers.narada.* -`
+  with the prompt and claim trailer on stdin. The Narada MCP server is injected per run through
+  `-c` overrides, so `~/.codex/config.toml` is never modified (unlike agy, codex gets MCP tools).
+- Policy maps onto Codex's own sandbox: deny -> `read-only`, allow-edits -> `workspace-write`,
+  allow-all -> `danger-full-access`.
+- Verified against the real `codex-cli 0.142.0` binary: the JSONL envelope (`thread.started`,
+  `turn.started`, `item.completed` with `item.type` `error` for non-fatal warnings, top-level
+  `error`, `turn.failed`). That run failed because the configured model needs a newer CLI; the
+  real stream is checked in as `fixtures/codex-turn-failed-upgrade.jsonl` and maps to
+  `reason: "needs_upgrade"`.
+- **Not yet verified live:** the success path (`agent_message`, `command_execution`,
+  `file_change`, `mcp_tool_call`, `turn.completed`). Re-run
+  `NARADA_LIVE_EXECUTORS=1 ... bun lib/executors/live.smoke.ts codex` after upgrading Codex.
 
 ## Permission policy
 

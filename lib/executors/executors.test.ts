@@ -7,6 +7,7 @@ import type { EventType } from "../store.ts";
 import { AcpError, checkAcpAuthGuard } from "./acp.ts";
 import { AgyExecutor } from "./agy.ts";
 import { ClaudeExecutor } from "./claude.ts";
+import { CodexExecutor, codexErrorMessage } from "./codex.ts";
 import { GrokAcpExecutor } from "./grok-acp.ts";
 import { BinaryNotFoundError, resolveBinary } from "./stream.ts";
 
@@ -351,6 +352,67 @@ describe("agy (stream-json)", () => {
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("needs_login");
     expect(r.summary).toContain("Not logged in");
+  });
+});
+
+describe("codex (exec --json)", () => {
+  const mk = (h: ReturnType<typeof harness>, o: object = {}) => new CodexExecutor({ cmd: h.cmd, ...opts, ...o });
+
+  test("maps policy to sandbox, injects Narada MCP per run, prompt + claim on stdin", async () => {
+    let h = harness("codex", "ok");
+    expect(await mk(h, { policy: "deny" }).run(h.input, h.emit)).toEqual({ ok: true, summary: "task complete: ok" });
+    const argv: string[] = rec("env").argv;
+    expect(argv.slice(0, 3)).toEqual(["exec", "--json", "--ephemeral"]);
+    expect(argv[argv.indexOf("--sandbox") + 1]).toBe("read-only");
+    expect(argv.at(-1)).toBe("-");
+    expect(argv.some((a) => a.startsWith("mcp_servers.narada.command="))).toBe(true);
+    expect(argv.find((a) => a.startsWith("mcp_servers.narada.env="))).toContain("NARADA_CLAIM_ID");
+    const stdin = rec("stdin").lines.join("\n");
+    expect(stdin).toContain("PACKET BODY");
+    expect(stdin).toContain("claim-123");
+    expect(h.events.map((e) => e.summary)).toContain("edited 1 file");
+
+    fs.rmSync(outFile, { force: true });
+    h = harness("codex", "ok");
+    await mk(h, { policy: "allow-edits" }).run(h.input, h.emit);
+    const argv2: string[] = rec("env").argv;
+    expect(argv2[argv2.indexOf("--sandbox") + 1]).toBe("workspace-write");
+  });
+
+  test("replays a real codex turn.failed stream as needs_upgrade", async () => {
+    const h = harness("codex", "replay", { NARADA_FAKE_REPLAY: path.join(import.meta.dir, "fixtures", "codex-turn-failed-upgrade.jsonl") });
+    const r = await mk(h).run(h.input, h.emit);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toBe("needs_upgrade");
+    expect(r.summary).toContain("requires a newer version of Codex");
+  });
+
+  test("auth failure is needs_login; a stream with no turn.completed is a failure", async () => {
+    let h = harness("codex", "login");
+    let r = await mk(h).run(h.input, h.emit);
+    expect(r.reason).toBe("needs_login");
+    h = harness("codex", "noresult");
+    r = await mk(h).run(h.input, h.emit);
+    expect(r).toEqual({ ok: false, summary: "codex executor failed: no turn.completed event in stream" });
+  });
+
+  test("progress is rate-limited and never leaks message bodies", async () => {
+    const h = harness("codex", "many");
+    expect((await mk(h).run(h.input, h.emit)).ok).toBe(true);
+    expect(h.events.length).toBeLessThan(10);
+    expect(JSON.stringify(h.events)).not.toContain("SECRET-BODY");
+  });
+
+  test("abort kills the process", async () => {
+    const h = harness("codex", "hang");
+    const p = mk(h).run(h.input, h.emit);
+    setTimeout(() => h.ctrl.abort(), 300);
+    expect(await p).toEqual({ ok: false, summary: "codex executor aborted" });
+  });
+
+  test("unwraps nested JSON API errors", () => {
+    expect(codexErrorMessage('{"type":"error","error":{"message":"inner"}}')).toBe("inner");
+    expect(codexErrorMessage("plain")).toBe("plain");
   });
 });
 

@@ -3,7 +3,7 @@
 // by `bun test` or CI. Gated behind NARADA_LIVE_EXECUTORS=1 so it can't fire by accident.
 //
 //   NARADA_LIVE_EXECUTORS=1 NARADA_HOME=$(mktemp -d) OBSIDIAN_VAULT_PATH=$(mktemp -d) \
-//     NARADA_SKIP_VAULT_GIT=1 bun lib/executors/live.smoke.ts [grok|claude|agy ...]
+//     NARADA_SKIP_VAULT_GIT=1 bun lib/executors/live.smoke.ts [grok|claude|agy|codex ...]
 //
 // Runs each requested adapter with a trivial, tool-free prompt in a throwaway git repo,
 // and prints pass/fail/needs-auth/timeout plus elapsed seconds. Never fabricates a result.
@@ -14,6 +14,7 @@ import * as path from "node:path";
 import type { Executor, ExecutorRunInput } from "../executor.ts";
 import { AgyExecutor } from "./agy.ts";
 import { ClaudeExecutor } from "./claude.ts";
+import { CodexExecutor } from "./codex.ts";
 import { GrokAcpExecutor } from "./grok-acp.ts";
 
 if (process.env.NARADA_LIVE_EXECUTORS !== "1") {
@@ -27,6 +28,7 @@ const all: [string, () => Executor][] = [
   ["grok", () => new GrokAcpExecutor({ timeoutMs: 120_000 })],
   ["claude", () => new ClaudeExecutor({ timeoutMs: 120_000 })],
   ["agy", () => new AgyExecutor({ timeoutMs: 120_000 })],
+  ["codex", () => new CodexExecutor({ timeoutMs: 120_000 })],
 ];
 const targets = all.filter(([name]) => requested.length === 0 || requested.includes(name));
 

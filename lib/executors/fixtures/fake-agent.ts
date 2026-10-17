@@ -1,4 +1,4 @@
-// Fake vendor CLI for tests. NARADA_FAKE_PROTO=acp|claude|agy, NARADA_FAKE_MODE selects behavior.
+// Fake vendor CLI for tests. NARADA_FAKE_PROTO=acp|claude|agy|codex, NARADA_FAKE_MODE selects behavior.
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 
@@ -91,6 +91,36 @@ if (proto === "acp") {
       if (permWaiting && mode === "permission") finish(permWaiting.promptId, "cancelled");
     }
   });
+} else if (proto === "codex") {
+  // codex `exec --json` wire format (verified against codex-cli 0.142). Prompt arrives on stdin.
+  const input: string[] = [];
+  const started = lines((l) => input.push(l));
+  record({ kind: "stdin-start" });
+  if (mode === "hang") await new Promise(() => {});
+  await Promise.race([started, new Promise((r) => setTimeout(r, 300))]);
+  record({ kind: "stdin", lines: input });
+  if (mode === "replay") {
+    process.stdout.write(fs.readFileSync(process.env.NARADA_FAKE_REPLAY!, "utf-8"));
+    process.exit(1);
+  }
+  send({ type: "thread.started", thread_id: "th1" });
+  send({ type: "turn.started" });
+  send({ type: "item.completed", item: { id: "w", type: "error", message: "non-fatal warning" } });
+  if (mode === "many") {
+    for (let i = 0; i < 100; i++) {
+      send({ type: "item.started", item: { id: `c${i}`, type: "command_execution", command: `ls ${i}` } });
+      send({ type: "item.completed", item: { id: `m${i}`, type: "agent_message", text: `chunk ${i} SECRET-BODY` } });
+    }
+  }
+  if (mode === "login") {
+    send({ type: "turn.failed", error: { message: "401 Unauthorized: please run codex login" } });
+    process.exit(1);
+  }
+  if (mode === "noresult") process.exit(0);
+  send({ type: "item.started", item: { id: "f", type: "file_change", changes: [{ path: "a.ts", kind: "update" }] } });
+  send({ type: "item.completed", item: { id: "f", type: "file_change", changes: [{ path: "a.ts", kind: "update" }] } });
+  send({ type: "item.completed", item: { id: "m", type: "agent_message", text: "task complete: ok" } });
+  send({ type: "turn.completed", usage: { input_tokens: 1, output_tokens: 1 } });
 } else if (proto === "agy") {
   // agy's real event-based stream-json wire format (verified against the real binary; not
   // the Claude Code Agent SDK shape). Input: {"event":"user","message":{...}}. Output:
