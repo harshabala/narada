@@ -35,7 +35,7 @@ Items are prioritized into **P0** (Essential product completeness), **P1** (Core
 |---|---|---|:---:|---|
 | **B-10** | **Apple Developer ID & Notarized Distribution** | ⚠️ **Requires Paid Apple Developer Account ($99/yr):** Configure code-signing identities, hardened runtime entitlements, and `xcrun notarytool` automation in GitHub Actions to produce double-clickable, Gatekeeper-approved universal `.dmg` / `.zip` releases. *(Must not be faked)*. | Medium (3d) | Release Engineering |
 | **B-11** | **Automatic Update Mechanism** | Integrate native Sparkle 2 framework into `menubar/` (or auto-update CLI checker via GitHub Releases API) to notify users of new versions. | Medium (3d) | Release Engineering |
-| **B-12** | **Data Export & Import Utility** | CLI and Hub action `narada export backup` / `narada import backup <tar.gz>` to create portable archives of SQLite store, audit logs, and configuration for seamless transfer between machines. | Small (2d) | Backend / CLI |
+| **B-12** | **Data Export & Import Utility** | CLI shipped 2026-10-17: `narada backup` / `narada restore` (dry run by default; see README). Verified against the real store (185 events, 78 export files). Still open: a Hub action. | Small (2d) | Backend / CLI (CLI done) |
 | **B-13** | **Documentation Site & Marketing README Overhaul** | Refresh `README.md` and build a static documentation site showcasing the local agent bus architecture, zero-touch session hooks, supported executors, and animated terminal GIFs. | Medium (2d) | Developer Relations |
 
 ---

@@ -83,6 +83,17 @@ narada rebuild --all                                    # regenerate the markdow
 
 `--event-id` makes retries safe: the same id is recorded once. Set `NARADA_SKIP_STORE=1` to disable event recording.
 
+## Backup and restore
+
+```bash
+narada backup                         # ~/narada-backup-<time>.tar.gz (mode 600)
+narada backup --out /Volumes/USB/narada.tar.gz
+narada restore <file>                 # dry run: shows backup vs current counts, changes nothing
+narada restore <file> --yes           # replace the store; current files move to ~/.narada/pre-restore-<time>/
+```
+
+A backup holds a consistent store snapshot (taken with `VACUUM INTO`, safe while the daemon runs), `config.toml`, the audit log, and every file under the export folder's `My Projects/` (PRDs and attachments are not projections). Auth tokens are never included. Restore refuses while a bridge is running, checks integrity and schema version, rejects symlinks or paths outside the archive, keeps this machine's `config.toml` (the backup's copy is saved as `config.toml.from-backup`), never overwrites an existing export file, and regenerates the markdown.
+
 ## MCP
 
 `run.sh` launches the stdio server. Point the client at this repo’s `run.sh`. For Claude Code, the server key is `narada`:

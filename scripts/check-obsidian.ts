@@ -36,6 +36,7 @@ const ALLOWLIST = new Set([
   "lib/tools.test.ts",
   "lib/daemon.test.ts",
   "lib/harden-testutil.ts",
+  "lib/backup.test.ts",
   "menubar/Tests/NaradaTests/ExportDirResolutionTests.swift",
   "test-setup.ts",
   "test_suite.ts",
