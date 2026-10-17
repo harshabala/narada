@@ -22,3 +22,18 @@ So FLOW-11 can go to ✅ **for the supervised run above**, with this table as th
 
 ## Standing rules
 Report only what you ran; ask before touching the real machine; PRs via `merge-gated.sh` and confirm `main` CI after each merge.
+
+---
+
+# Round 5b: verified results and three new defects (2026-10-04)
+
+Round 5 verified [V]: `daemon status` now reads the daemon's own `exportAccess` (BLOCKED, exit 1, repair text) against the live daemon; `doctor` fails `daemon-export`; `narada attention` excludes archived projects; non-Narada port owner => exit 0 + error issue; disabled Dispatch renders dimmed with a login action; 341 unit x2, e2e 33/33 both modes, guards + screenshot check green, `main` green.
+
+With the user's approval I then **moved the export folder out of iCloud** (copied to `~/NaradaExport`, byte-identical, 1,218 files, vault git 271 commits; set `export_dir` in `~/.narada/config.toml`; restarted only the daemon; archived a stray test project). Result [V]: `/health` -> `exportAccess: ok`; `daemon status` exit 0; a CLI write landed in `~/NaradaExport` and not in iCloud; vault auto-commit works there; rebuilt and relaunched the app (SDK fallback worked) and it attached to the daemon's bridge (4 connections, 0 extra bridge processes). You may cite this in FLOW-09/FLOW-11 and the Settings/Storage docs.
+
+## New defects
+1. **`narada export link <folder>` resurrects archived projects.** `--dry-run` listed `Alpha`, `Beta-2`, `Gamma Project` (archived) as `+ create` active project folders in the new location, because it iterates every project in the store. Same root cause as the attention bug: "known projects" must exclude archived ones (and projects whose only on-disk copy is under `.archive/`). Check `knownProjects`, `rebuild --all`, and the projection hook for the same flaw. **Test:** archive a project, run `export link --dry-run` and `rebuild --all` into a fresh folder; it must not appear. (I avoided the command and edited the config line directly.)
+2. **A test run created a real project in the user's vault.** `test-e2e-http-temp` appeared in the live vault today (listed by `narada list`) and had to be archived. The e2e suite was run **without isolation against the live bridge/daemon on :4040**, so its `POST /api/init` created the project in the real export folder, and teardown only cleans the path the *suite* computes, not the daemon's. Fix: make `test_suite.ts` **refuse to run** unless `NARADA_TEST_ISOLATED=1` (or a CI flag) is set and its port is not the user's live port; and make teardown remove what it created through the bridge it actually used. Add this to the standing rules checklist: never run the e2e suite against 4040.
+3. **The app still hard-codes an iCloud fallback** (`Models.swift` `vault`: after config it falls back to `~/Library/Mobile Documents/iCloud~md~obsidian/Documents`, then `~/.narada/export`). On a machine with an old Obsidian folder and no config that silently picks iCloud again. The CLI side was fixed to pin-and-persist; make the app resolve through the same single source of truth (ask `narada` for the resolved path, or share the logic) so the two cannot disagree.
+
+Also note for the docs: the user's `obsidian_vault` setting still points at the old iCloud folder (now stale); Settings -> Integrations should show that and let them re-point or clear it.

@@ -36,6 +36,7 @@ const ALLOWLIST = new Set([
   "lib/tools.test.ts",
   "lib/daemon.test.ts",
   "lib/harden-testutil.ts",
+  "menubar/Tests/NaradaTests/ExportDirResolutionTests.swift",
   "test-setup.ts",
   "test_suite.ts",
 
@@ -55,6 +56,7 @@ const ALLOWLIST = new Set([
   "docs/plans/2026-09-30-round3-corrections-package.md",
   "docs/plans/2026-10-03-round4-corrections-package.md",
   "docs/plans/2026-10-03-h1-h5-execution-plan.md",
+  "docs/plans/2026-10-03-round5-small-fixes.md",
   "docs/flows/INDEX.md",
   "docs/flows/FLOW-01-first-launch.md",
   "docs/flows/FLOW-09-settings-storage.md",
@@ -66,6 +68,7 @@ const ALLOWLIST = new Set([
   // Scripts, CI workflow, package files
   "scripts/check-obsidian.ts",
   "scripts/dead-exports.ts",
+  "scripts/e2e-isolation.ts",
   "scripts/install.sh",
   "scripts/load.ts",
   ".github/workflows/ci.yml",

@@ -23,7 +23,7 @@ Rebuild the menubar app later with:
 ./scripts/build-app.sh
 ```
 
-`build-app.sh` automatically probes your installed macOS SDKs (default `xcrun --show-sdk-path` and CommandLineTools `MacOSX*.sdk`), falling back to the newest working SDK (e.g. `MacOSX26.5.sdk` when preview SDKs lack external macro plugins). You can also specify an explicit SDK with `SDKROOT=/path/to/MacOSX.sdk ./scripts/build-app.sh`. Run `narada doctor` to inspect your active Swift toolchain and SDK.
+`build-app.sh` automatically probes your installed macOS SDKs (default `xcrun --show-sdk-path` and CommandLineTools `MacOSX*.sdk`), falling back to the newest working SDK (e.g. `MacOSX26.5.sdk` when preview SDKs lack external macro plugins). You can also specify an explicit SDK with `SDKROOT=/path/to/MacOSX.sdk ./scripts/build-app.sh`. Run `narada doctor` to inspect your active Swift toolchain and SDK. Raw `swift build` / `swift test` in `menubar/` use the default SDK only; if they fail with `plugin for module 'SwiftUIMacros' not found`, pass `--sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk` (or install Xcode). `swift test` needs a full Xcode install for XCTest; CI runs it on `macos-latest`.
 
 ## First run
 
