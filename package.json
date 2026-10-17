@@ -9,7 +9,8 @@
     "test:e2e": "bun run test_suite.ts",
     "bridge": "bun run http-server.ts",
     "mcp": "bun run server.ts",
-    "check:screenshots": "bun scripts/check-screenshots.ts"
+    "check:screenshots": "bun scripts/check-screenshots.ts",
+    "ci": "scripts/ci-local.sh"
   },
   "devDependencies": {
     "@types/bun": "latest"

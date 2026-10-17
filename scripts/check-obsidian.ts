@@ -72,6 +72,7 @@ const ALLOWLIST = new Set([
   "scripts/install.sh",
   "scripts/load.ts",
   ".github/workflows/ci.yml",
+  "scripts/ci-local.sh",
   ".gitignore",
   "bun.lock",
 

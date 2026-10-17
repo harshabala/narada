@@ -133,9 +133,12 @@ Keep QMD as its own MCP server (`qmd_search`) — Narada writes current state; Q
 ## Tests
 
 ```bash
+bun run ci                      # every CI job locally: typecheck, guards, unit, e2e, clean-home, menubar
 bun test lib/vault.test.ts
-bun run test_suite.ts
+bun run test_suite.ts           # isolated: temp home, export folder and port; refuses :4040
 ```
+
+`bun run ci` (`scripts/ci-local.sh [test|clean-home|menubar]`) mirrors `.github/workflows/ci.yml` on a Mac with only Command Line Tools: it picks a working SDK and passes the Swift Testing macro plugin path, so `swift test` runs without Xcode.
 
 The HTTP bridge binds **only** to `127.0.0.1`. `narada doctor` and the test suite both fail if that ever regresses.
 
