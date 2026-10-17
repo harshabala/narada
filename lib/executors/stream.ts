@@ -49,7 +49,7 @@ export function naradaMcpServer(claimEnv: Record<string, string> = {}) {
 }
 
 export function claimTrailer(claimId: string): string {
-  return `\n\n---\nNarada claim_id: ${claimId}. You have Narada MCP tools: call narada_heartbeat with this claim_id periodically and narada_post_event to report progress, blockers, or needs_review.`;
+  return `\n\n---\nNarada claim_id: ${claimId}. You have Narada MCP tools: call narada_heartbeat with this claim_id periodically and narada_post_event to report progress, blockers, or needs_review. Do not call narada_unclaim: the supervisor releases the claim when you finish.`;
 }
 
 export class BinaryNotFoundError extends Error {}

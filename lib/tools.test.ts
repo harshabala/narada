@@ -170,6 +170,27 @@ describe("tasks, claims and leases", () => {
     }
   });
 
+  test("a dispatched agent may heartbeat and post on the supervisor claim it was handed", () => {
+    const { task_id } = ok("narada_create_task", { project: P, agent: "a", title: "t" });
+    const c = ok("narada_claim", { project: P, agent: "supervisor:codex:abc", task_id });
+    const saved = process.env.NARADA_CLAIM_ID;
+    try {
+      delete process.env.NARADA_CLAIM_ID;
+      expect(text(call("narada_heartbeat", { project: P, agent: "Codex", claim_id: c.claim_id }))).toContain("claim_not_owned");
+      process.env.NARADA_CLAIM_ID = c.claim_id;
+      expect(call("narada_heartbeat", { project: P, agent: "Codex", claim_id: c.claim_id }).isError).toBeFalsy();
+      expect(call("narada_post_event", { project: P, agent: "Codex", type: "progress", summary: "s", claim_id: c.claim_id }).isError).toBeFalsy();
+      // Delegation never covers releasing the claim, other transports, or other claims.
+      expect(call("narada_unclaim", { project: P, agent: "Codex", claim_id: c.claim_id }).isError).toBe(true);
+      expect(call("narada_heartbeat", { project: P, agent: "Codex", claim_id: c.claim_id }, "http").isError).toBe(true);
+      process.env.NARADA_CLAIM_ID = "some-other-claim";
+      expect(call("narada_heartbeat", { project: P, agent: "Codex", claim_id: c.claim_id }).isError).toBe(true);
+    } finally {
+      if (saved === undefined) delete process.env.NARADA_CLAIM_ID;
+      else process.env.NARADA_CLAIM_ID = saved;
+    }
+  });
+
   test("a claim handle for another project or agent is refused", () => {
     const { task_id } = ok("narada_create_task", { project: P, agent: "a", title: "t" });
     const c = ok("narada_claim", { project: P, agent: "Grok", task_id });

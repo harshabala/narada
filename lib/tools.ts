@@ -218,8 +218,9 @@ const narada: ToolDefinition[] = [
     input: z.object({ project, agent, claim_id: claimId, ttl_seconds: ttl, client_event_id: clientEventId }),
     output: z.object({ claim_id: z.string(), expires_at: z.string() }),
     annotations: WRITE_IDEMPOTENT,
-    run: ({ project, agent: a, claim_id, ttl_seconds }, { store }) => {
-      ownedClaim(store, claim_id, project, canonicalizeAgent(a));
+    run: ({ project, agent: a, claim_id, ttl_seconds }, ctx) => {
+      const { store } = ctx;
+      ownedClaim(store, claim_id, project, canonicalizeAgent(a), isDelegatedClaim(ctx, claim_id));
       return { claim_id, expires_at: store.heartbeat(claim_id, ttl_seconds).expiresAt };
     },
   }),
@@ -260,10 +261,11 @@ const narada: ToolDefinition[] = [
     }),
     output: z.object({ event_id: z.number(), deduped: z.boolean(), claim_expires_at: z.string().optional() }),
     annotations: WRITE,
-    run: ({ project, agent: a, type, summary, payload, claim_id, client_event_id }, { store }) => {
+    run: ({ project, agent: a, type, summary, payload, claim_id, client_event_id }, ctx) => {
+      const { store } = ctx;
       const e = { project, actor: canonicalizeAgent(a), type: type as EventRow["type"], summary, payload, clientEventId: client_event_id };
       if (claim_id) {
-        ownedClaim(store, claim_id, project, e.actor);
+        ownedClaim(store, claim_id, project, e.actor, isDelegatedClaim(ctx, claim_id));
         const r = store.postEventWithClaim(claim_id, e);
         return { event_id: r.id, deduped: r.deduped, claim_expires_at: r.expiresAt };
       }
@@ -592,10 +594,19 @@ export function listTools(transport: Transport): ToolDefinition[] {
   return transport === "http" ? HTTP_TOOLS : STDIO_TOOLS;
 }
 
-function ownedClaim(store: Store, claimIdValue: string, projectName: string, who: string): void {
+/**
+ * A dispatched agent works on the supervisor's claim: the supervisor starts that agent's stdio MCP
+ * server with NARADA_CLAIM_ID set, so a stdio call presenting exactly that claim_id comes from the
+ * delegated agent and may heartbeat or post on it even though the owner is `supervisor:<executor>:*`.
+ */
+function isDelegatedClaim(ctx: ToolContext, claimIdValue: string): boolean {
+  return ctx.transport === "stdio" && !!process.env.NARADA_CLAIM_ID && process.env.NARADA_CLAIM_ID === claimIdValue;
+}
+
+function ownedClaim(store: Store, claimIdValue: string, projectName: string, who: string, delegated = false): void {
   const c = store.getClaim(claimIdValue);
   if (!c || c.project !== projectName) throw new ClaimExpiredError();
-  if (c.live && c.owner !== who) throw new Error(`claim_not_owned: this claim is held by ${c.owner}, not ${who}.`);
+  if (c.live && c.owner !== who && !delegated) throw new Error(`claim_not_owned: this claim is held by ${c.owner}, not ${who}.`);
 }
 
 export function errorText(err: unknown): string {
