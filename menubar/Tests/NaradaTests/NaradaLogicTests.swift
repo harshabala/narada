@@ -1,17 +1,17 @@
 import Foundation
-import XCTest
+import Testing
 @testable import Narada
 
-final class NaradaLogicTests: XCTestCase {
-    override func tearDown() {
+@Suite(.serialized)
+final class NaradaLogicTests {
+    deinit {
         Motion.forceReduceMotion = nil
         Motion.forceScale = nil
-        super.tearDown()
     }
 
     // MARK: - 1. CardActionStateMachine (§4 Z-6)
 
-    func testCardActionApproveDenyTakesHighestPriority() {
+    @Test func testCardActionApproveDenyTakesHighestPriority() {
         let action = CardActionStateMachine.resolve(
             status: .blocked,
             handoffTarget: "claude",
@@ -24,7 +24,7 @@ final class NaradaLogicTests: XCTestCase {
         XCTAssertEqual(action.secondaryTitle, "Open")
     }
 
-    func testCardActionOpenIssueWhenBlockedOrNeedsReview() {
+    @Test func testCardActionOpenIssueWhenBlockedOrNeedsReview() {
         let blockedAction = CardActionStateMachine.resolve(
             status: .blocked,
             handoffTarget: "claude",
@@ -46,7 +46,7 @@ final class NaradaLogicTests: XCTestCase {
         XCTAssertEqual(reviewAction.secondaryTitle, "Copy context")
     }
 
-    func testCardActionWatchWhenExecutorRunning() {
+    @Test func testCardActionWatchWhenExecutorRunning() {
         let action = CardActionStateMachine.resolve(
             status: .inProgress,
             handoffTarget: "grok",
@@ -59,7 +59,7 @@ final class NaradaLogicTests: XCTestCase {
         XCTAssertEqual(action.secondaryTitle, "Stop")
     }
 
-    func testCardActionDispatchWhenIdleWithWaitingHandoffAndSupervisorOff() {
+    @Test func testCardActionDispatchWhenIdleWithWaitingHandoffAndSupervisorOff() {
         let action = CardActionStateMachine.resolve(
             status: .inProgress,
             handoffTarget: "claude",
@@ -72,7 +72,7 @@ final class NaradaLogicTests: XCTestCase {
         XCTAssertEqual(action.secondaryTitle, "Copy context")
     }
 
-    func testCardActionOpenWhenAllClearOrCompleted() {
+    @Test func testCardActionOpenWhenAllClearOrCompleted() {
         let clearAction = CardActionStateMachine.resolve(
             status: .inProgress,
             handoffTarget: nil,
@@ -94,7 +94,7 @@ final class NaradaLogicTests: XCTestCase {
         XCTAssertEqual(completedWithHandoff, .open)
     }
 
-    func testCopyContextIsNeverPrimaryInAnyState() {
+    @Test func testCopyContextIsNeverPrimaryInAnyState() {
         let allActions: [CardPrimaryAction] = [
             .approveDeny(approvalId: "a1"),
             .openIssue,
@@ -110,7 +110,7 @@ final class NaradaLogicTests: XCTestCase {
 
     // MARK: - 2. NaradaEmptyState (§5.2)
 
-    func testAllFourteenEmptyStatesHaveSymbolSentenceAndExpectedAction() {
+    @Test func testAllFourteenEmptyStatesHaveSymbolSentenceAndExpectedAction() {
         let states: [(NaradaEmptyState, String?)] = [
             (.firstRunNoProjects(bridgeUp: false, agentConnected: false, firstProject: false, firstEvent: false), "Start daemon"),
             (.noProjectsMatchFilter, "Clear filter"),
@@ -137,7 +137,7 @@ final class NaradaLogicTests: XCTestCase {
         }
     }
 
-    func testFirstRunChecklistProgressesThroughFourSteps() {
+    @Test func testFirstRunChecklistProgressesThroughFourSteps() {
         let s1 = NaradaEmptyState.firstRunNoProjects(bridgeUp: false, agentConnected: false, firstProject: false, firstEvent: false)
         XCTAssertEqual(s1.primaryActionTitle, "Start daemon")
         XCTAssertEqual(s1.checklistSteps.count, 4)
@@ -155,7 +155,7 @@ final class NaradaLogicTests: XCTestCase {
 
     // MARK: - 3. Motion System (§5.1)
 
-    func testMotionTokensUnder250msExceptAmbient() {
+    @Test func testMotionTokensUnder250msExceptAmbient() {
         for token in MotionToken.allCases {
             if token == .ambient {
                 XCTAssertFalse(token.isLayoutAffecting)
@@ -170,7 +170,7 @@ final class NaradaLogicTests: XCTestCase {
         XCTAssertEqual(MotionToken.panel.baseDurationSeconds, 0.24, accuracy: 0.001)
     }
 
-    func testMotionScaleAndReduceMotionMapping() {
+    @Test func testMotionScaleAndReduceMotionMapping() {
         XCTAssertEqual(Motion.parseScale(from: [:]), 1.0, accuracy: 0.001)
         XCTAssertEqual(Motion.parseScale(from: ["NARADA_MOTION_SCALE": "5"]), 5.0, accuracy: 0.001)
         XCTAssertEqual(Motion.parseScale(from: ["NARADA_MOTION_SCALE": "-2"]), 1.0, accuracy: 0.001)
@@ -191,7 +191,7 @@ final class NaradaLogicTests: XCTestCase {
         XCTAssertEqual(Motion.effectiveDuration(.state), 0.18 * 5.0, accuracy: 0.001)
     }
 
-    func testEventAnimationBatcherEnforces250msWindow() {
+    @Test func testEventAnimationBatcherEnforces250msWindow() {
         var batcher = EventAnimationBatcher(windowSeconds: 0.25)
         let t0 = Date(timeIntervalSince1970: 1_000_000)
 
@@ -208,7 +208,7 @@ final class NaradaLogicTests: XCTestCase {
 
     // MARK: - 4. LeaseCountdownFormatter Urgency Tiers
 
-    func testLeaseCountdownFormatterUrgencyTiers() {
+    @Test func testLeaseCountdownFormatterUrgencyTiers() {
         let normal = LeaseCountdownFormatter.format(remainingSeconds: 125)
         XCTAssertEqual(normal.urgency, .normal)
         XCTAssertEqual(normal.text, "2m 05s")
@@ -228,7 +228,7 @@ final class NaradaLogicTests: XCTestCase {
 
     // MARK: - 5. AttentionEngine Extended Reasons (Q-6)
 
-    func testAttentionEngineExtendedReasonTitles() {
+    @Test func testAttentionEngineExtendedReasonTitles() {
         XCTAssertEqual(AttentionEngine.title(for: "approval_pending"), "has a pending approval")
         XCTAssertEqual(AttentionEngine.title(for: "lease_expired"), "task lease expired")
         XCTAssertEqual(AttentionEngine.title(for: "goal_failed"), "goal check failed")
@@ -254,7 +254,7 @@ final class NaradaLogicTests: XCTestCase {
 
     // MARK: - 6. NaradaPaths Executable & Config Resolution (D-3)
 
-    func testNaradaPathsConfigParsingAndExecutableResolution() {
+    @Test func testNaradaPathsConfigParsingAndExecutableResolution() {
         let toml = """
         # Narada config
         export_dir = "/tmp/narada-export"
@@ -279,7 +279,7 @@ final class NaradaLogicTests: XCTestCase {
 
     // MARK: - 7. H5 Hub Screens & Dispatch Flow
 
-    func testDispatchExecutorsAndLabels() {
+    @Test func testDispatchExecutorsAndLabels() {
         let cases = DispatchExecutor.allCases
         XCTAssertEqual(cases.count, 4)
         XCTAssertEqual(DispatchExecutor.claude.label, "Claude Code")
@@ -288,7 +288,7 @@ final class NaradaLogicTests: XCTestCase {
         XCTAssertEqual(DispatchExecutor.agy.label, "Antigravity")
     }
 
-    func testHubConnectionStatusLabelsAndColors() {
+    @Test func testHubConnectionStatusLabelsAndColors() {
         let liveZero = HubConnectionStatus.live(heartbeatAge: 0)
         XCTAssertEqual(liveZero.label, "Live")
         XCTAssertEqual(liveZero.color, NaradaTheme.success)
@@ -305,7 +305,7 @@ final class NaradaLogicTests: XCTestCase {
         XCTAssertEqual(down.color, NaradaTheme.blocked)
     }
 
-    func testRelativeStampWithDate() {
+    @Test func testRelativeStampWithDate() {
         let now = Date()
         XCTAssertEqual(relativeStamp(now), "Just now")
         let tenMinsAgo = now.addingTimeInterval(-600)
@@ -314,7 +314,7 @@ final class NaradaLogicTests: XCTestCase {
 
     // MARK: - 8. G1 & G2 Auth Truth, Fallback & Dispatch Gating
 
-    func testAgentStatusDTODecodesAllThreeAuthStates() throws {
+    @Test func testAgentStatusDTODecodesAllThreeAuthStates() throws {
         let json = """
         [
             {
@@ -364,7 +364,7 @@ final class NaradaLogicTests: XCTestCase {
         XCTAssertNil(decoded[2].fixCommand)
     }
 
-    func testFallbackAgentStatusesNeverYieldsYes() {
+    @Test func testFallbackAgentStatusesNeverYieldsYes() {
         let fallbacks = HubStore.fallbackAgentStatuses()
         XCTAssertEqual(fallbacks.count, 4)
         for agent in fallbacks {
@@ -374,7 +374,7 @@ final class NaradaLogicTests: XCTestCase {
         }
     }
 
-    func testDispatchReadinessGating() {
+    @Test func testDispatchReadinessGating() {
         let codexReady = AgentStatusDTO(id: "codex", name: "Codex", installed: true, authenticated: true, authStatus: .yes, registered: true)
         let claudeUnauthed = AgentStatusDTO(id: "claude", name: "Claude Code", installed: true, authenticated: false, authStatus: .no, fixCommand: "claude /login", registered: true)
         let grokUnknown = AgentStatusDTO(id: "grok", name: "Grok", installed: true, authenticated: false, authStatus: .unknown, registered: true)
@@ -418,7 +418,7 @@ final class NaradaLogicTests: XCTestCase {
     }
 
     @MainActor
-    func testDispatchReceivesEventsInOrder() {
+    @Test func testDispatchReceivesEventsInOrder() {
         let client = BridgeClient()
         let store = HubStore(client: client)
         store.selectedProject = "Demo"
