@@ -1,4 +1,6 @@
 #!/usr/bin/env bun
+// Must stay the first import: it points NARADA_HOME, the export dir and the port at a throwaway sandbox.
+import { removeSandbox } from "./scripts/e2e-isolation.ts";
 import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -14,11 +16,11 @@ const DEFAULT_VAULT_PATH =
 const PROJECTS_DIR = path.join(DEFAULT_VAULT_PATH, "My Projects");
 const CLI_PATH = path.join(import.meta.dir, "cli.ts");
 const AUTH = { Authorization: `Bearer ${getBridgeToken()}` };
-const TEST_PORT = process.env.NARADA_TEST_PORT || "4040";
-const BRIDGE_URL = process.env.NARADA_BRIDGE_URL || `http://127.0.0.1:${TEST_PORT}`;
+const TEST_PORT = process.env.NARADA_TEST_PORT!;
+const BRIDGE_URL = `http://127.0.0.1:${TEST_PORT}`;
 const IS_CI = process.env.CI === "true" || process.env.CI === "1";
-// NARADA_TEST_ISOLATED=1: run against a throwaway vault/home/port with no dependence on the installed menubar app.
-const SKIP_MENUBAR = IS_CI || process.env.NARADA_TEST_ISOLATED === "1";
+// NARADA_TEST_CHECK_APP=1 additionally checks (read-only) that the installed menubar app exists and is running.
+const SKIP_MENUBAR = IS_CI || process.env.NARADA_TEST_CHECK_APP !== "1";
 
 const TEST_PROJ_CLI = "test-e2e-cli-temp";
 const TEST_PROJ_HTTP = "test-e2e-http-temp";
@@ -56,10 +58,13 @@ function cleanupProject(projectName: string) {
 }
 
 async function ensureBridge(): Promise<void> {
+  // Never attach to a bridge we did not start: it could be serving someone's real data.
   try {
-    const res = await fetch(`${BRIDGE_URL}/health`);
-    if (res.ok) return;
-  } catch {}
+    await fetch(`${BRIDGE_URL}/health`);
+    throw new Error(`port ${TEST_PORT} is already in use; refusing to attach to a bridge this suite did not start`);
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith("port ")) throw e;
+  }
 
   const httpServer = path.join(import.meta.dir, "http-server.ts");
   bridgeChild = spawn("bun", ["run", httpServer], {
@@ -74,6 +79,7 @@ async function ensureBridge(): Promise<void> {
       if (res.ok) return;
     } catch {}
   }
+  throw new Error(`test bridge did not become healthy on port ${TEST_PORT}`);
 }
 
 async function runAllTests() {
@@ -307,7 +313,7 @@ async function runAllTests() {
     assert(false, "SSE: Stream connectivity", e);
   }
 
-  console.log("\n▶ 4. Menubar app (skipped in CI)");
+  console.log("\n▶ 4. Menubar app (only with NARADA_TEST_CHECK_APP=1)");
   if (SKIP_MENUBAR) {
     assert(true, "AppKit: skipped (CI or isolated run)");
   } else {
@@ -339,6 +345,7 @@ async function runAllTests() {
   if (bridgeChild) {
     bridgeChild.kill("SIGTERM");
   }
+  removeSandbox();
 
   if (failed > 0) process.exit(1);
 }
@@ -346,5 +353,6 @@ async function runAllTests() {
 runAllTests().catch((err) => {
   console.error("Fatal Test Suite Failure:", err);
   if (bridgeChild) bridgeChild.kill("SIGTERM");
+  removeSandbox();
   process.exit(1);
 });
