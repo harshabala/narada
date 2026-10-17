@@ -613,7 +613,7 @@ export function listProjects(
       const seen = new Set(projects.map((p) => p.name));
       const resolvedTarget = path.resolve(vaultPath);
       const isOff = projectionMode() === "off";
-      for (const name of knownProjects(store)) {
+      for (const name of knownProjects(store, undefined, { includeArchived: true })) {
         if (seen.has(name)) continue;
         // If archived on disk in this vault and includeArchived is false, skip it
         try {

@@ -178,6 +178,31 @@ describe("modes", () => {
     }
   });
 
+  test("archived projects are not resurrected by export link or rebuild --all", () => {
+    useEnv("store");
+    buildFixtures();
+    archiveProject("Beta-2", vault);
+    expect(knownProjects(openStore(), vault)).not.toContain("Beta-2");
+    expect(knownProjects(openStore(), vault, { includeArchived: true })).toContain("Beta-2");
+
+    const targetFolder = fs.mkdtempSync(path.join(os.tmpdir(), "narada-export-link-"));
+    const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "narada-export-home-"));
+    const prevHome = process.env.NARADA_HOME;
+    process.env.NARADA_HOME = homeDir;
+    try {
+      const dry = runExportLink({ folder: targetFolder, dryRun: true });
+      expect(dry.projects.map((p) => p.project)).not.toContain("Beta-2");
+      runExportLink({ folder: targetFolder, yes: true });
+      expect(fs.existsSync(path.join(targetFolder, "My Projects", "Alpha"))).toBe(true);
+      expect(fs.existsSync(path.join(targetFolder, "My Projects", "Beta-2"))).toBe(false);
+    } finally {
+      if (prevHome !== undefined) process.env.NARADA_HOME = prevHome;
+      else delete process.env.NARADA_HOME;
+      fs.rmSync(targetFolder, { recursive: true, force: true });
+      fs.rmSync(homeDir, { recursive: true, force: true });
+    }
+  });
+
   test("store mode writes generated files, leaves the PRD alone, and reflects every append", () => {
     useEnv("store");
     initProject({ projectName: "Alpha", goal: "Ship it", vaultPath: vault });

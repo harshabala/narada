@@ -541,8 +541,12 @@ export function projectToVault(
   return res;
 }
 
-/** Every project with store history or a dashboard under the vault. */
-export function knownProjects(store: Store = openStore(), vaultPath?: string): string[] {
+/** Every project with store history or a dashboard under the vault; archived ones only with `includeArchived`. */
+export function knownProjects(
+  store: Store = openStore(),
+  vaultPath?: string,
+  opts: { includeArchived?: boolean } = {},
+): string[] {
   const names = new Set<string>();
   for (const r of store.db.query("SELECT DISTINCT project FROM events").all() as { project: string }[]) names.add(r.project);
   for (const p of store.listProjects()) names.add(p.name);
@@ -554,7 +558,9 @@ export function knownProjects(store: Store = openStore(), vaultPath?: string): s
       }
     } catch {}
   }
-  return [...names].filter((n) => PROJECT_NAME_RE.test(n)).sort();
+  return [...names]
+    .filter((n) => PROJECT_NAME_RE.test(n) && (opts.includeArchived || !store.isArchived(n)))
+    .sort();
 }
 
 function reportProjectionFailure(store: Store, project: string, err: unknown): void {
