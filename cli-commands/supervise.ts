@@ -70,7 +70,7 @@ export async function superviseMain(args: string[]): Promise<number> {
       instance,
       signal: stop.signal,
       writeHandoff: (h) => {
-        createHandoff({ projectName: h.project, toAgent: h.to, fromAgent: "Supervisor", summary: h.summary, nextSteps: h.nextSteps, notes: h.packet });
+        createHandoff({ projectName: h.project, toAgent: h.to, fromAgent: h.from ?? "Supervisor", summary: h.summary, nextSteps: h.nextSteps, notes: h.packet });
       },
     });
     console.log(`[${new Date().toISOString()}] ${project}: ${describe(result)}`);

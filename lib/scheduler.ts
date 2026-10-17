@@ -159,7 +159,7 @@ async function runDefaultProjectOnce(
       createHandoff({
         projectName: h.project,
         toAgent: h.to,
-        fromAgent: "Supervisor",
+        fromAgent: h.from ?? "Supervisor",
         summary: h.summary,
         nextSteps: h.nextSteps,
         notes: h.packet,

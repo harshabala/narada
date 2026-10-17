@@ -15,6 +15,7 @@ let goalPasses: boolean;
 let goalRuns: number;
 let runs: string[];
 let handoffs: string[];
+let handoffMeta: { from?: string; to: string; summary: string }[];
 
 const baseGoal = (over: Partial<GoalConfig> = {}): GoalConfig => ({
   description: "make it work",
@@ -50,7 +51,10 @@ const deps = (executor: Executor, goal: GoalConfig, over: Partial<TickDeps> = {}
   session: { startedAtMs: now, startEventId: 0 },
   instance: "a",
   heartbeatMs: 1_000_000,
-  writeHandoff: (h) => void handoffs.push(h.packet),
+  writeHandoff: (h) => {
+    handoffs.push(h.packet);
+    handoffMeta.push({ from: h.from, to: h.to, summary: h.summary });
+  },
   ...over,
 });
 
@@ -63,6 +67,7 @@ beforeEach(() => {
   goalRuns = 0;
   runs = [];
   handoffs = [];
+  handoffMeta = [];
 });
 afterEach(() => {
   store.close();
@@ -145,6 +150,8 @@ describe("supervisor tick", () => {
     const issue = store.listIssues({ project: P })[0];
     expect(issue).toMatchObject({ severity: "warn", evidence: "exploded" });
     expect(types()).toEqual(["claimed", "cycle_started", "progress", "unclaimed", "issue"]);
+    expect(handoffMeta.at(-1)).toEqual({ from: "x", to: "human", summary: "x failed: flaky" });
+    expect(handoffs.at(-1)).toBe("exploded");
   });
 
   test("success marks the task done and writes the packet", async () => {
@@ -154,6 +161,10 @@ describe("supervisor tick", () => {
     expect(handoffs[0]).toContain("## Goal");
     expect(handoffs[0]).toContain("good");
     expect(types()).toContain("done");
+    // the run is closed with the agent's own result, so the active handoff is never the stale packet
+    expect(handoffs).toHaveLength(2);
+    expect(handoffMeta[1]).toEqual({ from: "x", to: "human", summary: "x finished: good" });
+    expect(handoffs[1]).toBe("done it");
   });
 
   test("goal failing with no open task creates a follow-up task", async () => {

@@ -26,7 +26,7 @@ export interface TickDeps {
   runGoal: (cmd: string, cwd: string) => Promise<GoalCheckResult>;
   clock: () => number;
   session: SupervisorSession;
-  writeHandoff: (opts: { project: string; to: string; summary: string; nextSteps: string; packet: string }) => void;
+  writeHandoff: (opts: { project: string; to: string; from?: string; summary: string; nextSteps: string; packet: string }) => void;
   instance?: string;
   heartbeatMs?: number;
   signal?: AbortSignal;
@@ -185,6 +185,25 @@ async function runCycle(deps: TickDeps, actor: string, open: TaskRow): Promise<T
   }
   if (!ok && !aborted) {
     store.openIssue({ project, severity: "warn", title: `Executor failed: ${open.title}`.slice(0, 500), evidence: result.summary.slice(0, 8000), actor });
+  }
+  // Close the loop: without this the active handoff stays "Supervisor -> <executor>: follow the packet"
+  // and the agent's own account of what it did is never where the next reader looks.
+  try {
+    const name = deps.executor.name;
+    deps.writeHandoff({
+      project,
+      from: name,
+      to: "human",
+      summary: `${name} ${ok ? "finished" : aborted ? "was stopped on" : "failed"}: ${open.title}`.slice(0, 500),
+      nextSteps: ok
+        ? "Review the result below and the changes in the repo, then queue the next task."
+        : aborted
+          ? "The cycle was stopped before it finished; check the repo state and re-queue the task if needed."
+          : "See the open 'Executor failed' issue, fix the cause, then re-queue the task.",
+      packet: result.summary,
+    });
+  } catch (err: any) {
+    emit("progress", `closing handoff not written: ${err?.message || err}`);
   }
   return { action: "cycle", taskId: open.id, ok, aborted, summary: result.summary };
 }
