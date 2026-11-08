@@ -16,7 +16,7 @@ import {
   searchVault,
 } from "./lib/vault.ts";
 import { readGoal, runGoalCheck } from "./lib/goal.ts";
-import { readProjectToml, writeProjectToml } from "./lib/project.ts";
+import { DEFAULT_SUPERVISOR_CONFIG, readProjectToml, writeProjectToml } from "./lib/project.ts";
 import {
   HumanTokenVerifier,
   PROJECT_NAME_RE,
@@ -223,7 +223,8 @@ function statusFor(err: Error): number {
     msg.includes("Path traversal") ||
     msg.includes("Invalid project") ||
     msg.includes("Invalid approval") ||
-    msg.includes("cannot be empty")
+    msg.includes("cannot be empty") ||
+    msg.includes("project.toml:")
   ) {
     return 400;
   }
@@ -264,6 +265,7 @@ const REST_ROUTES = new Set([
   "/api/snapshot",
   "/api/approvals/request",
   "/api/approvals/resolve",
+  "/api/project/supervisor",
 ]);
 
 async function restProject(req: Request): Promise<{ project: string | null; actor: string | null }> {
@@ -360,6 +362,20 @@ const GET_ROUTES: Record<string, RouteFn> = {
     const p = store.getProject(project);
     if (!p?.rootPath) return json({ ok: true, goal: null });
     return json({ ok: true, goal: readGoal(p.rootPath) });
+  },
+  "/api/project/config": (_req, url) => {
+    const project = url.searchParams.get("project") || "";
+    if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid or missing 'project' query parameter" }, 400);
+    const store = openStore();
+    const p = store.getProject(project);
+    const toml = p?.rootPath ? readProjectToml(p.rootPath) : null;
+    return json({
+      ok: true,
+      project,
+      rootPath: p?.rootPath,
+      goal: toml?.goal,
+      supervisor: toml?.supervisor ?? DEFAULT_SUPERVISOR_CONFIG,
+    });
   },
   "/api/issues": (_req, url) => {
     const project = url.searchParams.get("project") || undefined;
@@ -464,6 +480,25 @@ const POST_ROUTES: Record<string, RouteFn> = {
       });
     }
     return json({ ok: true, goal: { check: checkCmd, description }, checkResult });
+  },
+  "/api/project/supervisor": async (req) => {
+    const body = await readJson(req);
+    const project = String(body?.project ?? "");
+    if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid or missing 'project'" }, 400);
+    const store = openStore();
+    const p = store.getProject(project);
+    if (!p?.rootPath) return json({ error: `Project "${project}" not found or has no root path` }, 404);
+    const toml = readProjectToml(p.rootPath) ?? { id: project, name: project };
+    toml.supervisor = {
+      ...(toml.supervisor ?? DEFAULT_SUPERVISOR_CONFIG),
+      ...(body.autostart !== undefined ? { autostart: Boolean(body.autostart) } : {}),
+      ...(body.max_cycles !== undefined ? { max_cycles: Number(body.max_cycles) } : {}),
+      ...(body.max_minutes !== undefined ? { max_minutes: Number(body.max_minutes) } : {}),
+      ...(body.claim_ttl_s !== undefined ? { claim_ttl_s: Number(body.claim_ttl_s) } : {}),
+      ...(body.executor !== undefined ? { executor: String(body.executor) } : {}),
+    };
+    writeProjectToml(p.rootPath, toml, { overwrite: true });
+    return json({ ok: true, project, supervisor: toml.supervisor });
   },
   "/api/approvals/request": async (req) => {
     const body = await readJson(req);

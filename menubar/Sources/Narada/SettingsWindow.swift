@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-enum SettingsTab: String, CaseIterable, Identifiable {
+enum AppSettingsTab: String, CaseIterable, Identifiable {
     case general = "General"
     case storage = "Storage"
     case integrations = "Integrations"
@@ -50,7 +50,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("unavailable") }
 
-    func selectTab(_ tab: SettingsTab) {
+    func selectTab(_ tab: AppSettingsTab) {
         tabState.current = tab
     }
 
@@ -60,7 +60,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 }
 
 final class SettingsTabState: ObservableObject {
-    @Published var current: SettingsTab = .general
+    @Published var current: AppSettingsTab = .general
 }
 
 struct SettingsRootView: View {
@@ -71,7 +71,7 @@ struct SettingsRootView: View {
         VStack(spacing: 0) {
             // Tab picker header
             HStack(spacing: 8) {
-                ForEach(SettingsTab.allCases) { tab in
+                ForEach(AppSettingsTab.allCases) { tab in
                     let selected = tabState.current == tab
                     Button {
                         withAnimation(Motion.animation(.state)) {

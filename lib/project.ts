@@ -11,6 +11,7 @@ export interface SupervisorConfig {
   max_cycles?: number;
   max_minutes?: number;
   claim_ttl_s?: number;
+  executor?: string;
 }
 
 export interface ProjectToml {
@@ -24,13 +25,14 @@ export const PROJECT_TOML = path.join(".narada", "project.toml");
 const MAX_FILE_BYTES = 64 * 1024;
 const TOP_KEYS = new Set(["id", "name", "goal", "supervisor"]);
 const SUPERVISOR_LIMITS = { max_cycles: 100_000, max_minutes: 525_600, claim_ttl_s: 86_400 } as const;
-const SUPERVISOR_KEYS = new Set(["autostart", ...Object.keys(SUPERVISOR_LIMITS)]);
+const SUPERVISOR_KEYS = new Set(["autostart", "executor", ...Object.keys(SUPERVISOR_LIMITS)]);
 
 export const DEFAULT_SUPERVISOR_CONFIG: Required<SupervisorConfig> = {
   autostart: false,
   max_cycles: 20,
   max_minutes: 240,
   claim_ttl_s: 900,
+  executor: "codex",
 };
 
 // Bun.TOML mis-decodes some escapes (\t comes back as a form feed, \u fails), so control characters are rejected outright.
@@ -71,6 +73,9 @@ export function validateProjectToml(raw: unknown): ProjectToml {
         throw new Error("project.toml: supervisor.autostart must be a boolean");
       }
       out.supervisor.autostart = s.autostart;
+    }
+    if (s.executor !== undefined) {
+      out.supervisor.executor = str(s.executor, "supervisor.executor", 64);
     }
     for (const key of Object.keys(SUPERVISOR_LIMITS) as (keyof typeof SUPERVISOR_LIMITS)[]) {
       const v = s[key];
@@ -120,7 +125,10 @@ export function serializeProjectToml(data: ProjectToml): string {
   if (d.supervisor) {
     lines.push("", "[supervisor]");
     for (const [k, v] of Object.entries(d.supervisor)) {
-      if (v !== undefined) lines.push(`${k} = ${v}`);
+      if (v !== undefined) {
+        if (typeof v === "string") lines.push(`${k} = ${q(v)}`);
+        else lines.push(`${k} = ${v}`);
+      }
     }
   }
   return `${lines.join("\n")}\n`;

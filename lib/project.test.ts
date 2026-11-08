@@ -20,16 +20,18 @@ const put = (root: string, text: string) => {
 };
 
 describe("project.toml", () => {
-  test("round-trips the fixed schema including supervisor.autostart", () => {
+  test("round-trips the fixed schema including supervisor.autostart and executor", () => {
     const root = tmp();
     const data = {
       id: "narada",
       name: "Narada",
       goal: { description: 'say "hi" \\ there', check: "bun test" },
-      supervisor: { autostart: true, max_cycles: 20, max_minutes: 240, claim_ttl_s: 900 },
+      supervisor: { autostart: true, executor: "claude", max_cycles: 20, max_minutes: 240, claim_ttl_s: 900 },
     };
     writeProjectToml(root, data);
     expect(readProjectToml(root)).toEqual(data);
+    const text = fs.readFileSync(path.join(root, ".narada", "project.toml"), "utf-8");
+    expect(text).toContain('executor = "claude"');
   });
 
   test("DEFAULT_SUPERVISOR_CONFIG defaults autostart to false", () => {
@@ -69,6 +71,9 @@ describe("project.toml", () => {
     expect(() => validateProjectToml({ id: "ok", supervisor: { max_cycles: 0 } })).toThrow(/integer/);
     expect(() => validateProjectToml({ id: "ok", supervisor: { autostart: "yes" } })).toThrow(/supervisor\.autostart must be a boolean/);
     expect(() => parseProjectToml('id = "ok"\n[supervisor]\nautostart = 1\n')).toThrow(/supervisor\.autostart must be a boolean/);
+    expect(() => validateProjectToml({ id: "ok", supervisor: { executor: 123 } })).toThrow(/must be a string/);
+    expect(() => validateProjectToml({ id: "ok", supervisor: { executor: "a".repeat(65) } })).toThrow(/too long/);
+    expect(() => validateProjectToml({ id: "ok", supervisor: { executor: "bad\nexecutor" } })).toThrow(/control/);
     expect(() => validateProjectToml({ id: "ok", supervisor: { unknown_key: true } })).toThrow(/unknown supervisor key/);
     const root = tmp();
     put(root, "id = [");

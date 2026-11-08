@@ -606,6 +606,27 @@ final class BridgeClient {
         }
     }
 
+    func projectConfig(project: String) async throws -> ProjectConfigResponse {
+        let data = try await send(path: "/api/project/config", query: [URLQueryItem(name: "project", value: project)])
+        return try JSONDecoder().decode(ProjectConfigResponse.self, from: data)
+    }
+
+    func updateSupervisorConfig(project: String, config: SupervisorConfigDTO) async throws {
+        guard let token = currentToken() else { throw BridgeError.noToken }
+        var dict: [String: Any] = ["project": project]
+        if let autostart = config.autostart { dict["autostart"] = autostart }
+        if let max_cycles = config.max_cycles { dict["max_cycles"] = max_cycles }
+        if let max_minutes = config.max_minutes { dict["max_minutes"] = max_minutes }
+        if let claim_ttl_s = config.claim_ttl_s { dict["claim_ttl_s"] = claim_ttl_s }
+        if let executor = config.executor { dict["executor"] = executor }
+        let body = try JSONSerialization.data(withJSONObject: dict)
+        let req = makeRequest(path: "/api/project/supervisor", method: "POST", body: body, token: token)
+        let (_, response) = try await session.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw BridgeError.http((response as? HTTPURLResponse)?.statusCode ?? 500)
+        }
+    }
+
     /// Opens the SSE stream, one attempt. The caller (BridgeEventStream) owns
     /// reconnect/backoff; this just parses lines as they arrive.
     func streamLines() async throws -> AsyncThrowingStream<String, Error> {

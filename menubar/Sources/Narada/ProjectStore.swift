@@ -737,7 +737,7 @@ final class ProjectStore: ObservableObject {
         showInDock.toggle()
     }
 
-    func openSettings(tab: SettingsTab? = nil) {
+    func openSettings(tab: AppSettingsTab? = nil) {
         if settingsWindowController == nil {
             settingsWindowController = SettingsWindowController(projectStore: self)
         }

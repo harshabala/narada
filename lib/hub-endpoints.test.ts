@@ -159,3 +159,66 @@ describe("GET & POST /api/goal", () => {
   });
 });
 
+describe("GET /api/project/config & POST /api/project/supervisor", () => {
+  test("requires bearer token and validates project param", async () => {
+    expect((await fetch(`${BASE}/api/project/config`)).status).toBe(401);
+    expect((await fetch(`${BASE}/api/project/config?project=`, { headers: auth })).status).toBe(400);
+    expect((await fetch(`${BASE}/api/project/config?project=invalid/name`, { headers: auth })).status).toBe(400);
+
+    const postNoAuth = await fetch(`${BASE}/api/project/supervisor`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ project: "hub-goal-proj" }),
+    });
+    expect(postNoAuth.status).toBe(401);
+
+    const postBadProj = await fetch(`${BASE}/api/project/supervisor`, {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ project: "invalid/name" }),
+    });
+    expect(postBadProj.status).toBe(400);
+  });
+
+  test("reads config and updates supervisor parameters", async () => {
+    // Initial read for registered project hub-goal-proj
+    const getInitial = await fetch(`${BASE}/api/project/config?project=hub-goal-proj`, { headers: auth });
+    expect(getInitial.status).toBe(200);
+    const initBody: any = await getInitial.json();
+    expect(initBody.ok).toBe(true);
+    expect(initBody.project).toBe("hub-goal-proj");
+    expect(initBody.rootPath).toBeDefined();
+    expect(initBody.supervisor.autostart).toBe(false);
+    expect(initBody.supervisor.max_cycles).toBe(20);
+
+    // Update supervisor config: enable autostart, set executor to claude, max_cycles to 50
+    const postRes = await fetch(`${BASE}/api/project/supervisor`, {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        project: "hub-goal-proj",
+        autostart: true,
+        executor: "claude",
+        max_cycles: 50,
+      }),
+    });
+    expect(postRes.status).toBe(200);
+    const postBody: any = await postRes.json();
+    expect(postBody.ok).toBe(true);
+    expect(postBody.supervisor.autostart).toBe(true);
+    expect(postBody.supervisor.executor).toBe("claude");
+    expect(postBody.supervisor.max_cycles).toBe(50);
+    // Unchanged fields preserved
+    expect(postBody.supervisor.max_minutes).toBe(240);
+    expect(postBody.supervisor.claim_ttl_s).toBe(900);
+
+    // Verify GET /api/project/config reflects the update
+    const getUpdated = await fetch(`${BASE}/api/project/config?project=hub-goal-proj`, { headers: auth });
+    expect(getUpdated.status).toBe(200);
+    const updatedBody: any = await getUpdated.json();
+    expect(updatedBody.supervisor.autostart).toBe(true);
+    expect(updatedBody.supervisor.executor).toBe("claude");
+    expect(updatedBody.supervisor.max_cycles).toBe(50);
+  });
+});
+

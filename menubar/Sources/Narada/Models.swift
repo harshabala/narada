@@ -381,3 +381,40 @@ struct ReviewItem: Identifiable, Equatable {
         self.date = date
     }
 }
+
+struct SupervisorConfigDTO: Codable, Equatable {
+    var autostart: Bool?
+    var max_cycles: Int?
+    var max_minutes: Int?
+    var claim_ttl_s: Int?
+    var executor: String?
+
+    enum CodingKeys: String, CodingKey {
+        case autostart
+        case max_cycles
+        case max_minutes
+        case claim_ttl_s
+        case executor
+    }
+
+    init(
+        autostart: Bool? = nil,
+        max_cycles: Int? = nil,
+        max_minutes: Int? = nil,
+        claim_ttl_s: Int? = nil,
+        executor: String? = nil
+    ) {
+        self.autostart = autostart
+        self.max_cycles = max_cycles
+        self.max_minutes = max_minutes
+        self.claim_ttl_s = claim_ttl_s
+        self.executor = executor
+    }
+}
+
+struct ProjectConfigResponse: Codable {
+    let ok: Bool
+    let project: String
+    let rootPath: String?
+    let supervisor: SupervisorConfigDTO?
+}

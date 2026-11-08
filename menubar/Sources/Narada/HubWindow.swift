@@ -44,6 +44,7 @@ enum HubTab: String, CaseIterable, Identifiable {
     case goal = "Goal"
     case agents = "Agents"
     case audit = "Audit"
+    case settings = "Settings"
     var id: String { rawValue }
 }
 
@@ -59,6 +60,8 @@ final class HubStore: ObservableObject {
     @Published var approvals: [ApprovalDTO] = []
     @Published var auditEntries: [AuditEntryDTO] = []
     @Published var agents: [AgentStatusDTO] = []
+    @Published var supervisorConfig: SupervisorConfigDTO = SupervisorConfigDTO(autostart: false, max_cycles: 20, max_minutes: 240, claim_ttl_s: 900, executor: "codex")
+    @Published var settingsSaveSuccess: Bool = false
     @Published var highlightedEventId: Int?
     @Published var isLoading = false
     @Published var isDispatching = false
@@ -155,6 +158,8 @@ final class HubStore: ObservableObject {
                 issues = []
                 events = []
                 approvals = []
+                supervisorConfig = SupervisorConfigDTO(autostart: false, max_cycles: 20, max_minutes: 240, claim_ttl_s: 900, executor: "codex")
+                settingsSaveSuccess = false
                 isLoading = true
             }
         }
@@ -171,7 +176,8 @@ final class HubStore: ObservableObject {
             async let e = client.storeEvents(project: project, since: 0, limit: 500)
             async let a = try? client.approvals(project: project, status: "pending")
             async let au = try? client.audit(project: project)
-            let (loadedTasks, loadedIssues, loadedEvents, loadedApprovals, loadedAudit) = try await (t, i, e, a, au)
+            async let cfg = try? client.projectConfig(project: project)
+            let (loadedTasks, loadedIssues, loadedEvents, loadedApprovals, loadedAudit, loadedCfg) = try await (t, i, e, a, au, cfg)
             guard selectedProject == project else { return }
             withAnimation(Motion.animation(.state)) {
                 tasks = loadedTasks
@@ -179,6 +185,11 @@ final class HubStore: ObservableObject {
                 events = loadedEvents.sorted { $0.id > $1.id } // newest first
                 approvals = loadedApprovals ?? []
                 auditEntries = loadedAudit ?? []
+                if let sup = loadedCfg?.supervisor {
+                    if selectedTab != .settings || supervisorConfig == sup {
+                        supervisorConfig = sup
+                    }
+                }
                 isLoading = false
                 lastError = nil
                 lastErrorIsAuth = false
@@ -191,6 +202,26 @@ final class HubStore: ObservableObject {
             isLoading = false
             lastError = "Could not reach the bridge."
             lastErrorIsAuth = false
+        }
+    }
+
+    func saveSupervisorConfig() async {
+        guard let project = selectedProject else { return }
+        do {
+            try await client.updateSupervisorConfig(project: project, config: supervisorConfig)
+            withAnimation(Motion.animation(.state)) {
+                settingsSaveSuccess = true
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                await MainActor.run {
+                    withAnimation(Motion.animation(.state)) {
+                        self.settingsSaveSuccess = false
+                    }
+                }
+            }
+        } catch {
+            lastError = "Failed to save supervisor settings."
         }
     }
 
@@ -1171,6 +1202,8 @@ struct HubDetail: View {
                         AgentsTab(hubStore: hubStore, projectStore: projectStore)
                     case .audit:
                         AuditTab(entries: hubStore.auditEntries)
+                    case .settings:
+                        SettingsTab(hubStore: hubStore)
                     }
                 }
             }
@@ -1736,6 +1769,162 @@ struct GoalTab: View {
         }
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+struct SettingsTab: View {
+    @ObservedObject var hubStore: HubStore
+
+    private let executorOptions = ["codex", "claude", "grok", "agy"]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                // Section Header
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Supervisor Configuration")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("Settings saved directly to .narada/project.toml for autonomous supervision.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.top, 4)
+
+                Divider()
+
+                // Autostart Toggle
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle("Autostart supervisor when Narada launches", isOn: Binding(
+                        get: { hubStore.supervisorConfig.autostart ?? false },
+                        set: { hubStore.supervisorConfig.autostart = $0 }
+                    ))
+                    .toggleStyle(.checkbox)
+                    Text("Automatically initiates supervisor cycles when Narada bridge is running.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+
+                // Executor Picker
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("EXECUTION AGENT")
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(0.6)
+                        .foregroundStyle(.secondary)
+
+                    Picker("Executor", selection: Binding(
+                        get: { hubStore.supervisorConfig.executor ?? "codex" },
+                        set: { hubStore.supervisorConfig.executor = $0 }
+                    )) {
+                        ForEach(executorOptions, id: \.self) { opt in
+                            Text(opt).tag(opt)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+
+                // Limits & Timeouts
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("LIMITS & TIMEOUTS")
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(0.6)
+                        .foregroundStyle(.secondary)
+
+                    // Max Cycles
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Max Cycles")
+                                .font(.system(size: 12, weight: .medium))
+                            Text("Max supervisor turns before pausing")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        TextField("Cycles", value: Binding(
+                            get: { hubStore.supervisorConfig.max_cycles ?? 20 },
+                            set: { hubStore.supervisorConfig.max_cycles = $0 }
+                        ), format: .number)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 80)
+                        Stepper("", value: Binding(
+                            get: { hubStore.supervisorConfig.max_cycles ?? 20 },
+                            set: { hubStore.supervisorConfig.max_cycles = $0 }
+                        ), in: 1...100000)
+                        .labelsHidden()
+                    }
+
+                    // Max Minutes
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Max Minutes")
+                                .font(.system(size: 12, weight: .medium))
+                            Text("Time budget across supervisor session")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        TextField("Minutes", value: Binding(
+                            get: { hubStore.supervisorConfig.max_minutes ?? 240 },
+                            set: { hubStore.supervisorConfig.max_minutes = $0 }
+                        ), format: .number)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 80)
+                        Stepper("", value: Binding(
+                            get: { hubStore.supervisorConfig.max_minutes ?? 240 },
+                            set: { hubStore.supervisorConfig.max_minutes = $0 }
+                        ), in: 1...525600)
+                        .labelsHidden()
+                    }
+
+                    // Claim TTL
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Claim TTL (seconds)")
+                                .font(.system(size: 12, weight: .medium))
+                            Text("Task lease duration before timeout")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        TextField("Seconds", value: Binding(
+                            get: { hubStore.supervisorConfig.claim_ttl_s ?? 900 },
+                            set: { hubStore.supervisorConfig.claim_ttl_s = $0 }
+                        ), format: .number)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 80)
+                        Stepper("", value: Binding(
+                            get: { hubStore.supervisorConfig.claim_ttl_s ?? 900 },
+                            set: { hubStore.supervisorConfig.claim_ttl_s = $0 }
+                        ), in: 1...86400, step: 60)
+                        .labelsHidden()
+                    }
+                }
+
+                Divider()
+
+                // Save Button and Feedback
+                HStack(spacing: 12) {
+                    Button("Save Settings") {
+                        Task {
+                            await hubStore.saveSupervisorConfig()
+                        }
+                    }
+                    .buttonStyle(NaradaActionStyle(kind: .primary))
+
+                    if hubStore.settingsSaveSuccess {
+                        HStack(spacing: 4) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(NaradaTheme.success)
+                            Text("Saved to project.toml")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(NaradaTheme.success)
+                        }
+                        .transition(Motion.transition(.state))
+                    }
+                }
+            }
+            .padding(16)
+        }
     }
 }
 

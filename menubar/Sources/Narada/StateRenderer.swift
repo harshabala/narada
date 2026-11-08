@@ -687,6 +687,8 @@ struct RenderableHubDetail: View {
                     AgentsTab(hubStore: hubStore, projectStore: projectStore)
                 case .audit:
                     AuditTab(entries: hubStore.auditEntries, renderable: true)
+                case .settings:
+                    SettingsTab(hubStore: hubStore)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -965,6 +967,11 @@ public enum StateRenderer {
 
             ("11b-hub-audit-tab-empty", {
                 let hub = makeMockHubStore(client: client, project: "narada", tab: .audit, empty: true)
+                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
+            }, CGSize(width: 920, height: 600)),
+
+            ("11c-hub-settings-tab", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .settings)
                 return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
             }, CGSize(width: 920, height: 600)),
             
