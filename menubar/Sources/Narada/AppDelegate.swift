@@ -76,11 +76,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             return nil
         }
 
-        // First run check: if launched for the first time or no projects exist, open the Hub
-        let hasLaunched = UserDefaults.standard.bool(forKey: "narada.hasLaunchedBefore")
-        if !hasLaunched || store.projects.isEmpty {
+        // First run check: if welcome wizard not completed and no projects exist, open Hub with wizard
+        let welcomeCompleted = UserDefaults.standard.bool(forKey: "narada.welcomeWizardCompleted")
+        if !welcomeCompleted && store.projects.isEmpty {
             UserDefaults.standard.set(true, forKey: "narada.hasLaunchedBefore")
             openHubAction()
+            store.isShowingWelcomeWizard = true
+        } else {
+            let hasLaunched = UserDefaults.standard.bool(forKey: "narada.hasLaunchedBefore")
+            if !hasLaunched || store.projects.isEmpty {
+                UserDefaults.standard.set(true, forKey: "narada.hasLaunchedBefore")
+                openHubAction()
+            }
         }
     }
 
@@ -181,6 +188,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         // 5. Help Menu
         let helpMenuItem = NSMenuItem()
         let helpMenu = NSMenu(title: "Help")
+        helpMenu.addItem(withTitle: "Welcome Tour…", action: #selector(openWelcomeTour), keyEquivalent: "")
+        helpMenu.addItem(NSMenuItem.separator())
         helpMenu.addItem(withTitle: "Narada Help", action: #selector(openHelpAction), keyEquivalent: "?")
         helpMenuItem.submenu = helpMenu
         mainMenu.addItem(helpMenuItem)
@@ -398,6 +407,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     @objc func showAboutAction() {
         NSApp.orderFrontStandardAboutPanel(nil)
+    }
+
+    @objc func openWelcomeTour() {
+        openHubAction()
+        store.isShowingWelcomeWizard = true
     }
 
     @objc func openHelpAction() {

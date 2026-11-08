@@ -779,6 +779,9 @@ struct HubRootView: View {
         }
         .frame(minWidth: 840, minHeight: 540)
         .background(VisualEffect())
+        .sheet(isPresented: $projectStore.isShowingWelcomeWizard) {
+            WelcomeWizardSheet(projectStore: projectStore, hubStore: hubStore)
+        }
     }
 }
 

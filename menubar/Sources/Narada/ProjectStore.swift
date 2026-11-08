@@ -10,6 +10,7 @@ final class ProjectStore: ObservableObject {
     @Published var copiedFeedbackId: String?
     @Published var filter: ProjectFilter = .active
     @Published var isShowingNewProject = false
+    @Published var isShowingWelcomeWizard = false
     @Published var newProjectName = ""
     @Published var newProjectGoal = ""
     @Published var hoveredProjectId: String?
@@ -740,12 +741,37 @@ final class ProjectStore: ObservableObject {
         return true
     }
 
+    @discardableResult
+    func initRepoProject(path: String, projectName: String? = nil) -> String? {
+        let trimmedPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedPath.isEmpty else { return nil }
+        let targetName: String
+        if let explicit = projectName?.trimmingCharacters(in: .whitespacesAndNewlines), !explicit.isEmpty {
+            targetName = explicit
+        } else {
+            targetName = URL(fileURLWithPath: trimmedPath).lastPathComponent
+        }
+        guard !targetName.isEmpty else { return nil }
+        let status = runCLI(["adopt", trimmedPath, targetName])
+        if status != 0 {
+            lastError = "Could not adopt \(targetName)."
+            return nil
+        }
+        lastError = nil
+        refresh()
+        return targetName
+    }
+
     func selectFilter(_ next: ProjectFilter) {
         filter = next
         filterTouched = true
     }
 
     func dismissLayer() -> Bool {
+        if isShowingWelcomeWizard {
+            isShowingWelcomeWizard = false
+            return true
+        }
         if pendingArchive != nil {
             pendingArchive = nil
             return true
