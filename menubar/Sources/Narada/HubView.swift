@@ -110,6 +110,7 @@ struct HeaderBar: View {
                         Circle()
                             .fill(store.isBridgeRunning ? NaradaTheme.success : NaradaTheme.planning)
                             .frame(width: 7, height: 7)
+                            .accessibilityHidden(true)
                         Text(store.isBridgeRunning ? "Live" : "Bridge off")
                             .font(.system(size: 11, weight: .medium))
                             .contentTransition(.opacity)

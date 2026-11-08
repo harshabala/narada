@@ -158,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             ("Goal", "5"),
             ("Agents", "6"),
             ("Audit", "7"),
+            ("Settings", "8"),
         ]
         for (idx, tab) in tabs.enumerated() {
             let item = NSMenuItem(title: tab.0, action: #selector(switchTabAction(_:)), keyEquivalent: tab.1)

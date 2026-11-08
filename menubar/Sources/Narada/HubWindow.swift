@@ -96,12 +96,18 @@ final class HubStore: ObservableObject {
             self.dispatchHistory = history
         }
         if polling {
-            tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            let t = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.tick = Date() }
             }
-            refreshTimer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: true) { [weak self] _ in
+            RunLoop.main.add(t, forMode: .common)
+            tickTimer = t
+
+            let r = Timer(timeInterval: 4.0, repeats: true) { [weak self] _ in
                 Task { await self?.refreshAll() }
             }
+            RunLoop.main.add(r, forMode: .common)
+            refreshTimer = r
+
             Task { await refreshAgents() }
         }
     }
@@ -320,12 +326,14 @@ final class HubStore: ObservableObject {
         let binary = NaradaPaths.naradaCLIBinary
 
         dispatchTimer?.invalidate()
-        dispatchTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+        let dt = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self = self, let start = self.dispatchStartTime else { return }
                 self.dispatchElapsedSeconds = Date().timeIntervalSince(start)
             }
         }
+        RunLoop.main.add(dt, forMode: .common)
+        dispatchTimer = dt
 
         // Live stream/polling of store events during the run
         let projName = project
@@ -826,9 +834,11 @@ final class HubStreamBridge: ObservableObject {
 
     init(polling: Bool = true) {
         if polling {
-            ticker = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            let t = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.now = Date() }
             }
+            RunLoop.main.add(t, forMode: .common)
+            ticker = t
         }
     }
 
@@ -1237,6 +1247,7 @@ struct TimelineTab: View {
                                 .fill(colorFor(type: event.type))
                                 .frame(width: 6, height: 6)
                                 .padding(.top, 5)
+                                .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(event.summary)
                                     .font(.system(size: 12))
@@ -1417,6 +1428,7 @@ struct IssuesTab: View {
                                 .fill(color(for: issue.severity))
                                 .frame(width: 6, height: 6)
                                 .padding(.top, 5)
+                                .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(issue.title)
                                     .font(.system(size: 12, weight: .medium))
@@ -1940,6 +1952,7 @@ struct ConnectionPill: View {
             Circle()
                 .fill(status.color)
                 .frame(width: 6, height: 6)
+                .accessibilityHidden(true)
             Text(status.label)
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(.secondary)
@@ -2053,6 +2066,7 @@ struct DispatchSection: View {
                         Circle()
                             .fill(status.authStatus == .yes ? NaradaTheme.success : (status.authStatus == .no ? NaradaTheme.blocked : NaradaTheme.planning))
                             .frame(width: 6, height: 6)
+                            .accessibilityHidden(true)
                         Text(status.authStatus == .yes ? "Auth Ready" : (status.authStatus == .no ? "Not logged in" : "Auth Unknown"))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(status.authStatus == .no ? NaradaTheme.blocked : Color.secondary)
@@ -2280,6 +2294,7 @@ struct DispatchSection: View {
                             Circle()
                                 .fill(item.status == "passed" ? NaradaTheme.success : (item.status == "stopped" ? Color.secondary : NaradaTheme.blocked))
                                 .frame(width: 6, height: 6)
+                                .accessibilityHidden(true)
                             Text(item.executor)
                                 .font(.system(size: 10, weight: .medium))
                             Text(String(format: "%.1fs", item.durationSeconds))

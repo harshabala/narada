@@ -75,8 +75,8 @@ final class WelcomeWizardTests {
 
     // MARK: - 2. Agent Discovery
 
-    @Test func testAgentDiscoveryReturnsExpectedAgents() {
-        let agents = AgentDiscovery.detectAgents(searchDirs: [])
+    @Test func testAgentDiscoveryReturnsExpectedAgents() async {
+        let agents = await AgentDiscovery.detectAgents(searchDirs: [])
         #expect(agents.count == 4)
 
         let ids = agents.map(\.id)
@@ -92,7 +92,7 @@ final class WelcomeWizardTests {
         #expect(commands.contains("agy"))
     }
 
-    @Test func testAgentDiscoveryFindsExecutableInCustomDirectory() throws {
+    @Test func testAgentDiscoveryFindsExecutableInCustomDirectory() async throws {
         let tempDir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
@@ -102,7 +102,7 @@ final class WelcomeWizardTests {
         try "#!/bin/sh\necho mock claude\n".write(to: mockClaude, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: mockClaude.path)
 
-        let agents = AgentDiscovery.detectAgents(searchDirs: [tempDir.path])
+        let agents = await AgentDiscovery.detectAgents(searchDirs: [tempDir.path])
         let claude = agents.first { $0.id == "claude" }
         #expect(claude != nil)
         #expect(claude?.installed == true)
@@ -111,6 +111,31 @@ final class WelcomeWizardTests {
         let codex = agents.first { $0.id == "codex" }
         #expect(codex != nil)
         #expect(codex?.installed == false)
+    }
+
+    @Test @MainActor func testWelcomeWizardViewModelScanAgentsAsync() async {
+        let viewModel = WelcomeWizardViewModel()
+        #expect(viewModel.detectedAgents.isEmpty)
+        #expect(viewModel.isScanningAgents == false)
+
+        await viewModel.scanAgents(searchDirs: [])
+        #expect(viewModel.detectedAgents.count == 4)
+        #expect(viewModel.isScanningAgents == false)
+    }
+
+    @Test @MainActor func testWelcomeWizardStepContainerReduceMotionCompliance() {
+        let store = ProjectStore()
+        let vm = WelcomeWizardViewModel()
+
+        Motion.forceReduceMotion = true
+        _ = WelcomeWizardStepContainer(projectStore: store, viewModel: vm)
+        #expect(Motion.reduce == true)
+
+        Motion.forceReduceMotion = false
+        _ = WelcomeWizardStepContainer(projectStore: store, viewModel: vm)
+        #expect(Motion.reduce == false)
+
+        Motion.forceReduceMotion = nil
     }
 
     // MARK: - 3. Wizard Completion & Persistence

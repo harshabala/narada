@@ -40,7 +40,7 @@ enum WelcomeWizardStep: Int, CaseIterable, Identifiable {
 
 // MARK: - Agent Discovery Models
 
-struct DiscoveredAgent: Identifiable, Equatable {
+struct DiscoveredAgent: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
     let command: String
@@ -56,17 +56,19 @@ enum AgentDiscovery {
         ("agy", "Antigravity", "agy")
     ]
 
-    static func detectAgents(searchDirs: [String] = NaradaPaths.defaultSearchDirs) -> [DiscoveredAgent] {
-        supportedAgents.map { agent in
-            let (installed, path) = checkInstalled(command: agent.command, searchDirs: searchDirs)
-            return DiscoveredAgent(
-                id: agent.id,
-                name: agent.name,
-                command: agent.command,
-                installed: installed,
-                path: path
-            )
-        }
+    static func detectAgents(searchDirs: [String] = NaradaPaths.defaultSearchDirs) async -> [DiscoveredAgent] {
+        await Task.detached(priority: .userInitiated) {
+            supportedAgents.map { agent in
+                let (installed, path) = checkInstalled(command: agent.command, searchDirs: searchDirs)
+                return DiscoveredAgent(
+                    id: agent.id,
+                    name: agent.name,
+                    command: agent.command,
+                    installed: installed,
+                    path: path
+                )
+            }
+        }.value
     }
 
     static func checkInstalled(command: String, searchDirs: [String] = NaradaPaths.defaultSearchDirs) -> (installed: Bool, path: String?) {
@@ -139,9 +141,9 @@ final class WelcomeWizardViewModel: ObservableObject {
         }
     }
 
-    func scanAgents(searchDirs: [String] = NaradaPaths.defaultSearchDirs) {
+    func scanAgents(searchDirs: [String] = NaradaPaths.defaultSearchDirs) async {
         isScanningAgents = true
-        let results = AgentDiscovery.detectAgents(searchDirs: searchDirs)
+        let results = await AgentDiscovery.detectAgents(searchDirs: searchDirs)
         withAnimation(Motion.animation(.state)) {
             detectedAgents = results
             isScanningAgents = false
@@ -159,6 +161,45 @@ final class WelcomeWizardViewModel: ObservableObject {
                 hubStore?.select(project: target)
             }
         }
+    }
+}
+
+// MARK: - Welcome Wizard Step Container
+
+struct WelcomeWizardStepContainer: View {
+    @ObservedObject var projectStore: ProjectStore
+    @ObservedObject var viewModel: WelcomeWizardViewModel
+    var hubStore: HubStore?
+
+    var stepTransition: AnyTransition {
+        if Motion.reduce {
+            return .opacity
+        }
+        return .asymmetric(
+            insertion: .opacity.combined(with: .move(edge: .trailing)),
+            removal: .opacity.combined(with: .move(edge: .leading))
+        )
+    }
+
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            ZStack {
+                switch viewModel.step {
+                case .bridge:
+                    BridgeStepView(projectStore: projectStore, viewModel: viewModel)
+                        .transition(stepTransition)
+                case .agents:
+                    AgentDiscoveryStepView(viewModel: viewModel, hubStore: hubStore)
+                        .transition(stepTransition)
+                case .project:
+                    FirstProjectStepView(projectStore: projectStore, viewModel: viewModel)
+                        .transition(stepTransition)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(Motion.animation(.panel), value: viewModel.step)
     }
 }
 
@@ -183,41 +224,18 @@ struct WelcomeWizardSheet: View {
                 .padding(.bottom, 16)
 
             // Step Content
-            ZStack {
-                switch viewModel.step {
-                case .bridge:
-                    BridgeStepView(projectStore: projectStore, viewModel: viewModel)
-                        .transition(.asymmetric(
-                            insertion: .opacity.combined(with: .move(edge: .trailing)),
-                            removal: .opacity.combined(with: .move(edge: .leading))
-                        ))
-                case .agents:
-                    AgentDiscoveryStepView(viewModel: viewModel, hubStore: hubStore)
-                        .transition(.asymmetric(
-                            insertion: .opacity.combined(with: .move(edge: .trailing)),
-                            removal: .opacity.combined(with: .move(edge: .leading))
-                        ))
-                case .project:
-                    FirstProjectStepView(projectStore: projectStore, viewModel: viewModel)
-                        .transition(.asymmetric(
-                            insertion: .opacity.combined(with: .move(edge: .trailing)),
-                            removal: .opacity.combined(with: .move(edge: .leading))
-                        ))
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .animation(Motion.animation(.panel), value: viewModel.step)
+            WelcomeWizardStepContainer(projectStore: projectStore, viewModel: viewModel, hubStore: hubStore)
 
             KolamRule()
 
             // Footer navigation
             wizardFooter
         }
-        .frame(width: 620, height: 500)
+        .frame(minWidth: 620, idealWidth: 640, minHeight: 500, idealHeight: 540)
         .background(VisualEffect())
         .onAppear {
-            viewModel.scanAgents()
             Task {
+                await viewModel.scanAgents()
                 await projectStore.syncBridgeStatus()
                 if let hubStore {
                     await hubStore.refreshAgents()
@@ -266,6 +284,7 @@ struct WelcomeWizardSheet: View {
                         Circle()
                             .fill(stepCircleColor(for: s))
                             .frame(width: 20, height: 20)
+                            .accessibilityHidden(true)
 
                         if s.rawValue < viewModel.step.rawValue {
                             Image(systemName: "checkmark")
@@ -383,6 +402,7 @@ struct BridgeStepView: View {
                     Circle()
                         .fill(projectStore.isBridgeRunning ? NaradaTheme.success.opacity(0.15) : NaradaTheme.blocked.opacity(0.12))
                         .frame(width: 58, height: 58)
+                        .accessibilityHidden(true)
 
                     Image(systemName: projectStore.isBridgeRunning ? "network" : "network.slash")
                         .font(.system(size: 26, weight: .medium))
@@ -394,6 +414,7 @@ struct BridgeStepView: View {
                         Circle()
                             .fill(projectStore.isBridgeRunning ? NaradaTheme.success : NaradaTheme.blocked)
                             .frame(width: 8, height: 8)
+                            .accessibilityHidden(true)
 
                         Text(projectStore.isBridgeRunning ? "Bridge Online" : "Bridge Offline")
                             .font(.system(size: 14, weight: .semibold))
@@ -510,9 +531,11 @@ struct AgentDiscoveryStepView: View {
 
             HStack {
                 Button {
-                    viewModel.scanAgents()
-                    if let hubStore {
-                        Task { await hubStore.refreshAgents() }
+                    Task {
+                        await viewModel.scanAgents()
+                        if let hubStore {
+                            await hubStore.refreshAgents()
+                        }
                     }
                 } label: {
                     HStack(spacing: 5) {
@@ -570,6 +593,7 @@ struct AgentDiscoveryStepView: View {
                         Circle()
                             .fill(NaradaTheme.success)
                             .frame(width: 5, height: 5)
+                            .accessibilityHidden(true)
                         Text("Found")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(colorScheme == .dark ? NaradaTheme.successInkDark : NaradaTheme.successInk)
@@ -584,6 +608,7 @@ struct AgentDiscoveryStepView: View {
                         Circle()
                             .fill(Color.secondary.opacity(0.5))
                             .frame(width: 5, height: 5)
+                            .accessibilityHidden(true)
                         Text("Not Found")
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(.secondary)

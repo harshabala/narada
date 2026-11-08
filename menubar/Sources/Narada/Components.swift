@@ -87,11 +87,13 @@ struct KolamRule: View {
                 Circle()
                     .fill(NaradaTheme.accent.opacity(0.75))
                     .frame(width: 2, height: 2)
+                    .accessibilityHidden(true)
             }
             Rectangle()
                 .fill(Color.primary.opacity(0.10))
                 .frame(height: 1)
         }
+        .accessibilityHidden(true)
         .padding(.horizontal, 16)
         .padding(.top, 2)
         .padding(.bottom, 8)
@@ -142,6 +144,7 @@ struct StatusBadge: View {
             Circle()
                 .fill(status.color)
                 .frame(width: attention ? 7 : 6, height: attention ? 7 : 6)
+                .accessibilityHidden(true)
             Text(status.label)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(ink)
@@ -324,9 +327,15 @@ struct NaradaActionStyle: ButtonStyle {
 
 struct IconButton: View {
     let systemName: String
-    let help: String
+    var help: String?
     let action: () -> Void
     @FocusState private var isFocused: Bool
+
+    init(systemName: String, help: String? = nil, action: @escaping () -> Void) {
+        self.systemName = systemName
+        self.help = help
+        self.action = action
+    }
 
     var body: some View {
         Button(action: action) {
@@ -346,8 +355,9 @@ struct IconButton: View {
         .buttonStyle(.plain)
         .focusable()
         .focused($isFocused)
-        .help(help)
-        .accessibilityLabel(help)
+        .help(help ?? systemName)
+        .accessibilityLabel(help ?? systemName)
+        .accessibilityAddTraits(.isButton)
         .animation(Motion.animation(.micro), value: isFocused)
     }
 }

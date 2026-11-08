@@ -276,6 +276,7 @@ struct IntegrationsSettingsSection: View {
                     Circle()
                         .fill(configured ? NaradaTheme.success : NaradaTheme.statusIdle)
                         .frame(width: 8, height: 8)
+                        .accessibilityHidden(true)
                     Text(configured ? "Obsidian vault configured" : "No Obsidian vault configured (optional)")
                         .font(.system(size: 11, weight: .medium))
                     Spacer()

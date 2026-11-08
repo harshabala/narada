@@ -275,6 +275,7 @@ struct RenderableHubSidebar: View {
                             Circle()
                                 .fill(needsAttn ? project.railColor : Color.clear)
                                 .frame(width: 7, height: 7)
+                                .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(project.name)
                                     .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
@@ -341,6 +342,7 @@ struct RenderableTimelineTab: View {
                             .fill(colorFor(type: event.type))
                             .frame(width: 6, height: 6)
                             .padding(.top, 5)
+                            .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(event.summary)
                                 .font(.system(size: 12))
@@ -470,6 +472,7 @@ struct RenderableIssuesTab: View {
                             .fill(color(for: issue.severity))
                             .frame(width: 6, height: 6)
                             .padding(.top, 5)
+                            .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(issue.title)
                                 .font(.system(size: 12, weight: .medium))
@@ -575,6 +578,7 @@ struct RenderableDispatchSection: View {
                         Circle()
                             .fill(status.authStatus == .yes ? NaradaTheme.success : (status.authStatus == .no ? NaradaTheme.blocked : NaradaTheme.planning))
                             .frame(width: 6, height: 6)
+                            .accessibilityHidden(true)
                         Text(status.authStatus == .yes ? "Auth Ready" : (status.authStatus == .no ? "Not logged in" : "Auth Unknown"))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(status.authStatus == .no ? NaradaTheme.blocked : Color.secondary)
