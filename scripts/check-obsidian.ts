@@ -79,6 +79,8 @@ const ALLOWLIST = new Set([
 
   // Menubar app (Settings -> Integrations sheet and UI components)
   "menubar/DESIGN.md",
+  "DESIGN.md",
+  "PRODUCT.md",
   "menubar/Sources/Narada/AppDelegate.swift",
   "menubar/Sources/Narada/Components.swift",
   "menubar/Sources/Narada/HubView.swift",
@@ -92,7 +94,7 @@ const ALLOWLIST = new Set([
   "menubar/Tests/NaradaTests/NaradaLogicTests.swift",
 ]);
 
-const IGNORED_DIRS = new Set([".git", "node_modules", "dist", ".build"]);
+const IGNORED_DIRS = new Set([".git", ".impeccable", "node_modules", "dist", ".build"]);
 
 function scanDir(dir: string, violations: Array<{ file: string; line: number; text: string }>) {
   const entries = fs.readdirSync(dir, { withFileTypes: true });

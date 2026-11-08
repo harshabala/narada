@@ -1,0 +1,210 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-09T04:13:00Z",
+  "title": "Design System: Narada",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Cinnabar Red",
+        "canonical": "#C24A3A",
+        "tonalRamp": ["#3D140F", "#6B241B", "#993427", "#C24A3A", "#D46F61", "#E5968C", "#F2C0B9", "#FBEBE8"]
+      },
+      "primary-pressed": {
+        "role": "primary",
+        "displayName": "Cinnabar Pressed",
+        "canonical": "#A63D31",
+        "tonalRamp": ["#33120E", "#591E18", "#7F2B23", "#A63D31", "#BC5F53", "#D2857C", "#E7B0AA", "#F7DFDC"]
+      },
+      "parchment": {
+        "role": "neutral",
+        "displayName": "Parchment Light",
+        "canonical": "#F7F1EA",
+        "tonalRamp": ["#1C1814", "#403831", "#6E6257", "#A6988B", "#D1C7BD", "#EAE2DA", "#F7F1EA", "#FCFAF7"]
+      },
+      "parchment-dark": {
+        "role": "neutral",
+        "displayName": "Parchment Dark",
+        "canonical": "#1C1814",
+        "tonalRamp": ["#0E0C0A", "#1C1814", "#2E2822", "#453D35", "#61574C", "#827668", "#A69B8D", "#D4CBC0"]
+      },
+      "status-success": {
+        "role": "semantic",
+        "displayName": "Forest Jade",
+        "canonical": "#3F7A64",
+        "tonalRamp": ["#12241E", "#1F3D32", "#2E5C4B", "#3F7A64", "#5CA086", "#82C1AA", "#B0DDD0", "#E4F4EF"]
+      },
+      "status-blocked": {
+        "role": "semantic",
+        "displayName": "Crimson Alizarin",
+        "canonical": "#C23B3B",
+        "tonalRamp": ["#3B1010", "#631C1C", "#912A2A", "#C23B3B", "#D46666", "#E39494", "#F2C4C4", "#FAECEC"]
+      },
+      "status-review": {
+        "role": "semantic",
+        "displayName": "Slate Lavender",
+        "canonical": "#6B6FA8",
+        "tonalRamp": ["#1F2136", "#353859", "#4F537E", "#6B6FA8", "#8B8EBF", "#AEB0D4", "#D2D4EA", "#F0F0F8"]
+      },
+      "status-planning": {
+        "role": "semantic",
+        "displayName": "Raw Ochre",
+        "canonical": "#C08A4A",
+        "tonalRamp": ["#382713", "#5C401F", "#8B622F", "#C08A4A", "#D3A66F", "#E3C298", "#F1DEC5", "#FAF4EB"]
+      },
+      "shard": {
+        "role": "secondary",
+        "displayName": "Vault Shard",
+        "canonical": "#7C5CDB",
+        "tonalRamp": ["#251947", "#3E2975", "#5B3DA7", "#7C5CDB", "#9A7FE3", "#B9A5ED", "#D8CCF6", "#F2EFFF"]
+      }
+    },
+    "typographyMeta": {
+      "title": { "displayName": "Window / Sheet Title", "purpose": "Modal headers and top bar labels (15px semibold, -0.2px tracking)." },
+      "headline": { "displayName": "Card Headline", "purpose": "Project and entity titles on primary cards (14px semibold, -0.2px tracking)." },
+      "body": { "displayName": "Body Copy", "purpose": "Active focus lines, explanations, and secondary copy (12px regular)." },
+      "label": { "displayName": "Chrome & Badges", "purpose": "Status pills, action button labels, and metadata chips (11px medium)." },
+      "caption": { "displayName": "Micro Labels", "purpose": "Metric chips and subcategory headers (10px medium)." },
+      "mono": { "displayName": "Monospace Data", "purpose": "Live execution banners, countdown timers, and terminal output (11px medium)." }
+    },
+    "shadows": [
+      { "name": "flat-tonal", "value": "none", "purpose": "Surfaces are flat at rest, resting on native NSVisualEffectView materials." },
+      { "name": "focus-ring", "value": "0 0 0 2px #C24A3A", "purpose": "Focus indication for keyboard navigation." }
+    ],
+    "motion": [
+      { "name": "micro", "value": "100ms cubic-bezier(0, 0, 0.2, 1)", "purpose": "Hover, focus, press transitions" },
+      { "name": "state", "value": "180ms cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Badge changes, tab switches, and status updates" },
+      { "name": "panel", "value": "240ms cubic-bezier(0.28, 0, 0.15, 1)", "purpose": "Sheet, modal, and drawer presentations" },
+      { "name": "ambient", "value": "750ms ease-out", "purpose": "New event ingestion highlight fade" },
+      { "name": "reduced", "value": "50ms linear", "purpose": "Reduce Motion accessibility override" }
+    ],
+    "breakpoints": [
+      { "name": "menubar-popover", "value": "420px" },
+      { "name": "hub-min", "value": "840px" },
+      { "name": "hub-ideal", "value": "1080px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Action Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "28px tactile Cinnabar button for dispatching tasks and approving requests.",
+      "html": "<button class=\"ds-btn-primary\"><svg class=\"ds-icon\" viewBox=\"0 0 16 16\" fill=\"currentColor\"><path d=\"M3 2.5l10 5.5-10 5.5z\"/></svg><span>Dispatch</span></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 28px; padding: 0 10px; background: #C24A3A; color: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro', system-ui, sans-serif; font-size: 12px; font-weight: 500; border: none; border-radius: 8px; cursor: pointer; transition: background 100ms ease-out, transform 100ms ease-out; outline: none; } .ds-btn-primary:hover { background: #A63D31; } .ds-btn-primary:active { transform: scale(0.97); } .ds-btn-primary:focus-visible { box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px #C24A3A; } .ds-icon { width: 11px; height: 11px; }"
+    },
+    {
+      "name": "Secondary Action Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "28px subdued tonal button for context copying and secondary inspections.",
+      "html": "<button class=\"ds-btn-secondary\"><span>Copy context</span></button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 10px; background: rgba(28, 24, 20, 0.07); color: #1C1814; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro', system-ui, sans-serif; font-size: 12px; font-weight: 500; border: 1px solid rgba(28, 24, 20, 0.12); border-radius: 8px; cursor: pointer; transition: background 100ms ease-out; outline: none; } .ds-btn-secondary:hover { background: rgba(28, 24, 20, 0.12); } .ds-btn-secondary:focus-visible { border-color: #C24A3A; box-shadow: 0 0 0 2px #C24A3A; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "status-badge",
+      "description": "Accessible capsule pill with circular status indicator and calibrated ink text.",
+      "html": "<div class=\"ds-badge-success\"><span class=\"ds-dot-success\"></span><span>Completed</span></div>",
+      "css": ".ds-badge-success { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; background: rgba(63, 122, 100, 0.12); border-radius: 999px; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro', system-ui, sans-serif; font-size: 11px; font-weight: 600; color: #2F5C4C; } .ds-dot-success { width: 6px; height: 6px; border-radius: 50%; background: #3F7A64; }"
+    },
+    {
+      "name": "Attention Badge",
+      "kind": "chip",
+      "refersTo": "status-badge",
+      "description": "High-urgency counter badge rendered in solid Cinnabar.",
+      "html": "<div class=\"ds-badge-attention\"><span>3</span></div>",
+      "css": ".ds-badge-attention { display: inline-flex; align-items: center; justify-content: center; padding: 1px 5px; background: #C24A3A; border-radius: 999px; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro', system-ui, sans-serif; font-size: 10px; font-weight: 600; color: #FFFFFF; min-width: 16px; }"
+    },
+    {
+      "name": "Kolam Rule",
+      "kind": "custom",
+      "refersTo": "kolam-rule",
+      "description": "Three 2px Cinnabar bindu dots resolving into a 1px hairline horizontal divider.",
+      "html": "<div class=\"ds-kolam-rule\"><span class=\"ds-bindu\"></span><span class=\"ds-bindu\"></span><span class=\"ds-bindu\"></span><div class=\"ds-rule-line\"></div></div>",
+      "css": ".ds-kolam-rule { display: flex; align-items: center; gap: 6px; padding: 2px 16px 8px 16px; width: 100%; } .ds-bindu { width: 2px; height: 2px; border-radius: 50%; background: rgba(194, 74, 58, 0.75); flex-shrink: 0; } .ds-rule-line { flex: 1; height: 1px; background: rgba(28, 24, 20, 0.10); }"
+    },
+    {
+      "name": "Veena Mark",
+      "kind": "custom",
+      "refersTo": "veena-mark",
+      "description": "28x28px brand mark with two intersecting sinusoidal strings and central bindu.",
+      "html": "<div class=\"ds-veena-mark\"><svg viewBox=\"0 0 28 28\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"1.85\" stroke-linecap=\"round\"><path d=\"M 4.5 9.5 C 10.6 0.5, 17.4 27.5, 23.5 18.5\"/><path d=\"M 4.5 18.5 C 10.6 27.5, 17.4 0.5, 23.5 9.5\"/><circle cx=\"14\" cy=\"14\" r=\"1.5\" fill=\"#FFFFFF\" stroke=\"none\"/></svg></div>",
+      "css": ".ds-veena-mark { width: 28px; height: 28px; background: #C24A3A; border-radius: 8px; display: flex; align-items: center; justify-content: center; } .ds-veena-mark svg { width: 19px; height: 19px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Cosmic Operator Console",
+    "overview": "Narada is a privacy-first, local-first control plane and coordination bus for autonomous AI coding agents operating on macOS. The visual system marries an archival warm ink on parchment aesthetic with the quiet geometric discipline of Indian classical motifs—distilled into restrained, native macOS desktop chrome. It functions as an ergonomic instrument panel for operators supervising parallel autonomous agents (Claude Code, OpenAI Codex, xAI Grok, Google Antigravity) with zero cloud reliance and absolute operational clarity.",
+    "keyCharacteristics": [
+      "Warm Parchment & Archival Inks: Organic, unbleached paper tones (#F7F1EA light, #1C1814 dark) paired with deep carbon typography, replacing cold digital grays.",
+      "Classical Motif as Native Chrome: Veena strings and Kolam bindu dots abstracted into vector rules, status indicators, and menu bar marks.",
+      "High-Density Operator Ergonomics: Compact 420x600 menubar popover and 840x540 multi-tab Hub window designed for keyboard-driven navigation, rapid glanceability, and monospaced timestamp precision.",
+      "Quiet Dignity & Zero Vendor Glitz: Completely free of third-party branding, cloud trackers, and decorative noise; designed to feel like a timeless macOS utility."
+    ],
+    "rules": [
+      {
+        "name": "The Cinnabar Rarity Rule",
+        "body": "Cinnabar (#C24A3A) is reserved strictly for active execution, urgent attention states, and definitive primary user actions. It must never appear on more than 10% of any view.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dual-Mode Ink Calibration Rule",
+        "body": "Status text must never use the raw badge fill color; it must strictly bind to statusInk(for:colorScheme:) to preserve the mandatory 4.5:1 accessibility threshold.",
+        "section": "colors"
+      },
+      {
+        "name": "The Monospaced Digit Rule",
+        "body": "Any text presenting timestamps, countdowns, lease durations, or numeric counters must use .monospacedDigit() or SF Mono to eliminate visual layout shifting during ticks.",
+        "section": "typography"
+      },
+      {
+        "name": "The Restrained Weight Rule",
+        "body": "Bold weights are strictly forbidden on body copy; hierarchy is established via size differential (15px / 12px / 11px / 10px) and foreground opacity (.primary vs. .secondary).",
+        "section": "typography"
+      },
+      {
+        "name": "The Popover Enclosure Rule",
+        "body": "Content inside the 420x600 menubar popover must never cause horizontal scrolling or frame resizing. Heavy logs, deep terminal output, and full configuration editors belong strictly in the detached Hub window.",
+        "section": "layout"
+      },
+      {
+        "name": "The Consistent Margin Rule",
+        "body": "All scrollable lists and cards align to a 16px horizontal gutter (.padding(.horizontal, 16)), with hairline rules spanning edge-to-edge.",
+        "section": "layout"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "Surfaces never cast structural drop shadows. Depth is communicated strictly via tonal contrast, background translucency, and hairline border strokes.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Ghost Hover Rule",
+        "body": "Interactive rows and list items maintain transparent backgrounds at rest and reveal subtle 4%–6% tonal fills exclusively on pointer hover or keyboard focus.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Pure Geometry Rule",
+        "body": "Classical cultural motifs must always be rendered as austere vector geometry (continuous bezier paths and circular dots) rather than illustrative or ornate clip-art.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do use San Francisco Pro (SF Pro) and SF Mono exclusively for all interface typography.",
+      "Do verify all status text against the Dual-Mode Ink Calibration tokens to ensure ≥ 4.5:1 contrast against #F7F1EA and #1C1814.",
+      "Do respect the four calibrated motion tokens: micro (100ms ease-out), state (180ms ease-in-out), panel (240ms spring), and ambient (750ms fade).",
+      "Do honor the user's reduceMotion system preference by immediately falling back to 50ms linear fades.",
+      "Do use EventAnimationBatcher (250ms rate limit) during high-throughput SSE event streams to avoid frame drops.",
+      "Do format all countdowns and timestamps with monospaced digits to eliminate layout jitter."
+    ],
+    "donts": [
+      "Don't introduce arbitrary accent colors, custom third-party brand colors, or vibrant neon gradients.",
+      "Don't use heavy drop shadows or synthetic elevation blurs; rely strictly on native NSVisualEffectView materials and tonal fills.",
+      "Don't crowd the 420x600 menubar popover with horizontal scrolling tables or unbound log streams.",
+      "Don't place raw base status colors (#3F7A64, #C23B3B, #6B6FA8, #C08A4A) as text directly on light parchment without using their calibrated ink variants.",
+      "Don't use decorative skeuomorphic illustrations; preserve the pure geometric abstraction of the Veena and Kolam motifs.",
+      "Don't add off-box analytics, telemetry beacons, or third-party web font dependencies."
+    ]
+  }
+}
