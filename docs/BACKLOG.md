@@ -21,7 +21,7 @@ Items are prioritized into **P0** (Essential product completeness), **P1** (Core
 
 | ID | Title | Description | Effort | Suggested Owner |
 |---|---|---|:---:|---|
-| **B-05** | **Per-Project Supervisor Settings UI** | Allow configuring supervisor parameters (`max_cycles`, `max_minutes`, `autostart`, `claim_ttl_s`, custom executor) via a dedicated project settings tab in the Hub, saving directly to `.narada/project.toml`. | Medium (2d) | Menubar / Bridge |
+| **B-05** | **Per-Project Supervisor Settings UI** | Shipped: Hub Settings tab (⌘8) backed by `GET /api/project/config` and `POST /api/project/supervisor`. Configures supervisor parameters (`autostart`, `executor`, `max_cycles`, `max_minutes`, `claim_ttl_s`), persisting directly to `.narada/project.toml`. | Medium (2d) | **Shipped** |
 | **B-06** | **Menubar Popover State Parity** | Port the Hub's primary action state machine (`CardActionStateMachine`) and live dispatch streaming controls back into the compact menubar popover so quick actions share 100% parity with the Hub window. | Medium (3d) | Menubar / SwiftUI |
 | **B-07** | **Audit Log Visual Viewer** | Shipped 2026-10-17: Hub **Audit** tab (⌘7) backed by `GET /api/audit?project=`, newest first, with a failures-only filter. Rows are metadata only (tool, actor, transport, outcome, error code, duration). | Medium (2d) | Menubar / UI (**Done**) |
 | **B-08** | **Captured Real Transcript Fixture** | Codex done 2026-10-17: a real `codex exec --json` success stream (`fixtures/codex-live-turn-completed.jsonl`) is replayed in `executors.test.ts`. Still open: an ACP (Grok) transcript, which needs `grok login`. | Small (1d) | Backend / Testing (Codex done) |
