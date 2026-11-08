@@ -12,7 +12,7 @@ Items are prioritized into **P0** (Essential product completeness), **P1** (Core
 |---|---|---|:---:|:---:|
 | **B-01** | **Hub Inline Task & Goal Editor** | Inline task creation, task completion toggling, and goal check command editing/execution shipped in Hub Tasks & Goal tabs (PR #22, #26). Future polish: inline title editing and drag-to-reorder. | Done / Polish | **Shipped** (Core) |
 | **B-02** | **First-Run Welcome Wizard** | Complement the empty state checklist with an interactive guided onboarding modal on very first launch that steps through Daemon setup, Agent discovery, and first repo adoption. | Small (2d) | Open |
-| **B-03** | **Interactive Notification Actions** | Implement `UNNotificationAction` for `com.apple.usernotifications` so approval requests display "Approve" and "Deny" buttons directly inside the macOS banner, resolving approvals without foregrounding the app. | Medium (3d) | Open |
+| **B-03** | **Interactive Notification Actions** | Shipped: Implemented `UNNotificationAction` and `UNNotificationCategory` for `com.apple.usernotifications`. Human-in-the-loop approval requests present "Approve" and "Deny" directly in the macOS notification banner, resolving approvals via bridge without foregrounding the app, with fallback to Hub Approvals tab on banner tap. | Medium (3d) | **Shipped** |
 | **B-04** | **Live Real-Agent Zero-Touch Run** | Verified 2026-10-17 with Codex 0.163.0: two supervised cycles (claim -> edit -> MCP heartbeat/post_event -> done) in an isolated sandbox; see docs/executors.md. Claude Code and Grok live runs still need login. | Small (1d) | **Done** (Codex) |
 
 ---
