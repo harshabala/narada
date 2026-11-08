@@ -1,9 +1,33 @@
 import AppKit
 import SwiftUI
+import UserNotifications
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
     static weak var shared: AppDelegate?
+
+    static let approvalCategoryIdentifier = "narada.approval"
+    static let approveActionIdentifier = "APPROVE"
+    static let denyActionIdentifier = "DENY"
+
+    static func makeApprovalCategory() -> UNNotificationCategory {
+        let approveAction = UNNotificationAction(
+            identifier: approveActionIdentifier,
+            title: "Approve",
+            options: [.authenticationRequired]
+        )
+        let denyAction = UNNotificationAction(
+            identifier: denyActionIdentifier,
+            title: "Deny",
+            options: [.destructive]
+        )
+        return UNNotificationCategory(
+            identifier: approvalCategoryIdentifier,
+            actions: [approveAction, denyAction],
+            intentIdentifiers: [],
+            options: [.customDismissAction]
+        )
+    }
 
     var statusItem: NSStatusItem!
     var popover: NSPopover!
@@ -17,6 +41,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         installTerminationTrap()
         setupMainMenu()
         updateActivationPolicy()
+
+        UNUserNotificationCenter.current().delegate = self
+        UNUserNotificationCenter.current().setNotificationCategories([Self.makeApprovalCategory()])
 
         let popover = NSPopover()
         popover.behavior = .transient
@@ -432,5 +459,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         source.resume()
         termSource = source
+    }
+
+    // MARK: - UNUserNotificationCenterDelegate
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound, .badge])
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let actionIdentifier = response.actionIdentifier
+        let userInfo = response.notification.request.content.userInfo
+        Task { @MainActor in
+            await self.handleNotificationAction(identifier: actionIdentifier, userInfo: userInfo)
+            completionHandler()
+        }
+    }
+
+    func handleNotificationAction(identifier: String, userInfo: [AnyHashable: Any]) async {
+        guard let store else { return }
+        if identifier == Self.approveActionIdentifier {
+            if let approvalId = userInfo["approvalId"] as? String, !approvalId.isEmpty {
+                do {
+                    try await store.resolveApprovalAsync(id: approvalId, approve: true)
+                } catch {
+                    store.lastError = "Could not resolve approval: \(error.localizedDescription)"
+                }
+            }
+        } else if identifier == Self.denyActionIdentifier {
+            if let approvalId = userInfo["approvalId"] as? String, !approvalId.isEmpty {
+                do {
+                    try await store.resolveApprovalAsync(id: approvalId, approve: false)
+                } catch {
+                    store.lastError = "Could not resolve approval: \(error.localizedDescription)"
+                }
+            }
+        } else if identifier == UNNotificationDefaultActionIdentifier {
+            if let projectName = userInfo["project"] as? String,
+               let project = store.projects.first(where: {
+                   $0.name == projectName || $0.name.caseInsensitiveCompare(projectName) == .orderedSame
+               }) {
+                store.openHub(focusOn: project, tab: .approvals)
+            } else {
+                store.openHub(tab: .approvals)
+            }
+        }
     }
 }

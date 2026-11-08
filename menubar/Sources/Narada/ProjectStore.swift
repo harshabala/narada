@@ -29,7 +29,7 @@ final class ProjectStore: ObservableObject {
     @Published var isPopoverPinned: Bool = UserDefaults.standard.bool(forKey: "narada.popoverPinned")
     @Published var isStreamConnected = false
     @Published private(set) var bridgeAttention: [AttentionEntry] = []
-    @Published private(set) var pendingApprovals: [ApprovalDTO] = []
+    @Published var pendingApprovals: [ApprovalDTO] = []
     @Published private(set) var runningExecutors: Set<String> = []
     @Published private(set) var hasCompletedInitialLoad = false
     @Published private(set) var hasConnectedAgent = false
@@ -162,12 +162,16 @@ final class ProjectStore: ObservableObject {
         project.isExecutorRunning || runningExecutors.contains(project.name)
     }
 
+    func resolveApprovalAsync(id: String, approve: Bool) async throws {
+        try await bridgeClient.resolveApproval(id: id, approve: approve)
+        await refreshApprovals()
+        await refreshBridgeAttention()
+    }
+
     func resolveApproval(id: String, approve: Bool) {
         Task {
             do {
-                try await bridgeClient.resolveApproval(id: id, approve: approve)
-                await refreshApprovals()
-                await refreshBridgeAttention()
+                try await resolveApprovalAsync(id: id, approve: approve)
             } catch {
                 lastError = "Could not resolve approval: \(error.localizedDescription)"
             }
@@ -487,19 +491,72 @@ final class ProjectStore: ObservableObject {
             let name = AttentionEngine.project(fromKey: key)
             let reason = AttentionEngine.reason(fromKey: key)
             let title = AttentionEngine.notificationTitle(project: name, reason: reason)
-            let body = projects.first(where: { $0.name == name })?.activeFocus ?? "Open Narada for the next step."
-            fireAttentionNotification(title: title, body: body)
+            let project = projects.first(where: {
+                $0.name == name || $0.name.caseInsensitiveCompare(name) == .orderedSame
+            })
+            let body = project?.activeFocus ?? "Open Narada for the next step."
+            if reason == "approval_pending",
+               let approvalId = project.flatMap({ pendingApprovalId(for: $0) }),
+               !approvalId.isEmpty {
+                fireAttentionNotification(
+                    title: title,
+                    body: body,
+                    category: AppDelegate.approvalCategoryIdentifier,
+                    userInfo: [
+                        "approvalId": approvalId,
+                        "project": name,
+                        "reason": reason
+                    ]
+                )
+            } else if reason == "approval_pending" {
+                fireAttentionNotification(
+                    title: title,
+                    body: body,
+                    userInfo: [
+                        "project": name,
+                        "reason": reason
+                    ]
+                )
+            } else {
+                fireAttentionNotification(title: title, body: body)
+            }
         }
         notifiedAttention = current
         UserDefaults.standard.set(Array(notifiedAttention), forKey: "narada.notifiedAttention")
     }
 
-    private func fireAttentionNotification(title: String, body: String) {
-        guard Bundle.main.bundleIdentifier != nil else { return }
+    static func makeAttentionNotificationContent(
+        title: String,
+        body: String,
+        category: String? = nil,
+        userInfo: [String: Any]? = nil
+    ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
+        if let category {
+            content.categoryIdentifier = category
+        }
+        if let userInfo {
+            content.userInfo = userInfo
+        }
+        return content
+    }
+
+    func fireAttentionNotification(
+        title: String,
+        body: String,
+        category: String? = nil,
+        userInfo: [String: Any]? = nil
+    ) {
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        let content = Self.makeAttentionNotificationContent(
+            title: title,
+            body: body,
+            category: category,
+            userInfo: userInfo
+        )
         let request = UNNotificationRequest(
             identifier: "narada-\(UUID().uuidString)",
             content: content,
