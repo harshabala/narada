@@ -31,6 +31,8 @@ final class ProjectStore: ObservableObject {
     @Published private(set) var bridgeAttention: [AttentionEntry] = []
     @Published var pendingApprovals: [ApprovalDTO] = []
     @Published private(set) var runningExecutors: Set<String> = []
+    @Published var executorActivities: [String: String] = [:]
+    @Published var executorStartTimes: [String: Date] = [:]
     @Published private(set) var hasCompletedInitialLoad = false
     @Published private(set) var hasConnectedAgent = false
     @Published private(set) var hasAnyStoreEvent = false
@@ -56,6 +58,13 @@ final class ProjectStore: ObservableObject {
             Task { @MainActor in
                 self?.hasAnyStoreEvent = true
                 self?.hubWindowController?.ingest(storeEvent: event)
+                let proj = event.project
+                if self?.runningExecutors.contains(proj) == true {
+                    let t = event.type
+                    if t == "progress" || t == "artifact" || t == "needs_review" || t == "task" || t == "done" || t == "goal_check" || t == "handoff" {
+                        self?.executorActivities[proj] = event.summary
+                    }
+                }
                 if event.type.contains("approval") {
                     await self?.refreshApprovals()
                 }
@@ -181,34 +190,75 @@ final class ProjectStore: ObservableObject {
     func dispatch(project: ProjectItem) {
         guard !isExecutorRunning(for: project) else { return }
         runningExecutors.insert(project.name)
+        executorStartTimes[project.name] = Date()
+        executorActivities[project.name] = "Initializing supervisor cycle…"
+
         let binary = NaradaPaths.naradaCLIBinary
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: binary)
         proc.arguments = ["supervise", project.name, "--once"]
         proc.standardInput = FileHandle.nullDevice
+
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = pipe
+
+        let projectName = project.name
+        pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            guard !data.isEmpty else {
+                handle.readabilityHandler = nil
+                return
+            }
+            if let str = String(data: data, encoding: .utf8) {
+                let lines = str.split(separator: "\n").map(String.init)
+                if let last = lines.last?.trimmingCharacters(in: .whitespacesAndNewlines), !last.isEmpty {
+                    let clean = last.replacingOccurrences(of: "^\\[.*?\\]\\s*\(projectName):\\s*", with: "", options: .regularExpression)
+                    Task { @MainActor [weak self] in
+                        guard let self = self, self.runningExecutors.contains(projectName) else { return }
+                        self.executorActivities[projectName] = clean
+                    }
+                }
+            }
+        }
+
         executorProcesses[project.name] = proc
-        proc.terminationHandler = { [weak self] _ in
+        proc.terminationHandler = { [weak self, weak pipe] finished in
+            pipe?.fileHandleForReading.readabilityHandler = nil
             Task { @MainActor in
-                self?.runningExecutors.remove(project.name)
-                self?.executorProcesses.removeValue(forKey: project.name)
-                self?.refresh()
+                guard let self = self, self.executorProcesses[projectName] === finished else { return }
+                self.runningExecutors.remove(projectName)
+                self.executorProcesses.removeValue(forKey: projectName)
+                self.executorActivities.removeValue(forKey: projectName)
+                self.executorStartTimes.removeValue(forKey: projectName)
+                self.refresh()
             }
         }
         do {
             try proc.run()
         } catch {
+            pipe.fileHandleForReading.readabilityHandler = nil
             runningExecutors.remove(project.name)
             executorProcesses.removeValue(forKey: project.name)
+            executorActivities.removeValue(forKey: project.name)
+            executorStartTimes.removeValue(forKey: project.name)
             lastError = "Failed to dispatch \(project.name): \(error.localizedDescription)"
         }
     }
 
     func stopExecutor(for project: ProjectItem) {
-        if let proc = executorProcesses[project.name], proc.isRunning {
-            proc.terminate()
+        if let proc = executorProcesses[project.name] {
+            if let pipe = proc.standardOutput as? Pipe {
+                pipe.fileHandleForReading.readabilityHandler = nil
+            }
+            if proc.isRunning {
+                proc.terminate()
+            }
         }
         runningExecutors.remove(project.name)
         executorProcesses.removeValue(forKey: project.name)
+        executorActivities.removeValue(forKey: project.name)
+        executorStartTimes.removeValue(forKey: project.name)
     }
 
     private func applyBridgeAttention(_ entries: [AttentionEntry]) {

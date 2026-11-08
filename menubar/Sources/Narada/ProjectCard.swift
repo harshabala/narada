@@ -70,6 +70,10 @@ struct ProjectCard: View {
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.secondary)
 
+                if store.isExecutorRunning(for: project) {
+                    streamingActivityBanner
+                }
+
                 HStack(spacing: NaradaTheme.spaceSm) {
                     primaryActionControl
                     secondaryActionControl
@@ -136,9 +140,55 @@ struct ProjectCard: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(project.staleHandoff ? "\(project.name), \(project.status.label), stale handoff" : "\(project.name), \(project.status.label)")
+        .accessibilityLabel(cardAccessibilityLabel)
         .animation(Motion.animation(.micro), value: isFocused)
         .animation(Motion.animation(.micro), value: hovered)
+    }
+
+    private var cardAccessibilityLabel: String {
+        var label = "\(project.name), \(project.status.label)"
+        if store.isExecutorRunning(for: project) {
+            let act = store.executorActivities[project.name] ?? "Supervisor running"
+            label += ", running supervisor: \(act)"
+        }
+        if project.staleHandoff {
+            label += ", stale handoff"
+        }
+        if needsAttention {
+            label += ", needs attention"
+        }
+        return label
+    }
+
+    private var streamingActivityBanner: some View {
+        HStack(spacing: 7) {
+            ProgressView()
+                .controlSize(.small)
+                .scaleEffect(0.7)
+                .frame(width: 12, height: 12)
+
+            Text(store.executorActivities[project.name] ?? "Supervisor running…")
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk)
+                .lineLimit(1)
+                .truncationMode(.tail)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(
+            RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                .fill(NaradaTheme.accent.opacity(0.08))
+        )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            store.openHub(focusOn: project, tab: .timeline)
+        }
+        .help("View live stream in Hub")
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Activity: \(store.executorActivities[project.name] ?? "Supervisor running…")")
+        .transition(Motion.transition(.state))
     }
 
     @ViewBuilder
@@ -220,7 +270,11 @@ struct ProjectCard: View {
                 store.copyContext(for: project)
             }
         case .watch:
-            secondaryTextButton(title: "Stop", help: "Stop running executor") {
+            secondaryTextButton(
+                title: "Stop",
+                help: "Stop running executor",
+                isDestructive: true
+            ) {
                 store.stopExecutor(for: project)
             }
         case .open:
@@ -228,10 +282,20 @@ struct ProjectCard: View {
         }
     }
 
-    private func secondaryTextButton(title: String, help: String, action: @escaping () -> Void) -> some View {
+    private func secondaryTextButton(
+        title: String,
+        help: String,
+        isDestructive: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(
+                    isDestructive
+                        ? (colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk)
+                        : Color.primary
+                )
                 .padding(.horizontal, NaradaTheme.spaceSm)
                 .frame(height: NaradaTheme.buttonHeight)
                 .contentShape(Rectangle())

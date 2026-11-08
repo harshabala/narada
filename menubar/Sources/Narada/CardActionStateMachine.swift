@@ -27,7 +27,7 @@ enum CardPrimaryAction: Equatable {
         case .approveDeny:
             return "checkmark.shield"
         case .openIssue:
-            return "exclamationmark.Bubble"
+            return "exclamationmark.bubble"
         case .dispatch:
             return "play.fill"
         case .watch:

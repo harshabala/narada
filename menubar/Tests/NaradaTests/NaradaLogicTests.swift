@@ -441,4 +441,174 @@ final class NaradaLogicTests {
         XCTAssertEqual(store.events.count, 3)
         XCTAssertEqual(store.events.map(\.id), [103, 102, 101])
     }
+
+    // MARK: - 9. B-06 Menubar Popover State Parity & Executor Activities
+
+    @MainActor
+    @Test func testProjectStoreExecutorActivityTrackingAndCleanup() {
+        let store = ProjectStore()
+        let project = ProjectItem(
+            id: "proj-parity",
+            name: "ParityDemo",
+            status: .inProgress,
+            lastAgent: "claude",
+            lastUpdated: "now",
+            activeFocus: "Parity test",
+            handoffTarget: "codex",
+            staleHandoff: false
+        )
+
+        // Initially no activity or start time
+        XCTAssertNil(store.executorActivities[project.name])
+        XCTAssertNil(store.executorStartTimes[project.name])
+        XCTAssertFalse(store.isExecutorRunning(for: project))
+
+        // When activity is registered
+        let t0 = Date()
+        store.executorStartTimes[project.name] = t0
+        store.executorActivities[project.name] = "Initializing supervisor cycle…"
+
+        XCTAssertEqual(store.executorActivities[project.name], "Initializing supervisor cycle…")
+        XCTAssertEqual(store.executorStartTimes[project.name], t0)
+
+        // Simulating activity update from agent progress
+        store.executorActivities[project.name] = "cycle task=1 ok: Built project"
+        XCTAssertEqual(store.executorActivities[project.name], "cycle task=1 ok: Built project")
+
+        // CardActionStateMachine resolves to .watch when running
+        let runningAction = CardActionStateMachine.resolve(
+            project: project,
+            isExecutorRunning: true
+        )
+        XCTAssertEqual(runningAction, .watch)
+        XCTAssertEqual(runningAction.primaryTitle, "Watch")
+        XCTAssertEqual(runningAction.secondaryTitle, "Stop")
+
+        // Stop executor cleans up activity and start times
+        store.stopExecutor(for: project)
+        XCTAssertNil(store.executorActivities[project.name])
+        XCTAssertNil(store.executorStartTimes[project.name])
+        XCTAssertFalse(store.isExecutorRunning(for: project))
+
+        // When stopped and has handoff target, resolves to .dispatch
+        let stoppedAction = CardActionStateMachine.resolve(
+            project: project,
+            isExecutorRunning: false
+        )
+        XCTAssertEqual(stoppedAction, .dispatch)
+        XCTAssertEqual(stoppedAction.primaryTitle, "Dispatch")
+        XCTAssertEqual(stoppedAction.secondaryTitle, "Copy context")
+    }
+
+    @MainActor
+    @Test func testCardActionStateMachineAllStatesResponsive() {
+        let baseProject = ProjectItem(
+            id: "proj-all-states",
+            name: "StateTest",
+            status: .inProgress,
+            lastAgent: "claude",
+            lastUpdated: "1m ago",
+            activeFocus: "Testing state machine",
+            handoffTarget: "claude",
+            staleHandoff: false
+        )
+
+        // 1. Pending approval takes highest precedence -> .approveDeny
+        let approvalAction = CardActionStateMachine.resolve(
+            project: baseProject,
+            pendingApprovalId: "appr-999",
+            isExecutorRunning: true
+        )
+        XCTAssertEqual(approvalAction, .approveDeny(approvalId: "appr-999"))
+        XCTAssertEqual(approvalAction.primaryTitle, "Approve")
+        XCTAssertEqual(approvalAction.secondaryTitle, "Open")
+
+        // 2. Blocked status -> .openIssue
+        let blockedProj = ProjectItem(
+            id: "p2",
+            name: "Blocked",
+            status: .blocked,
+            lastAgent: "claude",
+            lastUpdated: "now",
+            activeFocus: "Blocked item",
+            handoffTarget: "claude",
+            staleHandoff: false
+        )
+        let blockedAction = CardActionStateMachine.resolve(
+            project: blockedProj,
+            pendingApprovalId: nil,
+            isExecutorRunning: false
+        )
+        XCTAssertEqual(blockedAction, .openIssue)
+        XCTAssertEqual(blockedAction.primaryTitle, "Open")
+        XCTAssertEqual(blockedAction.secondaryTitle, "Copy context")
+
+        // 3. Needs review status -> .openIssue
+        let reviewProj = ProjectItem(
+            id: "p3",
+            name: "NeedsReview",
+            status: .needsReview,
+            lastAgent: "claude",
+            lastUpdated: "now",
+            activeFocus: "Review item",
+            handoffTarget: "claude",
+            staleHandoff: false
+        )
+        let reviewAction = CardActionStateMachine.resolve(
+            project: reviewProj,
+            pendingApprovalId: nil,
+            isExecutorRunning: false
+        )
+        XCTAssertEqual(reviewAction, .openIssue)
+
+        // 4. Running executor -> .watch
+        let watchAction = CardActionStateMachine.resolve(
+            project: baseProject,
+            pendingApprovalId: nil,
+            isExecutorRunning: true
+        )
+        XCTAssertEqual(watchAction, .watch)
+        XCTAssertEqual(watchAction.primaryTitle, "Watch")
+        XCTAssertEqual(watchAction.secondaryTitle, "Stop")
+
+        // 5. Idle with handoffTarget -> .dispatch
+        let dispatchAction = CardActionStateMachine.resolve(
+            project: baseProject,
+            pendingApprovalId: nil,
+            isExecutorRunning: false
+        )
+        XCTAssertEqual(dispatchAction, .dispatch)
+        XCTAssertEqual(dispatchAction.primaryTitle, "Dispatch")
+
+        // 6. Idle with no handoffTarget -> .open
+        let idleProj = ProjectItem(
+            id: "p4",
+            name: "IdleClear",
+            status: .inProgress,
+            lastAgent: "claude",
+            lastUpdated: "now",
+            activeFocus: "Clear item",
+            handoffTarget: nil,
+            staleHandoff: false
+        )
+        let openAction = CardActionStateMachine.resolve(
+            project: idleProj,
+            pendingApprovalId: nil,
+            isExecutorRunning: false
+        )
+        XCTAssertEqual(openAction, .open)
+        XCTAssertEqual(openAction.primaryTitle, "Open")
+        XCTAssertNil(openAction.secondaryTitle)
+    }
+
+    @Test func testSupervisorLineCleaningPattern() {
+        let rawLine = "[2026-11-08T16:10:00.000Z] MyProject: cycle task=42 ok: Updated supervisor loop"
+        let project = "MyProject"
+        let clean = rawLine.replacingOccurrences(of: "^\\[.*?\\]\\s*\(project):\\s*", with: "", options: .regularExpression)
+        XCTAssertEqual(clean, "cycle task=42 ok: Updated supervisor loop")
+
+        let rawNoTimestamp = "Supervisor running…"
+        let cleanNoTimestamp = rawNoTimestamp.replacingOccurrences(of: "^\\[.*?\\]\\s*\(project):\\s*", with: "", options: .regularExpression)
+        XCTAssertEqual(cleanNoTimestamp, "Supervisor running…")
+    }
 }
