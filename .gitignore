@@ -47,4 +47,5 @@ menubar-app/ObsidianPM.app
 # local agent and project metadata
 .claude/
 .narada/
+.brand-preview/
 
