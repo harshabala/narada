@@ -17,7 +17,7 @@ describe("Web Console HTML Rendering (renderWebConsoleHtml)", () => {
     // DOCTYPE and HTML envelope
     expect(html).toMatch(/^<!DOCTYPE html>/i);
     expect(html).toContain('<html lang="en" class="dark">');
-    expect(html).toContain("<title>Narada · Local Agent Bus</title>");
+    expect(html).toContain("<title>Narada · Background Supervisor & Approval Console</title>");
 
     // Parchment Cinnabar design tokens from brand.md and DESIGN.md
     expect(html).toContain("--bg-base: #F7F1EA;");
@@ -194,7 +194,7 @@ describe("Server HTTP Console Routes and Content Negotiation", () => {
 
     const html = await res.text();
     expect(html).toContain("<!DOCTYPE html>");
-    expect(html).toContain("Narada · Local Agent Bus");
+    expect(html).toContain("Narada · Background Supervisor & Approval Console");
     expect(html).toContain('id="projectTabs"');
   });
 
@@ -214,7 +214,7 @@ describe("Server HTTP Console Routes and Content Negotiation", () => {
     expect(resRootHtml.headers.get("content-type")).toContain("text/html");
     const html1 = await resRootHtml.text();
     expect(html1).toContain("<!DOCTYPE html>");
-    expect(html1).toContain("Narada · Local Agent Bus");
+    expect(html1).toContain("Narada · Background Supervisor & Approval Console");
 
     const resHealthHtml = await fetch(`${BASE_URL}/health`, {
       headers: { Accept: "text/html" },
