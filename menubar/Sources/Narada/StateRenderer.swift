@@ -624,6 +624,105 @@ struct RenderableDispatchSection: View {
     }
 }
 
+struct RenderableActivityTab: View {
+    @ObservedObject var hubStore: HubStore
+    @ObservedObject var projectStore: ProjectStore
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    GoalTab(hubStore: hubStore, event: hubStore.lastGoalCheck, now: hubStore.tick)
+                    RenderableClaimsTab(hubStore: hubStore)
+                    RenderableTimelineTab(
+                        events: hubStore.events,
+                        highlightedEventId: hubStore.highlightedEventId
+                    )
+                }
+                .padding(.vertical, 6)
+            }
+            Divider()
+            RenderableDispatchSection(hubStore: hubStore)
+        }
+    }
+}
+
+struct RenderableAttentionTab: View {
+    @ObservedObject var hubStore: HubStore
+
+    private var pendingApprovals: [ApprovalDTO] {
+        hubStore.approvals.filter { $0.status == "pending" || $0.status.isEmpty }
+    }
+
+    private var openIssues: [IssueDTO] {
+        hubStore.issues.filter { $0.status == "open" }
+    }
+
+    var body: some View {
+        if pendingApprovals.isEmpty && openIssues.isEmpty {
+            StateView(state: .allClear)
+        } else {
+            VStack(alignment: .leading, spacing: 16) {
+                if !pendingApprovals.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(.system(size: 13))
+                                .foregroundStyle(NaradaTheme.accent)
+                            Text("Pending Approvals (\(pendingApprovals.count))")
+                                .font(.system(size: 13, weight: .semibold))
+                            Spacer()
+                        }
+                        .padding(.horizontal, 16)
+
+                        RenderableApprovalsTab(hubStore: hubStore)
+                    }
+                }
+                if !openIssues.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 13))
+                                .foregroundStyle(NaradaTheme.planning)
+                            Text("Open Issues (\(openIssues.count))")
+                                .font(.system(size: 13, weight: .semibold))
+                            Spacer()
+                        }
+                        .padding(.horizontal, 16)
+
+                        RenderableIssuesTab(issues: hubStore.issues)
+                    }
+                }
+            }
+            .padding(.vertical, 12)
+        }
+    }
+}
+
+struct RenderableSystemTab: View {
+    @ObservedObject var hubStore: HubStore
+    @ObservedObject var projectStore: ProjectStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            AgentsTab(hubStore: hubStore, projectStore: projectStore)
+            Divider().padding(.horizontal, 16)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("MCP Audit Log")
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                AuditTab(entries: hubStore.auditEntries, renderable: true)
+            }
+            Divider().padding(.horizontal, 16)
+            SettingsTab(hubStore: hubStore)
+        }
+        .padding(.vertical, 12)
+    }
+}
+
 struct RenderableHubDetail: View {
     @ObservedObject var projectStore: ProjectStore
     @ObservedObject var hubStore: HubStore
@@ -657,33 +756,15 @@ struct RenderableHubDetail: View {
             // Tab Content
             Group {
                 switch hubStore.selectedTab {
-                case .timeline:
-                    RenderableTimelineTab(
-                        events: hubStore.events,
-                        highlightedEventId: hubStore.highlightedEventId
-                    )
-                case .claims:
-                    RenderableClaimsTab(hubStore: hubStore)
-                case .issues:
-                    RenderableIssuesTab(issues: hubStore.issues)
-                case .approvals:
-                    RenderableApprovalsTab(hubStore: hubStore)
-                case .goal:
-                    GoalTab(hubStore: hubStore, event: hubStore.lastGoalCheck, now: hubStore.tick)
-                case .agents:
-                    AgentsTab(hubStore: hubStore, projectStore: projectStore)
-                case .audit:
-                    AuditTab(entries: hubStore.auditEntries, renderable: true)
-                case .settings:
-                    SettingsTab(hubStore: hubStore)
+                case .activity:
+                    RenderableActivityTab(hubStore: hubStore, projectStore: projectStore)
+                case .attention:
+                    RenderableAttentionTab(hubStore: hubStore)
+                case .system:
+                    RenderableSystemTab(hubStore: hubStore, projectStore: projectStore)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-
-            Divider()
-
-            // Bottom Dispatch Bar
-            RenderableDispatchSection(hubStore: hubStore)
         }
     }
 }

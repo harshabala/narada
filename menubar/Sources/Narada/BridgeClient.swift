@@ -159,6 +159,7 @@ struct ApprovalDTO: Codable, Identifiable, Equatable {
     let status: String
     let expiresAt: String?
     let ts: String?
+    let diff: String?
 
     init(
         id: String,
@@ -167,7 +168,8 @@ struct ApprovalDTO: Codable, Identifiable, Equatable {
         summary: String,
         status: String = "pending",
         expiresAt: String? = nil,
-        ts: String? = nil
+        ts: String? = nil,
+        diff: String? = nil
     ) {
         self.id = id
         self.project = project
@@ -176,6 +178,7 @@ struct ApprovalDTO: Codable, Identifiable, Equatable {
         self.status = status
         self.expiresAt = expiresAt
         self.ts = ts
+        self.diff = diff
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -194,6 +197,9 @@ struct ApprovalDTO: Codable, Identifiable, Equatable {
         case ts
         case createdAt = "created_at"
         case createdAtCamel = "createdAt"
+        case diff
+        case patch
+        case metadataJson = "metadata_json"
     }
 
     init(from decoder: Decoder) throws {
@@ -223,6 +229,15 @@ struct ApprovalDTO: Codable, Identifiable, Equatable {
         ts = (try? c.decodeIfPresent(String.self, forKey: .ts))
             ?? (try? c.decodeIfPresent(String.self, forKey: .createdAt))
             ?? (try? c.decodeIfPresent(String.self, forKey: .createdAtCamel))
+
+        var resolvedDiff = (try? c.decodeIfPresent(String.self, forKey: .diff))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .patch))
+        if resolvedDiff == nil, let metaStr = try? c.decodeIfPresent(String.self, forKey: .metadataJson),
+           let data = metaStr.data(using: .utf8),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            resolvedDiff = obj["diff"] as? String ?? obj["patch"] as? String ?? obj["command"] as? String
+        }
+        diff = resolvedDiff
     }
 
     func encode(to encoder: Encoder) throws {
@@ -234,6 +249,7 @@ struct ApprovalDTO: Codable, Identifiable, Equatable {
         try c.encode(status, forKey: .status)
         try c.encodeIfPresent(expiresAt, forKey: .expiresAt)
         try c.encodeIfPresent(ts, forKey: .ts)
+        try c.encodeIfPresent(diff, forKey: .diff)
     }
 }
 

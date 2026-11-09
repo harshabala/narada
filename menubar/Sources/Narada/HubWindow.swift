@@ -37,28 +37,47 @@ struct DispatchHistoryItem: Identifiable, Codable, Equatable {
 }
 
 enum HubTab: String, CaseIterable, Identifiable {
-    case timeline = "Timeline"
-    case claims = "Claims"
-    case issues = "Issues"
-    case approvals = "Approvals"
-    case goal = "Goal"
-    case agents = "Agents"
-    case audit = "Audit"
-    case settings = "Settings"
+    case activity = "Activity"
+    case attention = "Attention"
+    case system = "System"
     var id: String { rawValue }
 
     var iconName: String {
         switch self {
-        case .timeline: return "clock.arrow.circlepath"
-        case .claims: return "lock.shield"
-        case .issues: return "exclamationmark.triangle"
-        case .approvals: return "checkmark.seal"
-        case .goal: return "target"
-        case .agents: return "cpu"
-        case .audit: return "list.bullet.rectangle"
-        case .settings: return "gearshape"
+        case .activity: return "waveform.path.ecg"
+        case .attention: return "exclamationmark.shield"
+        case .system: return "gearshape.2"
         }
     }
+
+    init?(rawValue: String) {
+        switch rawValue.lowercased() {
+        case "activity":
+            self = .activity
+        case "timeline", "claims", "goal":
+            self = .activity
+        case "attention":
+            self = .attention
+        case "approvals", "issues":
+            self = .attention
+        case "system":
+            self = .system
+        case "settings", "agents", "audit":
+            self = .system
+        default:
+            return nil
+        }
+    }
+
+    // Backward-compatibility aliases for legacy callers
+    static let timeline: HubTab = .activity
+    static let claims: HubTab = .activity
+    static let goal: HubTab = .activity
+    static let approvals: HubTab = .attention
+    static let issues: HubTab = .attention
+    static let agents: HubTab = .system
+    static let audit: HubTab = .system
+    static let settings: HubTab = .system
 }
 
 /// Per-project data + actions for the Hub window. Owns its own polling so the
@@ -66,7 +85,7 @@ enum HubTab: String, CaseIterable, Identifiable {
 @MainActor
 final class HubStore: ObservableObject {
     @Published var selectedProject: String?
-    @Published var selectedTab: HubTab = .timeline
+    @Published var selectedTab: HubTab = .activity
     @Published var tasks: [TaskDTO] = []
     @Published var issues: [IssueDTO] = []
     @Published var events: [StoreEvent] = []
@@ -205,7 +224,7 @@ final class HubStore: ObservableObject {
                 approvals = loadedApprovals ?? []
                 auditEntries = loadedAudit ?? []
                 if let sup = loadedCfg?.supervisor {
-                    if selectedTab != .settings || supervisorConfig == sup {
+                    if selectedTab != .system || supervisorConfig == sup {
                         supervisorConfig = sup
                     }
                 }
@@ -1168,26 +1187,28 @@ struct HubTabBar: View {
 
     private func badgeCount(for tab: HubTab) -> Int {
         switch tab {
-        case .claims:
+        case .activity:
             return hubStore.tasks.filter { $0.status == "claimed" || ($0.claimOwner != nil && $0.status != "done") }.count
-        case .issues:
-            return hubStore.issues.filter { $0.status == "open" }.count
-        case .approvals:
-            return hubStore.approvals.filter { $0.status == "pending" || $0.status.isEmpty }.count
-        default:
+        case .attention:
+            let pendingApprovals = hubStore.approvals.filter { $0.status == "pending" || $0.status.isEmpty }.count
+            let openIssues = hubStore.issues.filter { $0.status == "open" }.count
+            return pendingApprovals + openIssues
+        case .system:
             return 0
         }
     }
 
     private func badgeColor(for tab: HubTab) -> Color {
         switch tab {
-        case .approvals:
-            return NaradaTheme.accent
-        case .issues:
+        case .attention:
+            let pendingApprovals = hubStore.approvals.filter { $0.status == "pending" || $0.status.isEmpty }.count
+            if pendingApprovals > 0 {
+                return NaradaTheme.accent
+            }
             return NaradaTheme.planning
-        case .claims:
+        case .activity:
             return NaradaTheme.review
-        default:
+        case .system:
             return Color.secondary
         }
     }
@@ -1315,7 +1336,7 @@ struct HubDetail: View {
                     Spacer(minLength: 4)
                     Button("View Issues") {
                         withAnimation(Motion.animation(.state)) {
-                            hubStore.selectedTab = .issues
+                            hubStore.selectedTab = .attention
                         }
                     }
                     .buttonStyle(NaradaActionStyle(kind: .secondary))
@@ -1337,7 +1358,7 @@ struct HubDetail: View {
             Group {
                 if hubStore.isLoading {
                     StateView(state: .loadingSkeleton)
-                } else if hubStore.lastError != nil, hubStore.selectedTab != .agents {
+                } else if hubStore.lastError != nil, hubStore.selectedTab != .system {
                     StateView(
                         state: hubStore.lastErrorIsAuth ? .bridgeAuthFailed : .bridgeDown
                     ) {
@@ -1353,34 +1374,587 @@ struct HubDetail: View {
                     }
                 } else {
                     switch hubStore.selectedTab {
-                    case .timeline:
-                        TimelineTab(
-                            events: hubStore.events,
-                            highlightedEventId: hubStore.highlightedEventId,
-                            onLogTestEvent: { hubStore.logTestEvent() }
-                        )
-                    case .claims:
-                        ClaimsTab(hubStore: hubStore)
-                    case .issues:
-                        IssuesTab(issues: hubStore.issues)
-                    case .approvals:
-                        ApprovalsTab(hubStore: hubStore)
-                    case .goal:
-                        GoalTab(hubStore: hubStore, event: hubStore.lastGoalCheck, now: hubStore.tick)
-                    case .agents:
-                        AgentsTab(hubStore: hubStore, projectStore: projectStore)
-                    case .audit:
-                        AuditTab(entries: hubStore.auditEntries)
-                    case .settings:
-                        SettingsTab(hubStore: hubStore)
+                    case .activity:
+                        ActivityTab(hubStore: hubStore, projectStore: projectStore)
+                    case .attention:
+                        AttentionTab(hubStore: hubStore)
+                    case .system:
+                        SystemTab(hubStore: hubStore, projectStore: projectStore)
                     }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .animation(Motion.animation(.state), value: hubStore.selectedTab)
+        }
+    }
+}
 
+struct DiffPreviewView: View {
+    let diff: String
+    @State private var isExpanded: Bool = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                withAnimation(Motion.animation(.micro)) {
+                    isExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 9, weight: .bold))
+                    Text(isExpanded ? "Hide Diff" : "Show Diff Preview")
+                        .font(.system(size: 10, weight: .semibold))
+                    Spacer()
+                }
+                .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+
+            if isExpanded {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        ForEach(Array(diff.components(separatedBy: "\n").prefix(40).enumerated()), id: \.offset) { _, line in
+                            let (lineColor, bgColor): (Color, Color) = {
+                                if line.hasPrefix("+") && !line.hasPrefix("+++") {
+                                    return (NaradaTheme.success, NaradaTheme.success.opacity(0.12))
+                                } else if line.hasPrefix("-") && !line.hasPrefix("---") {
+                                    return (NaradaTheme.blocked, NaradaTheme.blocked.opacity(0.12))
+                                } else if line.hasPrefix("@@") {
+                                    return (NaradaTheme.review, NaradaTheme.review.opacity(0.10))
+                                }
+                                return (Color.secondary, Color.clear)
+                            }()
+                            Text(line.isEmpty ? " " : line)
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(lineColor)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 4)
+                                .background(bgColor)
+                        }
+                    }
+                    .padding(6)
+                }
+                .frame(maxHeight: 140)
+                .background(
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm)
+                        .fill(Color.primary.opacity(0.04))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm)
+                        .stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
+                )
+            }
+        }
+    }
+}
+
+struct ApprovalCard: View {
+    let approval: ApprovalDTO
+    @ObservedObject var hubStore: HubStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(approval.summary)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.primary)
+                    HStack(spacing: 6) {
+                        Text(approval.agent)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(NaradaTheme.accent)
+                        if let expires = approval.expiresAt {
+                            let countdown = LeaseFormatter.countdown(claimUntil: expires, now: hubStore.tick)
+                            Text("· expires in \(countdown)")
+                                .font(.system(size: 10))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 8) {
+                    ActionButton(
+                        title: "Approve",
+                        systemName: "checkmark.shield",
+                        kind: .primary
+                    ) {
+                        hubStore.resolveApproval(id: approval.id, approve: true)
+                    }
+
+                    ActionButton(
+                        title: "Deny",
+                        systemName: "xmark.shield",
+                        kind: .secondary
+                    ) {
+                        hubStore.resolveApproval(id: approval.id, approve: false)
+                    }
+                }
+            }
+
+            if let diff = approval.diff, !diff.isEmpty {
+                DiffPreviewView(diff: diff)
+            }
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: NaradaTheme.radiusMd)
+                .fill(Color.primary.opacity(0.03))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: NaradaTheme.radiusMd)
+                .stroke(NaradaTheme.accent.opacity(0.25), lineWidth: 1)
+        )
+        .padding(.horizontal, 16)
+    }
+}
+
+struct IssueRow: View {
+    let issue: IssueDTO
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Circle()
+                .fill(color(for: issue.severity))
+                .frame(width: 6, height: 6)
+                .padding(.top, 5)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(issue.title)
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(2)
+                HStack(spacing: 6) {
+                    Text(issue.severity.capitalized)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(color(for: issue.severity))
+                    Text("·")
+                        .foregroundStyle(.secondary)
+                    Text(issue.status.capitalized)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                    if let ev = issue.evidence, !ev.isEmpty {
+                        Text("· \(ev)")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+    }
+
+    private func color(for severity: String) -> Color {
+        switch severity {
+        case "error": return NaradaTheme.blocked
+        case "warn": return NaradaTheme.planning
+        default: return NaradaTheme.statusIdle
+        }
+    }
+}
+
+struct AttentionTab: View {
+    @ObservedObject var hubStore: HubStore
+
+    private var pendingApprovals: [ApprovalDTO] {
+        hubStore.approvals.filter { $0.status == "pending" || $0.status.isEmpty }
+    }
+
+    private var openIssues: [IssueDTO] {
+        hubStore.issues.filter { $0.status == "open" }
+    }
+
+    var body: some View {
+        if pendingApprovals.isEmpty && openIssues.isEmpty {
+            StateView(state: .allClear)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    // 1. Pending Human Approvals
+                    if !pendingApprovals.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Image(systemName: "checkmark.seal.fill")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(NaradaTheme.accent)
+                                Text("Pending Approvals (\(pendingApprovals.count))")
+                                    .font(.system(size: 13, weight: .semibold))
+                                Spacer()
+                            }
+                            .padding(.horizontal, 16)
+
+                            ForEach(pendingApprovals) { approval in
+                                ApprovalCard(approval: approval, hubStore: hubStore)
+                            }
+                        }
+                    }
+
+                    if !pendingApprovals.isEmpty && !openIssues.isEmpty {
+                        Divider()
+                            .padding(.horizontal, 16)
+                    }
+
+                    // 2. Open Issues
+                    if !openIssues.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(NaradaTheme.planning)
+                                Text("Open Issues (\(openIssues.count))")
+                                    .font(.system(size: 13, weight: .semibold))
+                                Spacer()
+                            }
+                            .padding(.horizontal, 16)
+
+                            ForEach(openIssues) { issue in
+                                IssueRow(issue: issue)
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 12)
+            }
+        }
+    }
+}
+
+struct ActivityTab: View {
+    @ObservedObject var hubStore: HubStore
+    @ObservedObject var projectStore: ProjectStore
+    @State private var isEditingGoal: Bool = false
+    @State private var goalCommand: String = ""
+    @State private var isAddingTask = false
+    @State private var newTaskTitle = ""
+
+    private var activeClaims: [TaskDTO] {
+        hubStore.tasks.filter { $0.status == "claimed" || ($0.claimOwner != nil && $0.status != "done") }
+    }
+
+    private var hasActiveExecutor: Bool {
+        hubStore.isDispatching ||
+        (hubStore.selectedProject != nil && projectStore.executorActivities[hubStore.selectedProject!] != nil) ||
+        (hubStore.dispatchCurrentActivity != nil && !hubStore.dispatchCurrentActivity!.isEmpty)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    // 1. Live Streaming Activity Banner
+                    if hasActiveExecutor {
+                        let activityText = hubStore.dispatchCurrentActivity
+                            ?? (hubStore.selectedProject.flatMap { projectStore.executorActivities[$0] })
+                            ?? "Supervisor running…"
+                        let startTime = hubStore.dispatchStartTime
+                            ?? (hubStore.selectedProject.flatMap { projectStore.executorStartTimes[$0] })
+
+                        StreamingActivityBanner(
+                            projectName: hubStore.selectedProject ?? "Current Project",
+                            activityText: activityText,
+                            startTime: startTime
+                        ) {
+                            // Already in Activity view
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 10)
+                        .transition(Motion.transition(.state))
+                    }
+
+                    // 2. Goal Check Status Pill & Inline Editor
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .center, spacing: 8) {
+                            let lastGoal = hubStore.lastGoalCheck
+                            let passed = lastGoal?.payload?["passed"]?.boolValue
+                                ?? (lastGoal != nil && lastGoal!.type == "goal_check" && !lastGoal!.summary.lowercased().contains("fail"))
+
+                            HStack(spacing: 6) {
+                                Image(systemName: lastGoal == nil ? "target" : (passed ? "checkmark.circle.fill" : "xmark.circle.fill"))
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(lastGoal == nil ? Color.secondary : (passed ? NaradaTheme.success : NaradaTheme.blocked))
+
+                                Text(lastGoal == nil ? "Goal Check: Not configured" : (passed ? "Goal Check: Passing" : "Goal Check: Failing"))
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(Color.primary)
+
+                                if let exitCode = lastGoal?.payload?["exitCode"]?.intValue ?? lastGoal?.payload?["exit_code"]?.intValue {
+                                    Text("(exit \(exitCode))")
+                                        .font(.system(size: 10, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                }
+
+                                if let ts = lastGoal?.ts, let stamp = LeaseFormatter.parse(ts) {
+                                    Text("· \(Int(hubStore.tick.timeIntervalSince(stamp).rounded()))s ago")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.secondary)
+                                        .monospacedDigit()
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusSm)
+                                    .fill(lastGoal == nil ? Color.primary.opacity(0.04) : (passed ? NaradaTheme.success.opacity(0.10) : NaradaTheme.blocked.opacity(0.10)))
+                            )
+
+                            Spacer()
+
+                            Button {
+                                withAnimation(Motion.animation(.state)) {
+                                    isEditingGoal.toggle()
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "pencil")
+                                        .font(.system(size: 10))
+                                    Text(isEditingGoal ? "Close" : "Edit Goal Check")
+                                        .font(.system(size: 10, weight: .medium))
+                                }
+                            }
+                            .buttonStyle(NaradaActionStyle(kind: .secondary))
+                        }
+
+                        if isEditingGoal {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Goal verification command (run by supervisor to verify project completeness):")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+
+                                HStack(spacing: 8) {
+                                    TextField("Command e.g. bun test or ./scripts/check.sh", text: $goalCommand)
+                                        .textFieldStyle(.roundedBorder)
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .onSubmit { submitGoalCommand() }
+
+                                    Button("Save & Run") {
+                                        submitGoalCommand()
+                                    }
+                                    .buttonStyle(NaradaActionStyle(kind: .primary))
+                                    .disabled(goalCommand.trimmingCharacters(in: .whitespaces).isEmpty)
+                                }
+
+                                if let tail = hubStore.lastGoalCheck?.payload?["tail"]?.stringValue {
+                                    ScrollView {
+                                        Text(tail)
+                                            .font(.system(size: 10, design: .monospaced))
+                                            .textSelection(.enabled)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                    .frame(maxHeight: 120)
+                                    .padding(6)
+                                    .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.04)))
+                                }
+                            }
+                            .padding(10)
+                            .background(
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusMd)
+                                    .fill(Color.primary.opacity(0.03))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusMd)
+                                    .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+                            )
+                            .transition(Motion.transition(.state))
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, hasActiveExecutor ? 0 : 10)
+
+                    // 3. Active Task Claims with Lease Countdowns
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Active Claims (\(activeClaims.count))")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(activeClaims.isEmpty ? Color.secondary : Color.primary)
+
+                            Spacer()
+
+                            Button {
+                                withAnimation(Motion.animation(.state)) {
+                                    isAddingTask.toggle()
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: isAddingTask ? "xmark" : "plus")
+                                    Text(isAddingTask ? "Cancel" : "Add Task")
+                                }
+                                .font(.system(size: 10, weight: .medium))
+                            }
+                            .buttonStyle(NaradaActionStyle(kind: .secondary))
+                        }
+
+                        if isAddingTask {
+                            HStack(spacing: 8) {
+                                TextField("New task title…", text: $newTaskTitle)
+                                    .textFieldStyle(.roundedBorder)
+                                    .onSubmit { submitNewTask() }
+                                Button("Add") { submitNewTask() }
+                                    .buttonStyle(NaradaActionStyle(kind: .primary))
+                                    .disabled(newTaskTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+                            }
+                            .transition(Motion.transition(.state))
+                        }
+
+                        if activeClaims.isEmpty {
+                            HStack(spacing: 6) {
+                                Image(systemName: "checkmark.circle")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                                Text("No active claims — coding agents will acquire leases on next dispatch.")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 2)
+                        } else {
+                            VStack(spacing: 6) {
+                                ForEach(activeClaims) { task in
+                                    HStack(alignment: .center, spacing: 10) {
+                                        Button {
+                                            hubStore.completeTask(taskId: task.id)
+                                        } label: {
+                                            Image(systemName: task.status == "done" ? "checkmark.circle.fill" : "circle")
+                                                .font(.system(size: 13))
+                                                .foregroundStyle(task.status == "done" ? NaradaTheme.success : .secondary)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .help("Mark task complete")
+
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(task.title)
+                                                .font(.system(size: 12, weight: .medium))
+                                                .lineLimit(1)
+
+                                            HStack(spacing: 6) {
+                                                if let owner = task.claimOwner {
+                                                    Text(owner)
+                                                        .font(.system(size: 10, weight: .semibold))
+                                                        .foregroundStyle(NaradaTheme.review)
+                                                }
+                                                if let until = task.claimUntil {
+                                                    let formatted = LeaseCountdownFormatter.format(claimUntil: until, now: hubStore.tick)
+                                                    Text("· Lease: \(formatted.text)")
+                                                        .font(.system(size: 10))
+                                                        .monospacedDigit()
+                                                        .foregroundStyle(urgencyColor(formatted.urgency))
+                                                }
+                                            }
+                                        }
+
+                                        Spacer(minLength: 0)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: NaradaTheme.radiusSm)
+                                            .fill(NaradaTheme.review.opacity(0.06))
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: NaradaTheme.radiusSm)
+                                            .stroke(NaradaTheme.review.opacity(0.15), lineWidth: 0.5)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+
+                    Divider()
+                        .padding(.horizontal, 16)
+
+                    // 4. Chronological Event Timeline Stream
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Event Stream")
+                                .font(.system(size: 12, weight: .semibold))
+                            Spacer()
+                            Text("\(hubStore.events.count) events")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 16)
+
+                        TimelineTab(
+                            events: hubStore.events,
+                            highlightedEventId: hubStore.highlightedEventId,
+                            onLogTestEvent: { hubStore.logTestEvent() }
+                        )
+                    }
+                }
+                .padding(.vertical, 6)
+            }
+
+            // 5. Dispatch Bar
             Divider()
             DispatchSection(hubStore: hubStore, projectStore: projectStore)
+        }
+    }
+
+    private func submitGoalCommand() {
+        let cmd = goalCommand.trimmingCharacters(in: .whitespaces)
+        guard !cmd.isEmpty else { return }
+        hubStore.setGoalCheck(check: cmd, runNow: true)
+        withAnimation(Motion.animation(.state)) {
+            isEditingGoal = false
+        }
+    }
+
+    private func submitNewTask() {
+        let trimmed = newTaskTitle.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        hubStore.createTask(title: trimmed)
+        newTaskTitle = ""
+        withAnimation(Motion.animation(.state)) {
+            isAddingTask = false
+        }
+    }
+
+    private func urgencyColor(_ tier: LeaseCountdownFormatter.UrgencyTier) -> Color {
+        switch tier {
+        case .expired: return NaradaTheme.blocked
+        case .warning: return NaradaTheme.planning
+        case .normal: return .secondary
+        }
+    }
+}
+
+struct SystemTab: View {
+    @ObservedObject var hubStore: HubStore
+    @ObservedObject var projectStore: ProjectStore
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                // Section 1: Coding agent CLI status & connection
+                AgentsTab(hubStore: hubStore, projectStore: projectStore)
+
+                Divider()
+                    .padding(.horizontal, 16)
+
+                // Section 2: MCP Audit Log
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("MCP Audit Log")
+                            .font(.system(size: 13, weight: .semibold))
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16)
+
+                    AuditTab(entries: hubStore.auditEntries)
+                }
+
+                Divider()
+                    .padding(.horizontal, 16)
+
+                // Section 3: Supervisor Configuration
+                SettingsTab(hubStore: hubStore)
+            }
+            .padding(.vertical, 12)
         }
     }
 }
@@ -2388,14 +2962,14 @@ struct DispatchSection: View {
                     if outcome.needsApproval {
                         Button("Review Approvals") {
                             withAnimation(Motion.animation(.state)) {
-                                hubStore.selectedTab = .approvals
+                                hubStore.selectedTab = .attention
                             }
                         }
                         .buttonStyle(NaradaActionStyle(kind: .primary))
                     } else if outcome.ok {
-                        Button("View in Timeline") {
+                        Button("View in Activity") {
                             withAnimation(Motion.animation(.state)) {
-                                hubStore.selectedTab = .timeline
+                                hubStore.selectedTab = .activity
                             }
                         }
                         .buttonStyle(NaradaActionStyle(kind: .secondary))

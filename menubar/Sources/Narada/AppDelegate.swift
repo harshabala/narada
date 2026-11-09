@@ -151,14 +151,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         let viewMenuItem = NSMenuItem()
         let viewMenu = NSMenu(title: "View")
         let tabs = [
-            ("Timeline", "1"),
-            ("Claims", "2"),
-            ("Issues", "3"),
-            ("Approvals", "4"),
-            ("Goal", "5"),
-            ("Agents", "6"),
-            ("Audit", "7"),
-            ("Settings", "8"),
+            ("Activity", "1"),
+            ("Attention", "2"),
+            ("System", "3"),
         ]
         for (idx, tab) in tabs.enumerated() {
             let item = NSMenuItem(title: tab.0, action: #selector(switchTabAction(_:)), keyEquivalent: tab.1)
@@ -522,9 +517,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
                let project = store.projects.first(where: {
                    $0.name == projectName || $0.name.caseInsensitiveCompare(projectName) == .orderedSame
                }) {
-                store.openHub(focusOn: project, tab: .approvals)
+                store.openHub(focusOn: project, tab: .attention)
             } else {
-                store.openHub(tab: .approvals)
+                store.openHub(tab: .attention)
             }
         }
     }

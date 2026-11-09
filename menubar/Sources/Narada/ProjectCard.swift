@@ -127,7 +127,7 @@ struct ProjectCard: View {
             activityText: store.executorActivities[project.name] ?? "Supervisor running…",
             startTime: store.executorStartTimes[project.name]
         ) {
-            store.openHub(focusOn: project, tab: .timeline)
+            store.openHub(focusOn: project, tab: .activity)
         }
     }
 }
@@ -288,7 +288,7 @@ struct ActionButtonGroup: View {
                 systemName: "checkmark.seal",
                 kind: .secondary
             ) {
-                store.openHub(focusOn: project, tab: .approvals)
+                store.openHub(focusOn: project, tab: .attention)
             }
             .help("Inspect approval in Hub")
 
@@ -298,7 +298,7 @@ struct ActionButtonGroup: View {
                 systemName: "exclamationmark.bubble",
                 kind: .primary
             ) {
-                store.openHub(focusOn: project, tab: .issues)
+                store.openHub(focusOn: project, tab: .attention)
             }
             .help("Open Hub focused on \(project.name) issues")
 
@@ -336,9 +336,9 @@ struct ActionButtonGroup: View {
                 systemName: "waveform.path.ecg",
                 kind: .primary
             ) {
-                store.openHub(focusOn: project, tab: .timeline)
+                store.openHub(focusOn: project, tab: .activity)
             }
-            .help("Watch live timeline in Hub")
+            .help("Watch live activity in Hub")
 
             ActionButton(
                 title: "Stop",

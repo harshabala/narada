@@ -24,6 +24,10 @@ enum NaradaEmptyState: Equatable {
     case executorNotReady(commandHint: String)
     case loadingSkeleton
 
+    static var allClear: NaradaEmptyState {
+        .allClear(lastActivity: nil)
+    }
+
     var symbol: String {
         switch self {
         case .firstRunNoProjects:
