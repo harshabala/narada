@@ -467,7 +467,7 @@ final class HubStore: ObservableObject {
     }
 
     func ingest(storeEvent: StoreEvent) {
-        guard selectedProject == storeEvent.project else { return }
+        guard let selected = selectedProject, selected.caseInsensitiveCompare(storeEvent.project) == .orderedSame else { return }
         if isDispatching {
             let t = storeEvent.type
             if t == "progress" || t == "artifact" || t == "needs_review" || t == "task" || t == "done" || t == "goal_check" || t == "handoff" {
@@ -1001,7 +1001,7 @@ struct HubSidebar: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(filteredProjects) { project in
-                            let isSelected = hubStore.selectedProject == project.name
+                            let isSelected = hubStore.selectedProject.map { $0.caseInsensitiveCompare(project.name) == .orderedSame } ?? false
                             let needsAttn = projectStore.needsAttentionEffective(project)
                             Button {
                                 hubStore.select(project: project.name)
@@ -1252,7 +1252,7 @@ struct HubDetail: View {
 
     private var currentProject: ProjectItem? {
         guard let name = hubStore.selectedProject else { return nil }
-        return projectStore.projects.first { $0.name == name }
+        return projectStore.projects.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
     }
 
     var body: some View {
@@ -1963,50 +1963,58 @@ struct TimelineTab: View {
     let events: [StoreEvent]
     var highlightedEventId: Int? = nil
     var onLogTestEvent: (() -> Void)? = nil
+    var scrollable: Bool = false
     private let cap = 1000
+
+    @ViewBuilder
+    private var eventList: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(events.prefix(cap)) { event in
+                HStack(alignment: .top, spacing: 10) {
+                    Circle()
+                        .fill(colorFor(type: event.type))
+                        .frame(width: 6, height: 6)
+                        .padding(.top, 5)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(event.summary)
+                            .font(.system(size: 12))
+                            .lineLimit(3)
+                        HStack(spacing: 6) {
+                            Text(event.actor)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            Text("·")
+                                .foregroundStyle(.secondary)
+                            Text(relativeStamp(event.ts))
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .background(
+                    highlightedEventId == event.id
+                        ? NaradaTheme.accent.opacity(0.10)
+                        : Color.clear
+                )
+                .animation(Motion.animation(.ambient), value: highlightedEventId == event.id)
+            }
+        }
+    }
 
     var body: some View {
         if events.isEmpty {
             StateView(state: .projectNoEvents, onPrimaryAction: onLogTestEvent)
-        } else {
+        } else if scrollable {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(events.prefix(cap)) { event in
-                        HStack(alignment: .top, spacing: 10) {
-                            Circle()
-                                .fill(colorFor(type: event.type))
-                                .frame(width: 6, height: 6)
-                                .padding(.top, 5)
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(event.summary)
-                                    .font(.system(size: 12))
-                                    .lineLimit(3)
-                                HStack(spacing: 6) {
-                                    Text(event.actor)
-                                        .font(.system(size: 10, weight: .medium))
-                                        .foregroundStyle(.secondary)
-                                    Text("·")
-                                        .foregroundStyle(.secondary)
-                                    Text(relativeStamp(event.ts))
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(.secondary)
-                                        .monospacedDigit()
-                                }
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
-                        .background(
-                            highlightedEventId == event.id
-                                ? NaradaTheme.accent.opacity(0.10)
-                                : Color.clear
-                        )
-                        .animation(Motion.animation(.ambient), value: highlightedEventId == event.id)
-                    }
-                }
+                eventList
             }
+        } else {
+            eventList
         }
     }
 
@@ -2192,6 +2200,7 @@ struct AuditTab: View {
     let entries: [AuditEntryDTO]
     /// Offscreen screenshots (StateRenderer) cannot draw lazy stacks or AppKit checkboxes.
     var renderable = false
+    var scrollable: Bool = false
     @State private var failuresOnly = false
 
     private var shown: [AuditEntryDTO] { failuresOnly ? entries.filter { !$0.ok } : entries }
@@ -2227,12 +2236,18 @@ struct AuditTab: View {
                             AuditRow(entry: entry)
                         }
                     }
-                } else {
+                } else if scrollable {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(shown) { entry in
                                 AuditRow(entry: entry)
                             }
+                        }
+                    }
+                } else {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(shown) { entry in
+                            AuditRow(entry: entry)
                         }
                     }
                 }
@@ -2519,156 +2534,166 @@ struct GoalTab: View {
 
 struct SettingsTab: View {
     @ObservedObject var hubStore: HubStore
+    var scrollable: Bool = false
 
     private let executorOptions = ["codex", "claude", "grok", "agy"]
 
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                // Section Header
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Supervisor Configuration")
-                        .font(.system(size: 14, weight: .semibold))
-                    Text("Settings saved directly to .narada/project.toml for autonomous supervision.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.top, 4)
+    @ViewBuilder
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            // Section Header
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Supervisor Configuration")
+                    .font(.system(size: 14, weight: .semibold))
+                Text("Settings saved directly to .narada/project.toml for autonomous supervision.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.top, 4)
 
-                Divider()
+            Divider()
 
-                // Autostart Toggle
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle("Autostart supervisor when Narada launches", isOn: Binding(
-                        get: { hubStore.supervisorConfig.autostart ?? false },
-                        set: { hubStore.supervisorConfig.autostart = $0 }
-                    ))
-                    .toggleStyle(.checkbox)
-                    Text("Automatically initiates supervisor cycles when Narada bridge is running.")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                }
+            // Autostart Toggle
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle("Autostart supervisor when Narada launches", isOn: Binding(
+                    get: { hubStore.supervisorConfig.autostart ?? false },
+                    set: { hubStore.supervisorConfig.autostart = $0 }
+                ))
+                .toggleStyle(.checkbox)
+                Text("Automatically initiates supervisor cycles when Narada bridge is running.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
 
-                // Executor Picker
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("EXECUTION AGENT")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(0.6)
-                        .foregroundStyle(.secondary)
+            // Executor Picker
+            VStack(alignment: .leading, spacing: 6) {
+                Text("EXECUTION AGENT")
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(0.6)
+                    .foregroundStyle(.secondary)
 
-                    Picker("Executor", selection: Binding(
-                        get: { hubStore.supervisorConfig.executor ?? "codex" },
-                        set: { hubStore.supervisorConfig.executor = $0 }
-                    )) {
-                        ForEach(executorOptions, id: \.self) { opt in
-                            Text(opt).tag(opt)
-                        }
+                Picker("Executor", selection: Binding(
+                    get: { hubStore.supervisorConfig.executor ?? "codex" },
+                    set: { hubStore.supervisorConfig.executor = $0 }
+                )) {
+                    ForEach(executorOptions, id: \.self) { opt in
+                        Text(opt).tag(opt)
                     }
-                    .pickerStyle(.segmented)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+
+            // Limits & Timeouts
+            VStack(alignment: .leading, spacing: 12) {
+                Text("LIMITS & TIMEOUTS")
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(0.6)
+                    .foregroundStyle(.secondary)
+
+                // Max Cycles
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Max Cycles")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("Max supervisor turns before pausing")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    TextField("Cycles", value: Binding(
+                        get: { hubStore.supervisorConfig.max_cycles ?? 20 },
+                        set: { hubStore.supervisorConfig.max_cycles = $0 }
+                    ), format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 80)
+                    Stepper("", value: Binding(
+                        get: { hubStore.supervisorConfig.max_cycles ?? 20 },
+                        set: { hubStore.supervisorConfig.max_cycles = $0 }
+                    ), in: 1...100000)
                     .labelsHidden()
                 }
 
-                // Limits & Timeouts
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("LIMITS & TIMEOUTS")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(0.6)
-                        .foregroundStyle(.secondary)
-
-                    // Max Cycles
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Max Cycles")
-                                .font(.system(size: 12, weight: .medium))
-                            Text("Max supervisor turns before pausing")
-                                .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        TextField("Cycles", value: Binding(
-                            get: { hubStore.supervisorConfig.max_cycles ?? 20 },
-                            set: { hubStore.supervisorConfig.max_cycles = $0 }
-                        ), format: .number)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 80)
-                        Stepper("", value: Binding(
-                            get: { hubStore.supervisorConfig.max_cycles ?? 20 },
-                            set: { hubStore.supervisorConfig.max_cycles = $0 }
-                        ), in: 1...100000)
-                        .labelsHidden()
+                // Max Minutes
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Max Minutes")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("Time budget across supervisor session")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
                     }
-
-                    // Max Minutes
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Max Minutes")
-                                .font(.system(size: 12, weight: .medium))
-                            Text("Time budget across supervisor session")
-                                .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        TextField("Minutes", value: Binding(
-                            get: { hubStore.supervisorConfig.max_minutes ?? 240 },
-                            set: { hubStore.supervisorConfig.max_minutes = $0 }
-                        ), format: .number)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 80)
-                        Stepper("", value: Binding(
-                            get: { hubStore.supervisorConfig.max_minutes ?? 240 },
-                            set: { hubStore.supervisorConfig.max_minutes = $0 }
-                        ), in: 1...525600)
-                        .labelsHidden()
-                    }
-
-                    // Claim TTL
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Claim TTL (seconds)")
-                                .font(.system(size: 12, weight: .medium))
-                            Text("Task lease duration before timeout")
-                                .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        TextField("Seconds", value: Binding(
-                            get: { hubStore.supervisorConfig.claim_ttl_s ?? 900 },
-                            set: { hubStore.supervisorConfig.claim_ttl_s = $0 }
-                        ), format: .number)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 80)
-                        Stepper("", value: Binding(
-                            get: { hubStore.supervisorConfig.claim_ttl_s ?? 900 },
-                            set: { hubStore.supervisorConfig.claim_ttl_s = $0 }
-                        ), in: 1...86400, step: 60)
-                        .labelsHidden()
-                    }
+                    Spacer()
+                    TextField("Minutes", value: Binding(
+                        get: { hubStore.supervisorConfig.max_minutes ?? 240 },
+                        set: { hubStore.supervisorConfig.max_minutes = $0 }
+                    ), format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 80)
+                    Stepper("", value: Binding(
+                        get: { hubStore.supervisorConfig.max_minutes ?? 240 },
+                        set: { hubStore.supervisorConfig.max_minutes = $0 }
+                    ), in: 1...525600)
+                    .labelsHidden()
                 }
 
-                Divider()
-
-                // Save Button and Feedback
-                HStack(spacing: 12) {
-                    Button("Save Settings") {
-                        Task {
-                            await hubStore.saveSupervisorConfig()
-                        }
+                // Claim TTL
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Claim TTL (seconds)")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("Task lease duration before timeout")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
                     }
-                    .buttonStyle(NaradaActionStyle(kind: .primary))
-
-                    if hubStore.settingsSaveSuccess {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(NaradaTheme.success)
-                            Text("Saved to project.toml")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(NaradaTheme.success)
-                        }
-                        .transition(Motion.transition(.state))
-                    }
+                    Spacer()
+                    TextField("Seconds", value: Binding(
+                        get: { hubStore.supervisorConfig.claim_ttl_s ?? 900 },
+                        set: { hubStore.supervisorConfig.claim_ttl_s = $0 }
+                    ), format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 80)
+                    Stepper("", value: Binding(
+                        get: { hubStore.supervisorConfig.claim_ttl_s ?? 900 },
+                        set: { hubStore.supervisorConfig.claim_ttl_s = $0 }
+                    ), in: 1...86400, step: 60)
+                    .labelsHidden()
                 }
             }
-            .padding(16)
+
+            Divider()
+
+            // Save Button and Feedback
+            HStack(spacing: 12) {
+                Button("Save Settings") {
+                    Task {
+                        await hubStore.saveSupervisorConfig()
+                    }
+                }
+                .buttonStyle(NaradaActionStyle(kind: .primary))
+
+                if hubStore.settingsSaveSuccess {
+                    HStack(spacing: 4) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(NaradaTheme.success)
+                        Text("Saved to project.toml")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(NaradaTheme.success)
+                    }
+                    .transition(Motion.transition(.state))
+                }
+            }
+        }
+        .padding(16)
+    }
+
+    var body: some View {
+        if scrollable {
+            ScrollView {
+                content
+            }
+        } else {
+            content
         }
     }
 }
@@ -2731,7 +2756,7 @@ struct DispatchSection: View {
 
     var currentProjectItem: ProjectItem? {
         guard let name = hubStore.selectedProject else { return nil }
-        return projectStore.projects.first { $0.name == name }
+        return projectStore.projects.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
     }
 
     var nextTaskTitle: String {

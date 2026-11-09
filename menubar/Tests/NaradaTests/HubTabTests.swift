@@ -70,4 +70,23 @@ import Testing
         #expect(tabs[1] == .attention) // ⌘2
         #expect(tabs[2] == .system) // ⌘3
     }
+
+    @Test @MainActor func scrollableDefaults() {
+        let timeline = TimelineTab(events: [])
+        #expect(timeline.scrollable == false)
+
+        let audit = AuditTab(entries: [])
+        #expect(audit.scrollable == false)
+
+        let client = BridgeClient()
+        let store = HubStore(client: client, polling: false)
+        let settings = SettingsTab(hubStore: store)
+        #expect(settings.scrollable == false)
+    }
+
+    @Test func caseInsensitiveProjectMatching() {
+        let selected = "MyProject"
+        let eventProject = "myproject"
+        #expect(selected.caseInsensitiveCompare(eventProject) == .orderedSame)
+    }
 }
