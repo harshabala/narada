@@ -255,17 +255,26 @@ enum ActionKind { case primary, secondary, ghost, destructive }
 
 struct ActionButton: View {
     let title: String
-    let systemName: String
+    var systemName: String? = nil
     let kind: ActionKind
     let action: () -> Void
 
+    init(title: String, systemName: String? = nil, kind: ActionKind, action: @escaping () -> Void) {
+        self.title = title
+        self.systemName = systemName
+        self.kind = kind
+        self.action = action
+    }
+
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 7) {
-                Image(systemName: systemName)
-                    .font(.system(size: 11, weight: .semibold))
-                    .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
-                    .padding(2)
+            HStack(spacing: 6) {
+                if let systemName = systemName, !systemName.isEmpty {
+                    Image(systemName: systemName)
+                        .font(.system(size: 11, weight: .semibold))
+                        .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
+                        .padding(2)
+                }
                 Text(title)
                     .font(.system(size: 12, weight: .medium))
             }

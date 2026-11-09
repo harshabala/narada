@@ -649,25 +649,8 @@ struct RenderableHubDetail: View {
             .padding(.top, 14)
             .padding(.bottom, 6)
 
-            // Segmented Tab Bar
-            HStack(spacing: 2) {
-                ForEach(HubTab.allCases) { tab in
-                    let isSelected = hubStore.selectedTab == tab
-                    Text(tab.rawValue)
-                        .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
-                        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(
-                            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                .fill(isSelected ? Color.primary.opacity(0.12) : Color.clear)
-                        )
-                }
-            }
-            .padding(2)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.05)))
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
+            // Elevated Tab Bar
+            HubTabBar(selectedTab: $hubStore.selectedTab, hubStore: hubStore)
 
             Divider()
 

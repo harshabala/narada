@@ -46,6 +46,19 @@ enum HubTab: String, CaseIterable, Identifiable {
     case audit = "Audit"
     case settings = "Settings"
     var id: String { rawValue }
+
+    var iconName: String {
+        switch self {
+        case .timeline: return "clock.arrow.circlepath"
+        case .claims: return "lock.shield"
+        case .issues: return "exclamationmark.triangle"
+        case .approvals: return "checkmark.seal"
+        case .goal: return "target"
+        case .agents: return "cpu"
+        case .audit: return "list.bullet.rectangle"
+        case .settings: return "gearshape"
+        }
+    }
 }
 
 /// Per-project data + actions for the Hub window. Owns its own polling so the
@@ -777,6 +790,10 @@ struct HubRootView: View {
     @ObservedObject var eventStream: HubStreamBridge
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
+    private var isParchment: Bool {
+        projectStore.appearanceMode == .parchment
+    }
+
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             HubSidebar(projectStore: projectStore, hubStore: hubStore)
@@ -786,7 +803,17 @@ struct HubRootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 840, minHeight: 540)
-        .background(VisualEffect())
+        .background(
+            ZStack {
+                VisualEffect()
+                if isParchment {
+                    NaradaTheme.paper
+                }
+            }
+            .ignoresSafeArea()
+        )
+        .foregroundStyle(isParchment ? NaradaTheme.lightInk : Color.primary)
+        .preferredColorScheme(projectStore.appearanceMode.colorScheme)
         .sheet(isPresented: $projectStore.isShowingWelcomeWizard) {
             WelcomeWizardSheet(projectStore: projectStore, hubStore: hubStore)
         }
@@ -1059,6 +1086,143 @@ struct HubSidebar: View {
 }
 
 
+struct HubTabBadge: View {
+    let count: Int
+    let color: Color
+
+    var body: some View {
+        if count > 0 {
+            Text("\(count)")
+                .font(.system(size: 9, weight: .bold).monospacedDigit())
+                .foregroundStyle(.white)
+                .padding(.horizontal, 4.5)
+                .padding(.vertical, 1.5)
+                .background(Capsule().fill(color))
+                .contentTransition(.numericText())
+                .animation(Motion.animation(.state), value: count)
+        }
+    }
+}
+
+struct HubTabBarItem: View {
+    let tab: HubTab
+    let index: Int
+    let isSelected: Bool
+    let badgeCount: Int
+    let badgeColor: Color
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: tab.iconName)
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? NaradaTheme.accent : (isHovered ? Color.primary : Color.secondary))
+
+                Text(tab.rawValue)
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? Color.primary : (isHovered ? Color.primary : Color.secondary))
+                    .lineLimit(1)
+
+                if badgeCount > 0 {
+                    HubTabBadge(count: badgeCount, color: badgeColor)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(
+                        isSelected
+                            ? NaradaTheme.accent.opacity(0.12)
+                            : (isHovered ? Color.primary.opacity(0.06) : Color.clear)
+                    )
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .stroke(
+                        isSelected
+                            ? NaradaTheme.accent.opacity(0.35)
+                            : (isHovered ? Color.primary.opacity(0.10) : Color.clear),
+                        lineWidth: 1
+                    )
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+        .help("\(tab.rawValue) (⌘\(index + 1))")
+        .onHover { hovering in
+            isHovered = hovering
+        }
+        .animation(Motion.animation(.micro), value: isHovered)
+        .animation(Motion.animation(.state), value: isSelected)
+    }
+}
+
+struct HubTabBar: View {
+    @Binding var selectedTab: HubTab
+    @ObservedObject var hubStore: HubStore
+
+    private func badgeCount(for tab: HubTab) -> Int {
+        switch tab {
+        case .claims:
+            return hubStore.tasks.filter { $0.status == "claimed" || ($0.claimOwner != nil && $0.status != "done") }.count
+        case .issues:
+            return hubStore.issues.filter { $0.status == "open" }.count
+        case .approvals:
+            return hubStore.approvals.filter { $0.status == "pending" || $0.status.isEmpty }.count
+        default:
+            return 0
+        }
+    }
+
+    private func badgeColor(for tab: HubTab) -> Color {
+        switch tab {
+        case .approvals:
+            return NaradaTheme.accent
+        case .issues:
+            return NaradaTheme.planning
+        case .claims:
+            return NaradaTheme.review
+        default:
+            return Color.secondary
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(Array(HubTab.allCases.enumerated()), id: \.element) { index, tab in
+                HubTabBarItem(
+                    tab: tab,
+                    index: index,
+                    isSelected: selectedTab == tab,
+                    badgeCount: badgeCount(for: tab),
+                    badgeColor: badgeColor(for: tab)
+                ) {
+                    withAnimation(Motion.animation(.state)) {
+                        selectedTab = tab
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(3)
+        .background(
+            RoundedRectangle(cornerRadius: NaradaTheme.radiusMd + 1, style: .continuous)
+                .fill(Color.primary.opacity(0.04))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: NaradaTheme.radiusMd + 1, style: .continuous)
+                .stroke(Color.primary.opacity(0.06), lineWidth: 0.5)
+        )
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+}
+
 struct HubDetail: View {
     @ObservedObject var projectStore: ProjectStore
     @ObservedObject var hubStore: HubStore
@@ -1166,15 +1330,7 @@ struct HubDetail: View {
                 .padding(.bottom, 6)
             }
 
-            Picker("", selection: $hubStore.selectedTab.animation(Motion.animation(.state))) {
-                ForEach(HubTab.allCases) { tab in
-                    Text(tab.rawValue).tag(tab)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
+            HubTabBar(selectedTab: $hubStore.selectedTab, hubStore: hubStore)
 
             Divider()
 

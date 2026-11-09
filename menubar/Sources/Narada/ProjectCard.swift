@@ -5,11 +5,8 @@ struct ProjectCard: View {
     let project: ProjectItem
     @ObservedObject var store: ProjectStore
     @FocusState private var isFocused: Bool
-    @FocusState private var isSecondaryFocused: Bool
 
     private var hovered: Bool { store.hoveredProjectId == project.id }
-    private var copiedContext: Bool { store.copiedFeedbackId == "context-\(project.id)" }
-    private var copiedHandoff: Bool { store.copiedFeedbackId == "handoff-\(project.id)" }
     private var needsAttention: Bool { store.needsAttentionEffective(project) }
 
     private var primaryAction: CardPrimaryAction {
@@ -74,47 +71,11 @@ struct ProjectCard: View {
                     streamingActivityBanner
                 }
 
-                HStack(spacing: NaradaTheme.spaceSm) {
-                    primaryActionControl
-                    secondaryActionControl
-
-                    Spacer(minLength: 0)
-
-                    Menu {
-                        Button(copiedContext ? "Copied context" : "Copy context (manual fallback)") {
-                            store.copyContext(for: project)
-                        }
-                        Button(copiedHandoff ? "Copied handoff" : "Copy handoff") {
-                            store.copyHandoff(for: project)
-                        }
-                        Divider()
-                        Button("Open project folder") {
-                            store.openProjectFolder(project)
-                        }
-                        if NaradaPaths.isObsidianConfigured {
-                            Button("Open in Obsidian") {
-                                store.openProjectInObsidian(project)
-                            }
-                        }
-                        Divider()
-                        Button("Archive \(project.name)…", role: .destructive) {
-                            store.pendingArchive = project
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 12, weight: .semibold))
-                            .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
-                            .padding(7)
-                            .background(
-                                RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
-                                    .fill(Color.primary.opacity(0.06))
-                            )
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .help("More actions for \(project.name)")
-                }
-                .animation(Motion.animation(.state), value: primaryAction)
+                ActionButtonGroup(
+                    project: project,
+                    primaryAction: primaryAction,
+                    store: store
+                )
             }
             .padding(.leading, 12)
             .padding(.trailing, NaradaTheme.spaceMd)
@@ -161,38 +122,147 @@ struct ProjectCard: View {
     }
 
     private var streamingActivityBanner: some View {
-        HStack(spacing: 7) {
-            ProgressView()
-                .controlSize(.small)
-                .scaleEffect(0.7)
-                .frame(width: 12, height: 12)
-
-            Text(store.executorActivities[project.name] ?? "Supervisor running…")
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk)
-                .lineLimit(1)
-                .truncationMode(.tail)
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
-                .fill(NaradaTheme.accent.opacity(0.08))
-        )
-        .contentShape(Rectangle())
-        .onTapGesture {
+        StreamingActivityBanner(
+            projectName: project.name,
+            activityText: store.executorActivities[project.name] ?? "Supervisor running…",
+            startTime: store.executorStartTimes[project.name]
+        ) {
             store.openHub(focusOn: project, tab: .timeline)
         }
-        .help("View live stream in Hub")
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Activity: \(store.executorActivities[project.name] ?? "Supervisor running…")")
-        .transition(Motion.transition(.state))
+    }
+}
+
+struct StreamingPulseDot: View {
+    @State private var isPulsing = false
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(NaradaTheme.accent.opacity(isPulsing ? 0.35 : 0.12))
+                .frame(width: 14, height: 14)
+                .scaleEffect(isPulsing ? 1.4 : 0.8)
+                .blur(radius: isPulsing ? 1.5 : 0)
+
+            Circle()
+                .fill(NaradaTheme.accent)
+                .frame(width: 6, height: 6)
+        }
+        .frame(width: 14, height: 14)
+        .onAppear {
+            guard !Motion.reduce else { return }
+            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                isPulsing = true
+            }
+        }
+    }
+}
+
+func formatElapsedTag(_ seconds: Int) -> String {
+    let s = max(0, seconds)
+    if s < 60 {
+        return "+\(s)s"
+    } else {
+        let mins = s / 60
+        let secs = s % 60
+        return String(format: "%02d:%02d", mins, secs)
+    }
+}
+
+struct StreamingActivityBanner: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let projectName: String
+    let activityText: String
+    let startTime: Date?
+    let onTap: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
+            let start = startTime ?? timeline.date
+            let elapsedSecs = Int(max(0, timeline.date.timeIntervalSince(start)))
+            let elapsedTag = formatElapsedTag(elapsedSecs)
+
+            HStack(spacing: 8) {
+                StreamingPulseDot()
+
+                Text(activityText)
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                Spacer(minLength: 4)
+
+                Text(elapsedTag)
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1.5)
+                    .background(
+                        Capsule()
+                            .fill(NaradaTheme.accent.opacity(isHovered ? 0.20 : 0.12))
+                    )
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(NaradaTheme.accent.opacity(isHovered ? 0.9 : 0.4))
+                    .offset(x: isHovered ? 1.5 : 0)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                    .fill(NaradaTheme.accent.opacity(isHovered ? 0.14 : 0.08))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                    .stroke(
+                        NaradaTheme.accent.opacity(isHovered ? 0.40 : 0.14),
+                        lineWidth: 1
+                    )
+            )
+            .contentShape(Rectangle())
+            .onHover { hovering in
+                isHovered = hovering
+            }
+            .onTapGesture {
+                onTap()
+            }
+            .help("Click to view live stream in Hub Timeline")
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Activity: \(activityText), elapsed: \(elapsedTag)")
+            .animation(Motion.animation(.micro), value: isHovered)
+            .transition(Motion.transition(.state))
+        }
+    }
+}
+
+struct ActionButtonGroup: View {
+    let project: ProjectItem
+    let primaryAction: CardPrimaryAction
+    @ObservedObject var store: ProjectStore
+
+    private var copiedContext: Bool {
+        store.copiedFeedbackId == "context-\(project.id)"
+    }
+    private var copiedHandoff: Bool {
+        store.copiedFeedbackId == "handoff-\(project.id)"
+    }
+
+    var body: some View {
+        HStack(spacing: NaradaTheme.spaceSm) {
+            actionControls
+
+            Spacer(minLength: 0)
+
+            moreActionsMenu
+        }
+        .animation(Motion.animation(.state), value: primaryAction)
     }
 
     @ViewBuilder
-    private var primaryActionControl: some View {
+    private var actionControls: some View {
         switch primaryAction {
         case .approveDeny(let approvalId):
             ActionButton(
@@ -213,6 +283,15 @@ struct ProjectCard: View {
             }
             .help("Deny pending permission request")
 
+            ActionButton(
+                title: "Open",
+                systemName: "checkmark.seal",
+                kind: .secondary
+            ) {
+                store.openHub(focusOn: project, tab: .approvals)
+            }
+            .help("Inspect approval in Hub")
+
         case .openIssue:
             ActionButton(
                 title: "Open",
@@ -222,6 +301,15 @@ struct ProjectCard: View {
                 store.openHub(focusOn: project, tab: .issues)
             }
             .help("Open Hub focused on \(project.name) issues")
+
+            ActionButton(
+                title: copiedContext ? "Copied" : "Copy context",
+                systemName: copiedContext ? "checkmark" : "doc.on.doc",
+                kind: .secondary
+            ) {
+                store.copyContext(for: project)
+            }
+            .help("Copy context to clipboard (manual fallback)")
 
         case .dispatch:
             ActionButton(
@@ -233,6 +321,15 @@ struct ProjectCard: View {
             }
             .help("Dispatch the next supervisor cycle for \(project.name)")
 
+            ActionButton(
+                title: copiedContext ? "Copied" : "Copy context",
+                systemName: copiedContext ? "checkmark" : "doc.on.doc",
+                kind: .secondary
+            ) {
+                store.copyContext(for: project)
+            }
+            .help("Copy context to clipboard (manual fallback)")
+
         case .watch:
             ActionButton(
                 title: "Watch",
@@ -242,6 +339,15 @@ struct ProjectCard: View {
                 store.openHub(focusOn: project, tab: .timeline)
             }
             .help("Watch live timeline in Hub")
+
+            ActionButton(
+                title: "Stop",
+                systemName: "stop.fill",
+                kind: .destructive
+            ) {
+                store.stopExecutor(for: project)
+            }
+            .help("Stop running executor")
 
         case .open:
             ActionButton(
@@ -255,59 +361,39 @@ struct ProjectCard: View {
         }
     }
 
-    @ViewBuilder
-    private var secondaryActionControl: some View {
-        switch primaryAction {
-        case .approveDeny:
-            secondaryTextButton(title: "Open", help: "Inspect approval in Hub") {
-                store.openHub(focusOn: project, tab: .approvals)
-            }
-        case .openIssue, .dispatch:
-            secondaryTextButton(
-                title: copiedContext ? "Copied" : "Copy context",
-                help: "Copy context to clipboard (manual fallback)"
-            ) {
+    private var moreActionsMenu: some View {
+        Menu {
+            Button(copiedContext ? "Copied context" : "Copy context (manual fallback)") {
                 store.copyContext(for: project)
             }
-        case .watch:
-            secondaryTextButton(
-                title: "Stop",
-                help: "Stop running executor",
-                isDestructive: true
-            ) {
-                store.stopExecutor(for: project)
+            Button(copiedHandoff ? "Copied handoff" : "Copy handoff") {
+                store.copyHandoff(for: project)
             }
-        case .open:
-            EmptyView()
-        }
-    }
-
-    private func secondaryTextButton(
-        title: String,
-        help: String,
-        isDestructive: Bool = false,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(
-                    isDestructive
-                        ? (colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk)
-                        : Color.primary
-                )
-                .padding(.horizontal, NaradaTheme.spaceSm)
-                .frame(height: NaradaTheme.buttonHeight)
-                .contentShape(Rectangle())
-                .overlay(
+            Divider()
+            Button("Open project folder") {
+                store.openProjectFolder(project)
+            }
+            if NaradaPaths.isObsidianConfigured {
+                Button("Open in Obsidian") {
+                    store.openProjectInObsidian(project)
+                }
+            }
+            Divider()
+            Button("Archive \(project.name)…", role: .destructive) {
+                store.pendingArchive = project
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
+                .padding(7)
+                .background(
                     RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
-                        .stroke(isSecondaryFocused ? NaradaTheme.accent : Color.clear, lineWidth: 2)
+                        .fill(Color.primary.opacity(0.06))
                 )
         }
-        .buttonStyle(.plain)
-        .focusable()
-        .focused($isSecondaryFocused)
-        .help(help)
-        .animation(Motion.animation(.micro), value: isSecondaryFocused)
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("More actions for \(project.name)")
     }
 }

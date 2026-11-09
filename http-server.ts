@@ -22,9 +22,11 @@ import {
   PROJECT_NAME_RE,
   RateLimiter,
   TokenVerifier,
+  extractToken,
   getBridgeToken,
   guardHumanRequestDetailed,
   guardRequestDetailed,
+  isPublicProbe,
   loadOrCreateHumanToken,
   rateLimitConfig,
 } from "./lib/security.ts";
@@ -33,6 +35,7 @@ import { eventToJson, listTools } from "./lib/tools.ts";
 import { handleMcpRequest } from "./lib/mcp-http.ts";
 import { resolvePort } from "./lib/paths.ts";
 import { openStore, type ApprovalStatus } from "./lib/store.ts";
+import { renderWebConsoleHtml, type WebConsoleOptions } from "./lib/web-console.ts";
 
 const textEncoder = new TextEncoder();
 const PORT = resolvePort();
@@ -279,14 +282,18 @@ async function restProject(req: Request): Promise<{ project: string | null; acto
   }
 }
 
-async function handle(req: Request): Promise<Response> {
+export function isProbe(url: URL): boolean {
+  return isPublicProbe(url);
+}
+
+export async function handle(req: Request): Promise<Response> {
   const started = performance.now();
   const url = new URL(req.url);
   const { blocked, fingerprint } =
     url.pathname === "/api/approvals/resolve"
       ? guardHumanRequestDetailed(req, { port: PORT, humanToken: humanVerifier, token: verifier })
       : guardRequestDetailed(req, PORT, verifier, { humanToken: humanVerifier });
-  const isProbe = url.pathname === "/" || url.pathname === "/health";
+  const probe = isProbe(url);
   if (blocked) {
     if (blocked.status === 401 || blocked.status === 403) {
       // Failed auth attempts share one budget so a flood can neither hide real traffic nor grow the audit log without bound.
@@ -301,8 +308,8 @@ async function handle(req: Request): Promise<Response> {
     return blocked;
   }
 
-  const write = isProbe ? false : await isWrite(req, url.pathname);
-  if (!isProbe && fingerprint) {
+  const write = probe ? false : await isWrite(req, url.pathname);
+  if (!probe && fingerprint) {
     const wait = limiter.check(`${write ? "w" : "r"}:${fingerprint}`, write ? RATE.write : RATE.read);
     if (wait) return tooMany(wait);
   }
@@ -639,14 +646,46 @@ function sseResponse(req: Request): Response {
   });
 }
 
-async function route(req: Request, url: URL): Promise<Response> {
+export async function route(req: Request, url: URL = new URL(req.url)): Promise<Response> {
   const pathname = url.pathname;
   if (pathname === "/mcp") return handleMcpRequest(req);
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: { "Content-Type": "application/json" } });
   }
+  if (req.method === "GET" && pathname === "/console") {
+    const consoleOpts: WebConsoleOptions = {
+      project: url.searchParams.get("project") ?? undefined,
+      token: extractToken(req) ?? undefined,
+    };
+    return new Response(
+      renderWebConsoleHtml(consoleOpts),
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      },
+    );
+  }
   if (pathname === "/api/events" && req.method === "GET") return sseResponse(req);
   if (pathname === "/" || pathname === "/health") {
+    if (req.method === "GET" && req.headers.get("accept")?.includes("text/html")) {
+      const consoleOpts: WebConsoleOptions = {
+        project: url.searchParams.get("project") ?? undefined,
+        token: extractToken(req) ?? undefined,
+      };
+      return new Response(
+        renderWebConsoleHtml(consoleOpts),
+        {
+          status: 200,
+          headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+          },
+        },
+      );
+    }
     return json({
       name: "narada-bridge",
       status: "active",

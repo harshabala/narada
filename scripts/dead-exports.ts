@@ -209,6 +209,9 @@ const ALLOWED_TEST_OR_INTERNAL_EXPORTS = new Set([
 
   // lib/supervisor.ts
   "TickDeps",
+
+  // lib/web-console.ts
+  "WebConsoleOptions",
 ]);
 
 // 1. Collect all non-test TypeScript source files (potential consumers)

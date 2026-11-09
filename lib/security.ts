@@ -254,6 +254,24 @@ export interface GuardOptions {
   env?: Record<string, string | undefined>;
 }
 
+export function isPublicProbe(url: URL): boolean {
+  return url.pathname === "/" || url.pathname === "/health" || url.pathname === "/console";
+}
+
+export function extractToken(req: Request): string | null {
+  const auth = req.headers.get("authorization");
+  if (auth) {
+    const match = /^Bearer (.+)$/.exec(auth);
+    if (match?.[1]?.trim()) return match[1].trim();
+  }
+  try {
+    const url = new URL(req.url);
+    const param = url.searchParams.get("token")?.trim();
+    if (param) return param;
+  } catch {}
+  return null;
+}
+
 export function guardRequest(req: Request, port: number, token: string | TokenVerifier, opts?: GuardOptions): Response | null {
   return guardRequestDetailed(req, port, token, opts).blocked;
 }
@@ -282,15 +300,14 @@ export function guardRequestDetailed(
     return blockedWith(deny(403, "origin_not_allowed"));
   }
 
-  const isPublicProbe = url.pathname === "/" || url.pathname === "/health";
-  if (!isPublicProbe) {
-    const match = /^Bearer (.+)$/.exec(req.headers.get("authorization") || "");
-    const presented = match?.[1] ?? "";
+  if (!isPublicProbe(url)) {
+    const presented = extractToken(req) ?? "";
     const humanHeader = (req.headers.get("x-narada-human-token") || "").trim();
-    const okAgent = match !== null && checkVerifier(presented, token);
+    const hasBearer = presented !== "";
+    const okAgent = hasBearer && checkVerifier(presented, token);
     const okHuman =
       opts?.humanToken !== undefined &&
-      ((match !== null && checkVerifier(presented, opts.humanToken)) || (humanHeader !== "" && checkVerifier(humanHeader, opts.humanToken)));
+      ((hasBearer && checkVerifier(presented, opts.humanToken)) || (humanHeader !== "" && checkVerifier(humanHeader, opts.humanToken)));
     if (!okAgent && !okHuman) return blockedWith(deny(401, "unauthorized", { "WWW-Authenticate": "Bearer" }));
     fingerprint = tokenFingerprint(okHuman && humanHeader ? humanHeader : presented);
   }
@@ -345,8 +362,7 @@ export function guardHumanRequestDetailed(
 
   const expectedHuman = opts.humanToken ?? loadOrCreateHumanToken(opts.env);
   const headerHuman = (req.headers.get("x-narada-human-token") || "").trim();
-  const match = /^Bearer (.+)$/.exec(req.headers.get("authorization") || "");
-  const bearer = match?.[1]?.trim() ?? "";
+  const bearer = extractToken(req) ?? "";
 
   let authenticatedToken: string | null = null;
   if (headerHuman && checkVerifier(headerHuman, expectedHuman)) {
