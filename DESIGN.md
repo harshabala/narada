@@ -1,6 +1,6 @@
 ---
 name: Narada
-description: Warm ink on parchment macOS control plane and coordination bus for autonomous AI agents
+description: Warm ink on parchment macOS background supervisor and approval console for CLI coding agents
 colors:
   primary: "#C24A3A"
   primary-pressed: "#A63D31"
@@ -119,7 +119,7 @@ components:
 
 **Creative North Star: "The Cosmic Operator Console"**
 
-Narada is a privacy-first, local-first control plane and coordination bus for autonomous AI coding agents operating on macOS. The visual system marries an archival **warm ink on parchment** aesthetic with the quiet geometric discipline of Indian classical motifs—distilled into restrained, native macOS desktop chrome. It functions as an ergonomic instrument panel for operators supervising parallel autonomous agents (Claude Code, OpenAI Codex, xAI Grok, Google Antigravity) with zero cloud reliance and absolute operational clarity.
+Narada runs CLI coding agents in the background and pings you only when they need approval or break tests. Operating locally on macOS, the visual system marries an archival **warm ink on parchment** aesthetic with the quiet geometric discipline of Indian classical motifs—distilled into restrained, native macOS desktop chrome. It functions as an ergonomic instrument panel for operators supervising parallel autonomous agents (Claude Code, OpenAI Codex, xAI Grok, Google Antigravity) with zero cloud reliance and absolute operational clarity.
 
 Rather than adopting generic AI product styling—neon drop-shadows, hyperactive glowing gradients, or heavy card containers—Narada embraces typographic restraint and tactile materiality. The interface rests upon Apple's native vibrancy material (`NSVisualEffectView`), layered with warm paper tones, deep charcoal carbon inks, and cinnabar red accents reserved strictly for attention and active execution. Indian classical geometry enters not as ornamental illustration, but as functional chrome: the **Veena mark** (a two-stroke resonant string crossover with a central bindu point) acts as the operational heartbeat, while the **Kolam rule** (three fine cinnabar bindu points resolving into a hairline stroke) establishes rhythmic horizontal section boundaries.
 
@@ -138,7 +138,7 @@ The Narada palette is grounded in warm, organic neutrals accented by mineral pig
 - **Cinnabar Pressed** (`#A63D31`): The tactile active/pressed state for primary buttons.
 
 ### Secondary
-- **Vault Shard** (`#7C5CDB`): Reserved specifically for external knowledge-base integrations and markdown vault interactions.
+- **Linked Export Indicator** (`#7C5CDB`): Reserved specifically for external knowledge-base integrations and markdown projections.
 
 ### Neutral
 - **Parchment Light (Paper)** (`#F7F1EA`): The warm, unbleached paper surface for light mode and parchment appearance.
@@ -245,7 +245,7 @@ The geometric identity balances modern Apple rounded rectangles with organic, cl
 ### Classical Motif Primitives
 - **The Veena Mark**: An iconographic 28×28px mark featuring two intersecting sinusoidal strokes (`VeenaSwapShape`) representing the resonating strings of a veena, converging upon a solid central 3px circular bindu dot.
 - **The Kolam Rule**: A horizontal divider consisting of three 2px circular bindu dots spaced by 6px in Cinnabar (`#C24A3A` at 0.75 opacity), resolving into a 1px hairline rule across the container.
-- **The Vault Shard**: A 10×14px faceted diamond shape with a 38% offset inner highlight facet, symbolizing structured knowledge links.
+- **The Linked Export Mark**: A 10×14px faceted diamond shape with a 38% offset inner highlight facet, symbolizing structured knowledge links.
 
 ### Named Rules
 **The Pure Geometry Rule.** Classical cultural motifs must always be rendered as austere vector geometry (continuous bezier paths and circular dots) rather than illustrative or ornate clip-art.

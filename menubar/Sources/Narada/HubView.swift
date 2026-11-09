@@ -98,7 +98,7 @@ struct HeaderBar: View {
                     Text("Narada")
                         .font(.system(size: 15, weight: .semibold))
                         .tracking(-0.2)
-                    Text("Local agent bus")
+                    Text("Background agent runner")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
                 }

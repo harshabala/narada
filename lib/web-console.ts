@@ -1,7 +1,7 @@
 /**
  * Narada Web Console — Real-Time Zero-Dependency Operator Dashboard
  *
- * Aesthetic: Warm Industrial Utilitarian meets Classical Veena Precision (Parchment Cinnabar).
+ * Real-time background supervisor & approval console.
  * Conforms to brand.md and DESIGN.md.
  * Zero external scripts or fonts: 100% loopback-safe, offline-ready.
  */
@@ -29,8 +29,8 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Narada Local Agent Bus — Real-Time Web Console">
-  <title>Narada · Local Agent Bus</title>
+  <meta name="description" content="Narada — Real-time background supervisor & approval console">
+  <title>Narada · Background Supervisor & Approval Console</title>
   <style>
     /* ─── PARCHMENT CINNABAR DESIGN TOKENS (brand.md & DESIGN.md) ─── */
     :root {
@@ -777,7 +777,7 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
         <div>
           <div class="brand-title">
             <span class="wordmark">NARADA</span>
-            <span class="subtitle">Local Agent Bus</span>
+            <span class="subtitle">Real-time background supervisor & approval console</span>
           </div>
         </div>
       </div>
@@ -967,7 +967,7 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
 
           <div id="timeline" class="timeline-container">
             <div class="empty-state">
-              <div>Waiting for incoming agent bus events...</div>
+              <div>Waiting for incoming events...</div>
             </div>
           </div>
         </div>
@@ -1348,7 +1348,7 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
         countBadge.textContent = state.events.length + " events";
 
         if (!state.events.length) {
-          container.innerHTML = \`<div class="empty-state">Waiting for agent bus events...</div>\`;
+          container.innerHTML = \`<div class="empty-state">Waiting for events...</div>\`;
           return;
         }
 

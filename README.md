@@ -1,10 +1,10 @@
 # Narada
 
-Local agent bus: leases, events, and handoffs for your coding agents. Three surfaces share the same SQLite event store (`~/.narada/narada.db`) and optional markdown projections:
+Narada runs CLI coding agents in the background and pings you only when they need approval or break tests. Three surfaces share the same 100% local SQLite event store (`~/.narada/narada.db`, WAL mode) and optional markdown projections:
 
 - CLI: `narada`
-- HTTP + SSE bridge on `127.0.0.1:4040`
-- MCP stdio & HTTP server (Claude Code, Codex, Cursor, Gemini, OpenCode, and anything else that speaks MCP)
+- Loopback HTTP + SSE bridge on `127.0.0.1:4040`
+- MCP stdio & HTTP endpoint (Claude Code, Codex, Cursor, Gemini, OpenCode, and anything else that speaks MCP)
 
 When markdown projection is enabled, each project is exported under `My Projects/<name>/` in the export folder (`00-PRD.md`, `01-Dashboard.md`, `02-Handoff.md`, `04-Issues.md`, and optional `03-Timeline.md` for screenshots). `My Projects/` is also a local git repo so any automated write can be rolled back with `git checkout`.
 
