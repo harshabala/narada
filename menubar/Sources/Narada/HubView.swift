@@ -3,7 +3,6 @@ import SwiftUI
 
 struct HubView: View {
     @ObservedObject var store: ProjectStore
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -28,103 +27,78 @@ struct HubView: View {
                     } else if store.visibleProjects.isEmpty {
                         EmptyFilter(filter: store.filter, store: store)
                     } else {
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(store.visibleProjects.enumerated()), id: \.element.id) { index, project in
+                        LazyVStack(alignment: .leading, spacing: 8) {
+                            ForEach(store.visibleProjects) { project in
                                 ProjectCard(project: project, store: store)
                                     .transition(Motion.transition(.panel))
-                                if index < store.visibleProjects.count - 1 {
-                                    Rectangle()
-                                        .fill(Color.primary.opacity(0.08))
-                                        .frame(height: 1)
-                                        .padding(.leading, 20)
-                                }
                             }
                         }
-                        .padding(.vertical, 4)
-                        .padding(.horizontal, 10)
-                        .animation(Motion.animation(.panel), value: store.visibleProjects.map(\.id))
+                        .padding(.vertical, 8)
+                        .padding(.horizontal, 12)
+                        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: store.visibleProjects.map(\.id))
                     }
                 }
                 .frame(maxHeight: 460)
-                Rectangle().fill(Color.primary.opacity(0.10)).frame(height: 1)
+
+                Rectangle()
+                    .fill(NaradaTheme.hairline)
+                    .frame(height: 1)
+
                 FooterBar(store: store)
             }
         }
-        .animation(Motion.animation(.panel), value: store.activeSheet)
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: store.activeSheet)
         .frame(width: NaradaTheme.popoverWidth, height: NaradaTheme.popoverHeight)
-        .background(
-            ZStack {
-                VisualEffect()
-                parchmentFill.opacity(reduceTransparency || store.appearanceMode == .parchment ? 1 : 0.88)
-            }
+        .background(NaradaTheme.canvas)
+        .overlay(
+            Rectangle()
+                .stroke(NaradaTheme.hairline, lineWidth: 1)
         )
-        .foregroundStyle(ink)
-        .preferredColorScheme(store.appearanceMode.colorScheme)
+        .foregroundStyle(NaradaTheme.body)
+        .preferredColorScheme(.dark)
         .onExitCommand {
             _ = store.dismissLayer()
         }
     }
-
-    private var isDarkMode: Bool {
-        switch store.appearanceMode {
-        case .dark: return true
-        case .light, .parchment: return false
-        case .system: return colorScheme == .dark
-        }
-    }
-
-    private var parchmentFill: Color {
-        if store.appearanceMode == .parchment { return NaradaTheme.paper }
-        return isDarkMode ? NaradaTheme.parchmentDark : NaradaTheme.paper
-    }
-
-    private var ink: Color {
-        if store.appearanceMode == .parchment { return NaradaTheme.lightInk }
-        return isDarkMode ? NaradaTheme.darkInk : NaradaTheme.lightInk
-    }
-
-    private var reduceTransparency: Bool {
-        NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-    }
 }
 
 struct HeaderBar: View {
-    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var store: ProjectStore
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 12) {
-                VeenaMark()
+            HStack(alignment: .center, spacing: 10) {
+                VeenaMark(size: 26)
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Narada")
                         .font(.system(size: 15, weight: .semibold))
                         .tracking(-0.2)
-                    Text("Background agent runner")
+                        .foregroundStyle(NaradaTheme.ink)
+                    Text("Shared project memory for coding agents")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(NaradaTheme.muted)
+                        .lineLimit(1)
                 }
 
                 Spacer(minLength: 8)
 
                 Button(action: store.toggleBridge) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         Circle()
-                            .fill(store.isBridgeRunning ? NaradaTheme.success : NaradaTheme.planning)
-                            .frame(width: 7, height: 7)
+                            .fill(store.isBridgeRunning ? NaradaTheme.success : NaradaTheme.accentSunset)
+                            .frame(width: 6, height: 6)
                             .accessibilityHidden(true)
                         Text(store.isBridgeRunning ? "Live" : "Bridge off")
                             .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(NaradaTheme.body)
                             .contentTransition(.opacity)
                     }
-                    .padding(.horizontal, 10)
-                    .frame(height: NaradaTheme.buttonHeight)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(Color.primary.opacity(0.06))
-                    )
-                    .animation(Motion.animation(.state), value: store.isBridgeRunning)
+                    .padding(.horizontal, 9)
+                    .frame(height: 24)
+                    .background(Capsule().fill(NaradaTheme.canvasSoft))
+                    .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
+                    .animation(.spring(response: 0.32, dampingFraction: 0.86), value: store.isBridgeRunning)
                 }
                 .buttonStyle(.plain)
                 .help(
@@ -146,20 +120,20 @@ struct HeaderBar: View {
                 IconButton(systemName: "plus", help: "New project") {
                     store.isShowingNewProject = true
                 }
-                IconButton(systemName: "gearshape", help: "Settings") {
-                    store.isShowingSettings = true
+                IconButton(systemName: "gearshape", help: "Settings (⌘,)") {
+                    store.openSettings()
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
+            .padding(.horizontal, 14)
+            .padding(.top, 14)
             .padding(.bottom, store.lastError == nil ? 10 : 6)
 
             if let error = store.lastError {
                 Text(error)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk)
+                    .foregroundStyle(NaradaTheme.danger)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 14)
                     .padding(.bottom, 8)
             }
         }
@@ -167,60 +141,35 @@ struct HeaderBar: View {
 }
 
 struct FilterBar: View {
-    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var store: ProjectStore
     @FocusState private var focusedFilter: ProjectFilter?
 
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 6) {
             ForEach(ProjectFilter.allCases) { filter in
                 let selected = store.filter == filter
-                Button {
-                    withAnimation(Motion.animation(.state)) {
+                FilterPill(
+                    title: filter.rawValue,
+                    isSelected: selected,
+                    count: filter == .attention ? store.attentionCount : nil
+                ) {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
                         store.selectFilter(filter)
                     }
-                } label: {
-                    VStack(spacing: 7) {
-                        HStack(spacing: 5) {
-                            Text(filter.rawValue)
-                                .font(.system(size: 11, weight: selected ? .semibold : .medium))
-                                .tracking(0.2)
-                            if filter == .attention, store.attentionCount > 0 {
-                                Text("\(store.attentionCount)")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1)
-                                    .background(Capsule().fill(NaradaTheme.accent))
-                                    .contentTransition(.numericText())
-                            }
-                        }
-                        .foregroundStyle(selected ? (colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk) : Color.secondary)
-                        Rectangle()
-                            .fill(selected ? NaradaTheme.accent : Color.clear)
-                            .frame(height: 2)
-                    }
-                    .padding(.horizontal, 4)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .stroke(focusedFilter == filter ? NaradaTheme.accent : Color.clear, lineWidth: 2)
-                            .padding(-4)
-                    )
                 }
-                .buttonStyle(.plain)
-                .focusable()
                 .focused($focusedFilter, equals: filter)
                 .accessibilityAddTraits(selected ? [.isSelected] : [])
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
+        .padding(.horizontal, 14)
+        .padding(.top, 2)
+        .padding(.bottom, 8)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
+            Rectangle().fill(NaradaTheme.hairline).frame(height: 1)
         }
-        .animation(Motion.animation(.micro), value: focusedFilter)
-        .animation(Motion.animation(.state), value: store.filter)
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: focusedFilter)
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: store.filter)
     }
 }
 
@@ -274,35 +223,46 @@ struct EmptyFilter: View {
 
 struct FooterBar: View {
     @ObservedObject var store: ProjectStore
+    @State private var folderHovered = false
+    @State private var vaultHovered = false
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Button(action: store.openExportFolder) {
-                HStack(spacing: 7) {
+                HStack(spacing: 6) {
                     Image(systemName: "folder")
-                        .font(.system(size: 12, weight: .semibold))
-                        .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
-                    Text("Open project folder")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("Open folder")
+                        .font(.system(size: 11, weight: .medium))
                 }
-                .padding(.horizontal, 4)
-                .frame(height: NaradaTheme.buttonHeight)
+                .foregroundStyle(folderHovered ? NaradaTheme.ink : NaradaTheme.body)
+                .padding(.horizontal, 10)
+                .frame(height: 26)
+                .background(Capsule().fill(folderHovered ? NaradaTheme.canvasSoft : Color.white.opacity(0.04)))
+                .overlay(Capsule().stroke(folderHovered ? Color.white.opacity(0.35) : NaradaTheme.hairline, lineWidth: 1))
             }
             .buttonStyle(.plain)
             .help("Reveal project folder in Finder")
+            .onHover { folderHovered = $0 }
+            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: folderHovered)
 
             if NaradaPaths.isObsidianConfigured {
                 Button(action: store.openVaultInObsidian) {
                     HStack(spacing: 5) {
                         ObsidianShard()
-                        Text("Open in Obsidian")
+                        Text("Open vault")
                             .font(.system(size: 11, weight: .medium))
                     }
-                    .padding(.horizontal, 4)
-                    .frame(height: NaradaTheme.buttonHeight)
+                    .foregroundStyle(vaultHovered ? NaradaTheme.ink : NaradaTheme.body)
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .background(Capsule().fill(vaultHovered ? NaradaTheme.canvasSoft : Color.white.opacity(0.04)))
+                    .overlay(Capsule().stroke(vaultHovered ? Color.white.opacity(0.35) : NaradaTheme.hairline, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
-                .help("Opens project folder in Obsidian")
+                .help("Open storage in vault viewer")
+                .onHover { vaultHovered = $0 }
+                .animation(.spring(response: 0.32, dampingFraction: 0.86), value: vaultHovered)
             }
 
             Spacer()
@@ -314,7 +274,7 @@ struct FooterBar: View {
                 NSApplication.shared.terminate(nil)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 }

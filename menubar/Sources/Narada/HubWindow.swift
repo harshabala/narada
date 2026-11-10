@@ -39,31 +39,23 @@ struct DispatchHistoryItem: Identifiable, Codable, Equatable {
 enum HubTab: String, CaseIterable, Identifiable {
     case activity = "Activity"
     case attention = "Attention"
-    case system = "System"
     var id: String { rawValue }
 
     var iconName: String {
         switch self {
         case .activity: return "waveform.path.ecg"
         case .attention: return "exclamationmark.shield"
-        case .system: return "gearshape.2"
         }
     }
 
     init?(rawValue: String) {
         switch rawValue.lowercased() {
-        case "activity":
+        case "activity", "timeline", "claims", "goal":
             self = .activity
-        case "timeline", "claims", "goal":
+        case "attention", "approvals", "issues":
+            self = .attention
+        case "system", "settings", "agents", "audit":
             self = .activity
-        case "attention":
-            self = .attention
-        case "approvals", "issues":
-            self = .attention
-        case "system":
-            self = .system
-        case "settings", "agents", "audit":
-            self = .system
         default:
             return nil
         }
@@ -75,9 +67,10 @@ enum HubTab: String, CaseIterable, Identifiable {
     static let goal: HubTab = .activity
     static let approvals: HubTab = .attention
     static let issues: HubTab = .attention
-    static let agents: HubTab = .system
-    static let audit: HubTab = .system
-    static let settings: HubTab = .system
+    static let system: HubTab = .activity
+    static let agents: HubTab = .activity
+    static let audit: HubTab = .activity
+    static let settings: HubTab = .activity
 }
 
 /// Per-project data + actions for the Hub window. Owns its own polling so the
@@ -790,10 +783,6 @@ struct HubRootView: View {
     @ObservedObject var hubStore: HubStore
     @ObservedObject var eventStream: HubStreamBridge
 
-    private var isParchment: Bool {
-        projectStore.appearanceMode == .parchment
-    }
-
     var body: some View {
         HSplitView {
             HubSidebar(projectStore: projectStore, hubStore: hubStore)
@@ -803,17 +792,9 @@ struct HubRootView: View {
                 .frame(minWidth: 580, maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 840, minHeight: 540)
-        .background(
-            ZStack {
-                VisualEffect()
-                if isParchment {
-                    NaradaTheme.paper
-                }
-            }
-            .ignoresSafeArea()
-        )
-        .foregroundStyle(isParchment ? NaradaTheme.lightInk : Color.primary)
-        .preferredColorScheme(projectStore.appearanceMode.colorScheme)
+        .background(NaradaTheme.canvas.ignoresSafeArea())
+        .foregroundStyle(NaradaTheme.body)
+        .preferredColorScheme(.dark)
         .sheet(item: $projectStore.activeSheet) { sheet in
             switch sheet {
             case .welcomeWizard:
@@ -823,7 +804,7 @@ struct HubRootView: View {
                     .frame(width: 440, height: 320)
             case .settings:
                 SettingsLayer(store: projectStore)
-                    .frame(width: 440, height: 420)
+                    .frame(width: 580, height: 460)
             case .archiveConfirm(let project):
                 ArchiveConfirmLayer(project: project, store: projectStore)
                     .frame(width: 400, height: 260)

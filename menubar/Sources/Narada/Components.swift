@@ -38,14 +38,16 @@ struct VeenaMark: View {
     var size: CGFloat = 28
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: NaradaTheme.markCorner, style: .continuous)
-                .fill(NaradaTheme.accent)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(NaradaTheme.canvasCard)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(NaradaTheme.hairline, lineWidth: 1)
             VeenaSwapShape()
-                .stroke(Color.white, style: StrokeStyle(lineWidth: 1.85, lineCap: .round))
+                .stroke(NaradaTheme.ink, style: StrokeStyle(lineWidth: 1.85, lineCap: .round))
                 .frame(width: size * 0.68, height: size * 0.68)
             Circle()
-                .fill(Color.white)
-                .frame(width: 3, height: 3)
+                .fill(NaradaTheme.accentSunset)
+                .frame(width: 3.5, height: 3.5)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
@@ -56,9 +58,9 @@ struct ObsidianShard: View {
     var body: some View {
         ZStack {
             Diamond()
-                .fill(Color.primary.opacity(0.55))
+                .fill(NaradaTheme.accentDusk.opacity(0.85))
             Diamond()
-                .fill(Color.white.opacity(0.28))
+                .fill(Color.white.opacity(0.35))
                 .scaleEffect(x: 0.42, y: 0.38)
                 .offset(x: -1.2, y: -1.6)
         }
@@ -85,12 +87,12 @@ struct KolamRule: View {
         HStack(spacing: 6) {
             ForEach(0..<3, id: \.self) { _ in
                 Circle()
-                    .fill(NaradaTheme.accent.opacity(0.75))
+                    .fill(NaradaTheme.accentSunset.opacity(0.75))
                     .frame(width: 2, height: 2)
                     .accessibilityHidden(true)
             }
             Rectangle()
-                .fill(Color.primary.opacity(0.10))
+                .fill(NaradaTheme.hairline)
                 .frame(height: 1)
         }
         .accessibilityHidden(true)
@@ -135,27 +137,33 @@ struct StatusBadge: View {
     let status: ProjectStatus
     var attention: Bool = false
 
-    private var ink: Color {
-        NaradaTheme.statusInk(for: status, colorScheme: colorScheme)
-    }
-
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             Circle()
                 .fill(status.color)
                 .frame(width: attention ? 7 : 6, height: attention ? 7 : 6)
                 .accessibilityHidden(true)
             Text(status.label)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(ink)
+                .foregroundStyle(NaradaTheme.ink)
                 .contentTransition(.opacity)
         }
-        .padding(.horizontal, attention ? 11 : 9)
-        .padding(.vertical, attention ? 6 : 4)
-        .background(Capsule(style: .continuous).fill(status.color.opacity(attention ? 0.18 : 0.12)))
+        .padding(.horizontal, attention ? 10 : 8)
+        .padding(.vertical, attention ? 4 : 3)
+        .background(
+            Capsule()
+                .fill(attention ? NaradaTheme.accentSunset.opacity(0.16) : NaradaTheme.canvasSoft)
+        )
+        .overlay(
+            Capsule()
+                .stroke(
+                    attention ? NaradaTheme.accentSunset.opacity(0.6) : NaradaTheme.hairline,
+                    lineWidth: 1
+                )
+        )
         .fixedSize()
-        .animation(Motion.animation(.state), value: status)
-        .animation(Motion.animation(.state), value: attention)
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: status)
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: attention)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(attention ? "Status: \(status.label), requires attention" : "Status: \(status.label)")
     }
@@ -169,11 +177,11 @@ struct AttentionBadge: View {
             Text("\(count)")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.white)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 1)
-                .background(Capsule().fill(NaradaTheme.accent))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1.5)
+                .background(Capsule().fill(NaradaTheme.accentSunset))
                 .contentTransition(.numericText())
-                .animation(Motion.animation(.state), value: count)
+                .animation(.spring(response: 0.32, dampingFraction: 0.86), value: count)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(count == 1 ? "1 item requiring attention" : "\(count) items requiring attention")
         }
@@ -189,73 +197,78 @@ struct MetricChip: View {
         HStack(spacing: 5) {
             Text(label)
                 .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(tint != nil ? tint!.opacity(0.85) : .secondary)
+                .foregroundStyle(NaradaTheme.muted)
             Text(value)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(tint ?? .primary)
+                .foregroundStyle(tint ?? NaradaTheme.body)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(
-            RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
-                .fill(tint != nil ? tint!.opacity(0.12) : Color.primary.opacity(0.07))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
-                .stroke(tint != nil ? tint!.opacity(0.25) : Color.primary.opacity(0.12), lineWidth: 1)
-        )
+        .background(Capsule().fill(NaradaTheme.canvasSoft))
+        .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
     }
 }
 
 struct FilterPill: View {
-    @Environment(\.colorScheme) private var colorScheme
     let title: String
     let isSelected: Bool
     var count: Int? = nil
     let action: () -> Void
     @FocusState private var isFocused: Bool
+    @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Text(title)
                     .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? NaradaTheme.ink : (isHovered ? NaradaTheme.body : NaradaTheme.muted))
                 if let count = count, count > 0 {
                     AttentionBadge(count: count)
                 }
             }
-            .padding(.horizontal, NaradaTheme.spaceSm)
-            .padding(.vertical, NaradaTheme.spaceXs)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
             .background(
                 Capsule()
-                    .fill(isSelected ? NaradaTheme.accent.opacity(0.15) : Color.primary.opacity(0.05))
+                    .fill(isSelected ? NaradaTheme.canvasSoft : (isHovered ? Color.white.opacity(0.04) : Color.clear))
             )
-            .foregroundStyle(isSelected ? (colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk) : Color.secondary)
+            .overlay(
+                Capsule()
+                    .stroke(
+                        isSelected ? Color.white.opacity(0.35) : (isHovered ? NaradaTheme.hairline : Color.clear),
+                        lineWidth: 1
+                    )
+            )
         }
         .buttonStyle(.plain)
         .focusable()
         .focused($isFocused)
-        .naradaFocusRing(isFocused: isFocused, cornerRadius: 12)
-        .animation(Motion.animation(.state), value: isSelected)
+        .naradaFocusRing(isFocused: isFocused, cornerRadius: 14)
+        .onHover { isHovered = $0 }
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isSelected)
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isHovered)
     }
 }
 
 struct NaradaFocusRing: ViewModifier {
     var isFocused: Bool
-    var cornerRadius: CGFloat = NaradaTheme.radiusMd
+    var cornerRadius: CGFloat = NaradaTheme.radiusPill
 
     func body(content: Content) -> some View {
         content
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(isFocused ? NaradaTheme.accent : Color.clear, lineWidth: 2)
+                    .stroke(isFocused ? Color.white.opacity(0.6) : Color.clear, lineWidth: 1.5)
             )
-            .animation(Motion.animation(.micro), value: isFocused)
+            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isFocused)
     }
 }
 
 extension View {
-    func naradaFocusRing(isFocused: Bool, cornerRadius: CGFloat = NaradaTheme.radiusMd) -> some View {
+    func naradaFocusRing(isFocused: Bool, cornerRadius: CGFloat = NaradaTheme.radiusPill) -> some View {
         modifier(NaradaFocusRing(isFocused: isFocused, cornerRadius: cornerRadius))
     }
 }
@@ -283,18 +296,17 @@ struct ActionButton: View {
                     Image(systemName: systemName)
                         .font(.system(size: 11, weight: .semibold))
                         .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
-                        .padding(2)
                 }
                 Text(title)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .frame(height: NaradaTheme.buttonHeight)
         }
         .buttonStyle(NaradaActionStyle(kind: kind))
         .focusable()
         .focused($isFocused)
-        .naradaFocusRing(isFocused: isFocused)
+        .naradaFocusRing(isFocused: isFocused, cornerRadius: 14)
     }
 }
 
@@ -305,43 +317,63 @@ struct NaradaActionStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
-        let reduce = Motion.reduce
         configuration.label
-            .foregroundStyle(
-                !isEnabled
-                    ? Color.primary.opacity(0.35)
-                    : ((kind == .primary || kind == .destructive) ? Color.white : Color.primary.opacity(0.9))
-            )
+            .foregroundStyle(foregroundColor(pressed: pressed))
             .background(
-                RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
-                    .fill(!isEnabled ? Color.primary.opacity(0.06) : fill(pressed: pressed))
+                Capsule()
+                    .fill(backgroundColor(pressed: pressed))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
-                    .stroke(
-                        !isEnabled
-                            ? Color.primary.opacity(0.05)
-                            : (isFocused ? (kind == .primary ? Color.white : NaradaTheme.accent) : (kind == .primary ? Color.clear : Color.primary.opacity(0.12))),
-                        lineWidth: isFocused ? 2 : 1
-                    )
+                Capsule()
+                    .stroke(strokeColor(pressed: pressed), lineWidth: 1)
             )
-            .scaleEffect((pressed && !reduce && isEnabled) ? 0.97 : 1)
-            .opacity(!isEnabled ? 0.6 : 1.0)
-            .animation(Motion.animation(.micro), value: pressed)
-            .animation(Motion.animation(.micro), value: isFocused)
-            .animation(Motion.animation(.micro), value: isEnabled)
+            .scaleEffect((pressed && isEnabled) ? 0.97 : 1.0)
+            .opacity(!isEnabled ? 0.45 : 1.0)
+            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: pressed)
+            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isFocused)
+            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isEnabled)
     }
 
-    private func fill(pressed: Bool) -> Color {
+    private func foregroundColor(pressed: Bool) -> Color {
+        guard isEnabled else { return NaradaTheme.muted }
         switch kind {
         case .primary:
-            return pressed ? NaradaTheme.accentPressed : NaradaTheme.accent
+            return NaradaTheme.canvas
         case .secondary:
-            return Color.primary.opacity(0.07)
+            return NaradaTheme.ink
         case .ghost:
-            return Color.primary.opacity(0.04)
+            return NaradaTheme.body
         case .destructive:
-            return pressed ? NaradaTheme.blocked.opacity(0.85) : NaradaTheme.blocked
+            return NaradaTheme.danger
+        }
+    }
+
+    private func backgroundColor(pressed: Bool) -> Color {
+        guard isEnabled else { return Color.white.opacity(0.02) }
+        switch kind {
+        case .primary:
+            return pressed ? Color.white.opacity(0.85) : Color.white
+        case .secondary:
+            return pressed ? Color.white.opacity(0.12) : Color.white.opacity(0.04)
+        case .ghost:
+            return pressed ? Color.white.opacity(0.08) : Color.clear
+        case .destructive:
+            return pressed ? NaradaTheme.danger.opacity(0.20) : NaradaTheme.danger.opacity(0.10)
+        }
+    }
+
+    private func strokeColor(pressed: Bool) -> Color {
+        guard isEnabled else { return Color.white.opacity(0.06) }
+        if isFocused { return Color.white.opacity(0.6) }
+        switch kind {
+        case .primary:
+            return Color.clear
+        case .secondary:
+            return pressed ? Color.white.opacity(0.45) : Color.white.opacity(0.20)
+        case .ghost:
+            return Color.clear
+        case .destructive:
+            return NaradaTheme.danger.opacity(pressed ? 0.6 : 0.3)
         }
     }
 }
@@ -351,6 +383,7 @@ struct IconButton: View {
     var help: String?
     let action: () -> Void
     @FocusState private var isFocused: Bool
+    @State private var isHovered = false
 
     init(systemName: String, help: String? = nil, action: @escaping () -> Void) {
         self.systemName = systemName
@@ -361,16 +394,19 @@ struct IconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 12, weight: .semibold))
-                .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
-                .padding(7)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(isHovered ? NaradaTheme.ink : NaradaTheme.body)
+                .frame(width: 26, height: 26)
                 .background(
-                    RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
-                        .fill(Color.primary.opacity(0.06))
+                    Circle()
+                        .fill(isHovered ? NaradaTheme.canvasSoft : Color.white.opacity(0.04))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
-                        .stroke(isFocused ? NaradaTheme.accent : Color.primary.opacity(0.10), lineWidth: isFocused ? 2 : 1)
+                    Circle()
+                        .stroke(
+                            isFocused ? Color.white.opacity(0.6) : (isHovered ? Color.white.opacity(0.35) : NaradaTheme.hairline),
+                            lineWidth: 1
+                        )
                 )
         }
         .buttonStyle(.plain)
@@ -379,6 +415,8 @@ struct IconButton: View {
         .help(help ?? systemName)
         .accessibilityLabel(help ?? systemName)
         .accessibilityAddTraits(.isButton)
-        .animation(Motion.animation(.micro), value: isFocused)
+        .onHover { isHovered = $0 }
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isFocused)
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isHovered)
     }
 }

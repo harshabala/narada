@@ -2,10 +2,10 @@ import Testing
 @testable import Narada
 
 @Suite struct HubTabTests {
-    @Test func threeUnifiedTabs() {
+    @Test func unifiedTabs() {
         let tabs = HubTab.allCases
-        #expect(tabs.count == 3)
-        #expect(tabs == [.activity, .attention, .system])
+        #expect(tabs.count == 2)
+        #expect(tabs == [.activity, .attention])
     }
 
     @Test func tabRawValuesAndIcons() {
@@ -14,9 +14,6 @@ import Testing
 
         #expect(HubTab.attention.rawValue == "Attention")
         #expect(HubTab.attention.iconName == "exclamationmark.shield")
-
-        #expect(HubTab.system.rawValue == "System")
-        #expect(HubTab.system.iconName == "gearshape.2")
     }
 
     @Test func backwardCompatibilityRawValues() {
@@ -38,15 +35,15 @@ import Testing
         #expect(HubTab(rawValue: "Issues") == .attention)
         #expect(HubTab(rawValue: "issues") == .attention)
 
-        // System mappings
-        #expect(HubTab(rawValue: "System") == .system)
-        #expect(HubTab(rawValue: "system") == .system)
-        #expect(HubTab(rawValue: "Settings") == .system)
-        #expect(HubTab(rawValue: "settings") == .system)
-        #expect(HubTab(rawValue: "Agents") == .system)
-        #expect(HubTab(rawValue: "agents") == .system)
-        #expect(HubTab(rawValue: "Audit") == .system)
-        #expect(HubTab(rawValue: "audit") == .system)
+        // System mappings fallback to activity
+        #expect(HubTab(rawValue: "System") == .activity)
+        #expect(HubTab(rawValue: "system") == .activity)
+        #expect(HubTab(rawValue: "Settings") == .activity)
+        #expect(HubTab(rawValue: "settings") == .activity)
+        #expect(HubTab(rawValue: "Agents") == .activity)
+        #expect(HubTab(rawValue: "agents") == .activity)
+        #expect(HubTab(rawValue: "Audit") == .activity)
+        #expect(HubTab(rawValue: "audit") == .activity)
 
         // Unknown
         #expect(HubTab(rawValue: "unknown") == nil)
@@ -59,16 +56,16 @@ import Testing
         #expect(HubTab.goal == .activity)
         #expect(HubTab.approvals == .attention)
         #expect(HubTab.issues == .attention)
-        #expect(HubTab.agents == .system)
-        #expect(HubTab.audit == .system)
-        #expect(HubTab.settings == .system)
+        #expect(HubTab.system == .activity)
+        #expect(HubTab.agents == .activity)
+        #expect(HubTab.audit == .activity)
+        #expect(HubTab.settings == .activity)
     }
 
     @Test func keyboardShortcutIndexMapping() {
         let tabs = HubTab.allCases
         #expect(tabs[0] == .activity) // ⌘1
         #expect(tabs[1] == .attention) // ⌘2
-        #expect(tabs[2] == .system) // ⌘3
     }
 
     @Test @MainActor func scrollableDefaults() {

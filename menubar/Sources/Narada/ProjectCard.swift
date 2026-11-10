@@ -19,74 +19,93 @@ struct ProjectCard: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            Rectangle()
-                .fill(needsAttention ? project.railColor : Color.clear)
-                .frame(width: 3)
-                .animation(Motion.animation(.state), value: needsAttention)
+        VStack(alignment: .leading, spacing: 10) {
+            // Top row: Monospace eyebrow + Status pill
+            HStack(alignment: .center, spacing: 8) {
+                Text("PROJECT  ·  \(relativeStamp(project.lastUpdated).uppercased())")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .tracking(1.4)
+                    .foregroundStyle(NaradaTheme.muted)
+                    .lineLimit(1)
 
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(project.name)
-                            .font(.system(size: 14, weight: .semibold))
-                            .tracking(-0.2)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Text(project.activeFocus)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 8)
-                    StatusBadge(status: project.status, attention: needsAttention)
-                }
+                Spacer(minLength: 6)
 
-                HStack(spacing: 0) {
-                    Text(project.lastAgent)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Text("  ·  ")
-                    Text(relativeStamp(project.lastUpdated))
-                        .monospacedDigit()
-                    if let target = project.handoffTarget, !target.isEmpty {
-                        Text("  ·  ")
-                        Text("→ \(target)")
-                            .foregroundStyle(colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                    if project.staleHandoff {
-                        Text("  ·  ")
-                        Text("Stale")
-                            .foregroundStyle(colorScheme == .dark ? NaradaTheme.planningInkDark : NaradaTheme.planningInk)
-                            .fontWeight(.semibold)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
-
-                if store.isExecutorRunning(for: project) {
-                    streamingActivityBanner
-                }
-
-                ActionButtonGroup(
-                    project: project,
-                    primaryAction: primaryAction,
-                    store: store
-                )
+                StatusBadge(status: project.status, attention: needsAttention)
             }
-            .padding(.leading, 12)
-            .padding(.trailing, NaradaTheme.spaceMd)
-            .padding(.vertical, NaradaTheme.spaceMd)
+
+            // Title: Crisp #FFFFFF 14pt medium with subtle negative tracking
+            Text(project.name)
+                .font(.system(size: 14, weight: .medium))
+                .tracking(-0.2)
+                .foregroundStyle(NaradaTheme.ink)
+                .lineLimit(1)
+                .truncationMode(.tail)
+
+            // Description: #DADBDF 12pt
+            if !project.activeFocus.isEmpty {
+                Text(project.activeFocus)
+                    .font(.system(size: 12))
+                    .foregroundStyle(NaradaTheme.body)
+                    .lineLimit(2)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            // Meta row: last agent, handoff target, stale indicator
+            HStack(spacing: 6) {
+                Text(project.lastAgent)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(NaradaTheme.muted)
+                    .lineLimit(1)
+
+                if let target = project.handoffTarget, !target.isEmpty {
+                    Text("→")
+                        .font(.system(size: 11))
+                        .foregroundStyle(NaradaTheme.muted)
+                    Text(target)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(NaradaTheme.accentDusk)
+                        .lineLimit(1)
+                }
+
+                if project.staleHandoff {
+                    Text("·")
+                        .foregroundStyle(NaradaTheme.muted)
+                    Text("STALE")
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .tracking(1.0)
+                        .foregroundStyle(NaradaTheme.accentSunset)
+                }
+
+                Spacer(minLength: 0)
+            }
+
+            if store.isExecutorRunning(for: project) {
+                streamingActivityBanner
+            }
+
+            // Bottom row: Pill action buttons
+            ActionButtonGroup(
+                project: project,
+                primaryAction: primaryAction,
+                store: store
+            )
         }
-        .background(hovered || isFocused ? NaradaTheme.accent.opacity(0.06) : Color.clear)
-        .overlay(
-            Rectangle()
-                .stroke(isFocused ? NaradaTheme.accent : Color.clear, lineWidth: 2)
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(hovered ? NaradaTheme.canvasSoft : NaradaTheme.canvasCard)
         )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(
+                    needsAttention
+                        ? NaradaTheme.accentSunset.opacity(0.65)
+                        : (isFocused ? Color.white.opacity(0.6) : (hovered ? Color.white.opacity(0.35) : NaradaTheme.hairline)),
+                    lineWidth: 1
+                )
+        )
+        .scaleEffect(hovered ? 1.005 : 1.0)
         .focusable()
         .focused($isFocused)
         .onKeyPress(.return) {
@@ -99,8 +118,8 @@ struct ProjectCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(cardAccessibilityLabel)
-        .animation(Motion.animation(.micro), value: isFocused)
-        .animation(Motion.animation(.micro), value: hovered)
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isFocused)
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: hovered)
     }
 
     private var cardAccessibilityLabel: String {
@@ -136,13 +155,13 @@ struct StreamingPulseDot: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(NaradaTheme.accent.opacity(isPulsing ? 0.35 : 0.12))
+                .fill(NaradaTheme.accentSunset.opacity(isPulsing ? 0.35 : 0.12))
                 .frame(width: 14, height: 14)
                 .scaleEffect(isPulsing ? 1.4 : 0.8)
                 .blur(radius: isPulsing ? 1.5 : 0)
 
             Circle()
-                .fill(NaradaTheme.accent)
+                .fill(NaradaTheme.accentSunset)
                 .frame(width: 6, height: 6)
         }
         .frame(width: 14, height: 14)
@@ -179,7 +198,6 @@ func formatElapsedTag(_ seconds: Int) -> String {
 }
 
 struct StreamingActivityBanner: View {
-    @Environment(\.colorScheme) private var colorScheme
     let projectName: String
     let activityText: String
     let startTime: Date?
@@ -198,7 +216,7 @@ struct StreamingActivityBanner: View {
 
                 Text(activityText)
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk)
+                    .foregroundStyle(NaradaTheme.body)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
@@ -206,29 +224,29 @@ struct StreamingActivityBanner: View {
 
                 Text(elapsedTag)
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk)
-                    .padding(.horizontal, 5)
+                    .foregroundStyle(NaradaTheme.accentSunset)
+                    .padding(.horizontal, 6)
                     .padding(.vertical, 1.5)
                     .background(
                         Capsule()
-                            .fill(NaradaTheme.accent.opacity(isHovered ? 0.20 : 0.12))
+                            .fill(NaradaTheme.accentSunset.opacity(isHovered ? 0.22 : 0.14))
                     )
 
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(NaradaTheme.accent.opacity(isHovered ? 0.9 : 0.4))
+                    .foregroundStyle(NaradaTheme.accentSunset.opacity(isHovered ? 0.9 : 0.5))
                     .offset(x: isHovered ? 1.5 : 0)
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 6)
             .background(
-                RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
-                    .fill(NaradaTheme.accent.opacity(isHovered ? 0.14 : 0.08))
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(NaradaTheme.canvasSoft)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .stroke(
-                        NaradaTheme.accent.opacity(isHovered ? 0.40 : 0.14),
+                        NaradaTheme.hairline,
                         lineWidth: 1
                     )
             )
@@ -239,10 +257,10 @@ struct StreamingActivityBanner: View {
             .onTapGesture {
                 onTap()
             }
-            .help("Click to view live stream in Hub Timeline")
+            .help("Click to view live stream in Hub")
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Activity: \(activityText), elapsed: \(elapsedTag)")
-            .animation(Motion.animation(.micro), value: isHovered)
+            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isHovered)
             .transition(Motion.transition(.state))
         }
     }
@@ -261,14 +279,14 @@ struct ActionButtonGroup: View {
     }
 
     var body: some View {
-        HStack(spacing: NaradaTheme.spaceSm) {
+        HStack(spacing: 8) {
             actionControls
 
             Spacer(minLength: 0)
 
             moreActionsMenu
         }
-        .animation(Motion.animation(.state), value: primaryAction)
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: primaryAction)
     }
 
     @ViewBuilder
@@ -294,7 +312,7 @@ struct ActionButtonGroup: View {
             .help("Deny pending permission request")
 
             ActionButton(
-                title: "Open",
+                title: "Inspect",
                 systemName: "checkmark.seal",
                 kind: .secondary
             ) {
@@ -304,9 +322,9 @@ struct ActionButtonGroup: View {
 
         case .openIssue:
             ActionButton(
-                title: "Open",
+                title: "Open issues",
                 systemName: "exclamationmark.bubble",
-                kind: .primary
+                kind: .secondary
             ) {
                 store.openHub(focusOn: project, tab: .attention)
             }
@@ -325,7 +343,7 @@ struct ActionButtonGroup: View {
             ActionButton(
                 title: "Dispatch",
                 systemName: "play.fill",
-                kind: .primary
+                kind: .secondary
             ) {
                 store.dispatch(project: project, executor: project.handoffTarget)
             }
@@ -344,7 +362,7 @@ struct ActionButtonGroup: View {
             ActionButton(
                 title: "Watch",
                 systemName: "waveform.path.ecg",
-                kind: .primary
+                kind: .secondary
             ) {
                 store.openHub(focusOn: project, tab: .activity)
             }
@@ -361,9 +379,9 @@ struct ActionButtonGroup: View {
 
         case .open:
             ActionButton(
-                title: "Open",
+                title: "Open Hub",
                 systemName: "macwindow",
-                kind: .primary
+                kind: .secondary
             ) {
                 store.openHub(focusOn: project)
             }
@@ -403,12 +421,16 @@ struct ActionButtonGroup: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 12, weight: .semibold))
-                .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
-                .padding(7)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(NaradaTheme.body)
+                .frame(width: 26, height: 26)
                 .background(
-                    RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
-                        .fill(Color.primary.opacity(0.06))
+                    Circle()
+                        .fill(NaradaTheme.canvasSoft)
+                )
+                .overlay(
+                    Circle()
+                        .stroke(NaradaTheme.hairline, lineWidth: 1)
                 )
         }
         .menuStyle(.borderlessButton)

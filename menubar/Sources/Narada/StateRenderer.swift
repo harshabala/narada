@@ -753,8 +753,6 @@ struct RenderableHubDetail: View {
                     RenderableActivityTab(hubStore: hubStore, projectStore: projectStore)
                 case .attention:
                     RenderableAttentionTab(hubStore: hubStore)
-                case .system:
-                    RenderableSystemTab(hubStore: hubStore, projectStore: projectStore)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

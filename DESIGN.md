@@ -1,348 +1,465 @@
 ---
-name: Narada
-description: Warm ink on parchment macOS background supervisor and approval console for CLI coding agents
+version: alpha
+name: xAI-design-analysis
+description: An inspired interpretation of xAI's design language — Elon Musk's frontier-AI company whose web surface is a strict near-black canvas broken only by white pill outlines, occasional warm sunset / dusk gradient accents, a custom geometric sans (Universal Sans) for display, and an uppercase tracked monospace caption face; the whole system reads as engineered-cosmic, unmarketed.
+
 colors:
-  primary: "#C24A3A"
-  primary-pressed: "#A63D31"
-  obsidian: "#7C5CDB"
-  parchment: "#F7F1EA"
-  parchment-dark: "#1C1814"
-  dark-ink: "#F4EDE4"
-  light-ink: "#1C1814"
-  cinnabar: "#C24A3A"
-  cinnabar-pressed: "#A63D31"
-  slate: "#6B6FA8"
-  jade: "#3F7A64"
-  amber: "#C08A4A"
-  status-success: "#3F7A64"
-  status-blocked: "#C23B3B"
-  status-review: "#6B6FA8"
-  status-planning: "#C08A4A"
-  ink-planning-light: "#7A4E20"
-  ink-review-light: "#4A4E7A"
-  ink-accent-light: "#9B3A2E"
-  ink-success-light: "#2F5C4C"
-  ink-blocked-light: "#8F2E2E"
-  ink-planning-dark: "#D4A056"
-  ink-review-dark: "#9498CC"
-  ink-accent-dark: "#D95A4A"
-  ink-success-dark: "#5EAA8A"
-  ink-blocked-dark: "#D95D5D"
+  primary: "#ffffff"
+  on-primary: "#0a0a0a"
+  ink: "#ffffff"
+  ink-hover: "#fafaf7"
+  body: "#dadbdf"
+  body-mid: "#7d8187"
+  mute: "#7d8187"
+  hairline: "#212327"
+  canvas: "#0a0a0a"
+  canvas-soft: "#1a1c20"
+  canvas-card: "#191919"
+  canvas-mid: "#363a3f"
+  accent-sunset: "#ff7a17"
+  accent-sunset-soft: "#ffc285"
+  accent-dusk: "#7c3aed"
+  accent-twilight: "#c4b5fd"
+  accent-breeze: "#a0c3ec"
+  accent-midnight: "#0d1726"
+
 typography:
-  display:
-    fontFamily: "SF Pro Display, -apple-system, BlinkMacSystemFont, system-ui, sans-serif"
-    fontSize: "28px"
-    fontWeight: 700
-    lineHeight: 1.2
-    letterSpacing: "-0.5px"
-  title:
-    fontFamily: "SF Pro Display, -apple-system, BlinkMacSystemFont, system-ui, sans-serif"
-    fontSize: "15px"
-    fontWeight: 600
-    lineHeight: 1.33
-    letterSpacing: "-0.2px"
-  headline:
-    fontFamily: "SF Pro Text, -apple-system, BlinkMacSystemFont, system-ui, sans-serif"
-    fontSize: "14px"
-    fontWeight: 600
-    lineHeight: 1.3
-    letterSpacing: "-0.2px"
-  body:
-    fontFamily: "SF Pro Text, -apple-system, BlinkMacSystemFont, system-ui, sans-serif"
-    fontSize: "12px"
+  display-xl:
+    fontFamily: universalSans, Inter, system-ui, -apple-system, sans-serif
+    fontSize: 96px
     fontWeight: 400
-    lineHeight: 1.4
-    letterSpacing: "0em"
-  label:
-    fontFamily: "SF Pro Text, -apple-system, BlinkMacSystemFont, system-ui, sans-serif"
-    fontSize: "11px"
-    fontWeight: 500
-    lineHeight: 1.25
-    letterSpacing: "0.2px"
-  caption:
-    fontFamily: "SF Pro Text, -apple-system, BlinkMacSystemFont, system-ui, sans-serif"
-    fontSize: "10px"
+    lineHeight: 96px
+    letterSpacing: -2.4px
+  display-lg:
+    fontFamily: universalSans, Inter, system-ui, sans-serif
+    fontSize: 72px
     fontWeight: 400
-    lineHeight: 1.2
-    letterSpacing: "0.4px"
-  mono:
-    fontFamily: "SF Mono, ui-monospace, Menlo, monospace"
-    fontSize: "11px"
-    fontWeight: 500
-    lineHeight: 1.25
-    letterSpacing: "0em"
+    lineHeight: 72px
+    letterSpacing: -1.8px
+  display-md:
+    fontFamily: universalSans, Inter, system-ui, sans-serif
+    fontSize: 48px
+    fontWeight: 400
+    lineHeight: 48px
+    letterSpacing: -1.2px
+  display-sm:
+    fontFamily: universalSans, Inter, system-ui, sans-serif
+    fontSize: 32px
+    fontWeight: 400
+    lineHeight: 36px
+    letterSpacing: -0.6px
+  display-xs:
+    fontFamily: universalSans, Inter, system-ui, sans-serif
+    fontSize: 20px
+    fontWeight: 400
+    lineHeight: 28px
+  body-lg:
+    fontFamily: universalSans, Inter, system-ui, sans-serif
+    fontSize: 18px
+    fontWeight: 400
+    lineHeight: 28px
+  body-md:
+    fontFamily: universalSans, Inter, system-ui, sans-serif
+    fontSize: 16px
+    fontWeight: 400
+    lineHeight: 24px
+  body-sm:
+    fontFamily: universalSans, Inter, system-ui, sans-serif
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 20px
+  caption-mono:
+    fontFamily: GeistMono, ui-monospace, SFMono-Regular, Menlo, Monaco, monospace
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 20px
+    letterSpacing: 1.4px
+  caption-mono-sm:
+    fontFamily: GeistMono, ui-monospace, SFMono-Regular, Menlo, monospace
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 16px
+    letterSpacing: 1.2px
+  button-md:
+    fontFamily: universalSans, Inter, system-ui, sans-serif
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 20px
+
 rounded:
-  sm: "4px"
-  md: "8px"
-  pill: "999px"
+  none: 0px
+  sm: 8px
+  pill: 9999px
+  full: 9999px
+
 spacing:
-  xs: "4px"
-  sm: "8px"
-  md: "16px"
-  lg: "24px"
+  xxs: 2px
+  xs: 4px
+  sm: 8px
+  md: 12px
+  lg: 16px
+  xl: 24px
+  2xl: 32px
+  3xl: 48px
+  4xl: 64px
+
 components:
+  nav-bar:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body-sm}"
+    padding: "{spacing.md} {spacing.xl}"
+  nav-link:
+    textColor: "{colors.ink}"
+    typography: "{typography.body-sm}"
   button-primary:
-    backgroundColor: "{colors.cinnabar}"
-    textColor: "#FFFFFF"
-    rounded: "{rounded.md}"
-    padding: "0px 10px"
-    height: "28px"
-  button-primary-pressed:
-    backgroundColor: "{colors.cinnabar-pressed}"
-    textColor: "#FFFFFF"
-    rounded: "{rounded.md}"
-    padding: "0px 10px"
-    height: "28px"
-  button-secondary:
-    backgroundColor: "rgba(28, 24, 20, 0.07)"
-    textColor: "{colors.light-ink}"
-    rounded: "{rounded.md}"
-    padding: "0px 10px"
-    height: "28px"
-  icon-button:
-    backgroundColor: "rgba(28, 24, 20, 0.06)"
-    textColor: "{colors.light-ink}"
-    rounded: "{rounded.md}"
-    padding: "7px 7px"
-    size: "28px"
-  project-card:
-    backgroundColor: "transparent"
-    textColor: "{colors.light-ink}"
-    rounded: "{rounded.md}"
-    padding: "16px 16px"
-  status-badge:
-    backgroundColor: "rgba(63, 122, 100, 0.12)"
-    textColor: "{colors.ink-success-light}"
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    borderColor: "{colors.primary}"
+    typography: "{typography.button-md}"
     rounded: "{rounded.pill}"
-    padding: "4px 9px"
-  stream-pulse:
-    backgroundColor: "{colors.cinnabar}"
+    padding: "{spacing.xs} {spacing.md}"
+  button-outline-on-dark:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.ink}"
+    borderColor: "{colors.hairline}"
+    typography: "{typography.button-md}"
     rounded: "{rounded.pill}"
-    size: "14px"
-  approval-card:
-    backgroundColor: "rgba(28, 24, 20, 0.03)"
-    textColor: "{colors.light-ink}"
-    rounded: "{rounded.md}"
-    padding: "12px 12px"
-  kolam-rule:
-    padding: "2px 16px 8px 16px"
-    height: "11px"
-  veena-mark:
-    backgroundColor: "{colors.cinnabar}"
-    rounded: "{rounded.md}"
-    size: "28px"
+    padding: "{spacing.sm} {spacing.lg}"
+  button-outline-sm:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.ink}"
+    borderColor: "{colors.hairline}"
+    typography: "{typography.button-md}"
+    rounded: "{rounded.pill}"
+    padding: "{spacing.xs} {spacing.md}"
+  text-input:
+    backgroundColor: "{colors.canvas-soft}"
+    textColor: "{colors.ink}"
+    borderColor: "{colors.hairline}"
+    typography: "{typography.body-md}"
+    rounded: "{rounded.sm}"
+    padding: "{spacing.md} {spacing.lg}"
+  card-content:
+    backgroundColor: "{colors.canvas-card}"
+    textColor: "{colors.ink}"
+    borderColor: "{colors.hairline}"
+    typography: "{typography.body-md}"
+    rounded: "{rounded.sm}"
+    padding: "{spacing.xl}"
+  card-feature-product:
+    backgroundColor: "{colors.canvas-card}"
+    textColor: "{colors.ink}"
+    borderColor: "{colors.hairline}"
+    typography: "{typography.body-md}"
+    rounded: "{rounded.sm}"
+    padding: "{spacing.xl}"
+  hero-band:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.ink}"
+    typography: "{typography.display-xl}"
+    padding: "{spacing.4xl} {spacing.xl}"
+  content-band:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.ink}"
+    typography: "{typography.display-md}"
+    padding: "{spacing.4xl} {spacing.xl}"
+  eyebrow-mono:
+    textColor: "{colors.ink}"
+    typography: "{typography.caption-mono}"
+  divider-hairline:
+    borderColor: "{colors.hairline}"
+  footer:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.body}"
+    typography: "{typography.body-sm}"
+    padding: "{spacing.3xl} {spacing.xl}"
+
+  # ─── Examples (illustrative) — auto-derived; resolve any TO_FILL markers below ───
+  ex-pricing-tier:
+    description: "Default Pricing tier card. Re-uses feature-card chrome with brand canvas-soft surface."
+    backgroundColor: "{colors.canvas-soft}"
+    textColor: "{colors.ink}"
+    borderColor: "{colors.hairline}"
+    rounded: "{rounded.sm}"
+    padding: "{spacing.xl}"
+  ex-pricing-tier-featured:
+    description: "Featured/highlighted tier — polarity-flipped surface (dark fill + light text in light mode, light fill + dark text in dark mode)."
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.sm}"
+    padding: "{spacing.xl}"
+  ex-product-selector:
+    description: "What's Included summary card — re-purposed for SaaS / B2B verticals (NOT a literal product gallery)."
+    backgroundColor: "{colors.canvas-soft}"
+    rounded: "{rounded.sm}"
+    padding: "{spacing.xl}"
+  ex-cart-drawer:
+    description: "Subscription summary — re-purposed for SaaS / B2B (line items per add-on, not literal cart)."
+    backgroundColor: "{colors.canvas}"
+    rounded: "{rounded.sm}"
+    padding: "{spacing.xl}"
+    item-divider: "{colors.hairline}"
+  ex-app-shell-row:
+    description: "Sidebar nav row inside the App Shell example. Active state uses brand primary as the indicator."
+    backgroundColor: "{colors.canvas}"
+    activeIndicator: "{colors.primary}"
+    rounded: "{rounded.sm}"
+    padding: "{spacing.md} {spacing.lg}"
+  ex-data-table-cell:
+    description: "Default data-table th + td chrome. Header uses mono-caps eyebrow typography; body uses body-sm."
+    headerBackground: "{colors.canvas-soft}"
+    headerTypography: "{typography.caption-mono}"
+    bodyTypography: "{typography.body-sm}"
+    cellPadding: "{spacing.md} {spacing.lg}"
+    rowBorder: "{colors.hairline}"
+  ex-auth-form-card:
+    description: "Sign-in / sign-up card. Re-uses feature-card chrome with text-input primitives inside."
+    backgroundColor: "{colors.canvas-soft}"
+    rounded: "{rounded.sm}"
+    padding: "{spacing.xl}"
+  ex-modal-card:
+    description: "Modal dialog surface — same chrome as feature-card with elevated shadow."
+    backgroundColor: "{colors.canvas}"
+    rounded: "{rounded.sm}"
+    padding: "{spacing.xl}"
+  ex-empty-state-card:
+    description: "Empty-state illustration frame."
+    backgroundColor: "{colors.canvas-soft}"
+    rounded: "{rounded.sm}"
+    padding: "{spacing.3xl}"
+    captionTypography: "{typography.body-md}"
+  ex-toast:
+    description: "Toast notification surface — feature-card shape + medium shadow."
+    backgroundColor: "{colors.canvas}"
+    rounded: "{rounded.sm}"
+    padding: "{spacing.md} {spacing.lg}"
+    typography: "{typography.body-sm}"
+
 ---
 
-# Design System: Narada
 
 ## Overview
 
-**Creative North Star: "The Cosmic Operator Console"**
+xAI is Elon Musk's frontier-AI lab and the website wears that posture with engineered restraint: a near-black canvas `{colors.canvas}` (`#0a0a0a`) edge-to-edge, white outline pills as every interactive element, and a single proprietary geometric sans `Universal Sans` carrying every display headline at weight 400. There is no gradient hero, no atmospheric backdrop, no product screenshot. The brand reads as confidently sparse — a research lab announcing its work rather than a SaaS marketing site.
 
-Narada runs CLI coding agents in the background and pings you only when they need approval or break tests. Operating locally on macOS, the visual system marries an archival **warm ink on parchment** aesthetic with the quiet geometric discipline of Indian classical motifs—distilled into restrained, native macOS desktop chrome. It functions as an ergonomic instrument panel for operators supervising parallel autonomous agents (Claude Code, OpenAI Codex, xAI Grok, Google Antigravity) with zero cloud reliance and absolute operational clarity.
+Type is the second decisive voice. `Universal Sans` carries every display at weight 400 (regular) with aggressive negative tracking (`-2.4 px` at 96 px, scaling down through the display ladder). For technical labels, eyebrows, and metric counters, the brand pairs `Geist Mono` (uppercase, 1.4 px positive tracking) — every section eyebrow reads as a code comment more than a marketing label.
 
-Rather than adopting generic AI product styling—neon drop-shadows, hyperactive glowing gradients, or heavy card containers—Narada embraces typographic restraint and tactile materiality. The interface rests upon Apple's native vibrancy material (`NSVisualEffectView`), layered with warm paper tones, deep charcoal carbon inks, and cinnabar red accents reserved strictly for attention and active execution. Indian classical geometry enters not as ornamental illustration, but as functional chrome: the **Veena mark** (a two-stroke resonant string crossover with a central bindu point) acts as the operational heartbeat, while the **Kolam rule** (three fine cinnabar bindu points resolving into a hairline stroke) establishes rhythmic horizontal section boundaries.
+Every interactive element is a pill (`{rounded.pill}` 9999 px) with 1 px white-translucent border `rgba(255, 255, 255, 0.25)`. The button shape never varies — the same translucent-white pill carries "Try Grok", "Read announcement", "Custom Voices", "Sign up now", and every "Read" anchor. The pill is the entire shape system.
 
 **Key Characteristics:**
-- **Warm Parchment & Archival Inks**: Organic, unbleached paper tones (`#F7F1EA` light, `#1C1814` dark) paired with deep carbon typography, replacing cold digital grays.
-- **Classical Motif as Native Chrome**: Veena strings and Kolam bindu dots abstracted into vector rules, status indicators, and menu bar marks.
-- **High-Density Operator Ergonomics**: Compact 420x600 menubar popover, 840x540 multi-tab Hub window, and zero-dependency Web Console designed for keyboard-driven navigation, rapid glanceability, and monospaced tabular precision.
-- **Quiet Dignity & Zero Vendor Glitz**: Completely free of third-party branding, cloud trackers, and decorative noise; designed to feel like a timeless macOS utility.
+- A single near-black canvas (`{colors.canvas}` `#0a0a0a`) with white outline pills as the entire interactive vocabulary.
+- Universal Sans weight 400 for display, Geist Mono uppercase tracked for labels — the two-face contrast IS the brand voice.
+- Every button is a `{rounded.pill}` outline with translucent-white border. The brand never uses filled CTAs except for one variant (white-filled pill on Sign Up).
+- Cards are tight `{rounded.sm}` 8 px rectangles in a slightly-lighter `{colors.canvas-card}` (`#191919`) fill with hairline border. No shadows.
+- A muted accent palette of sunset-orange / dusk-purple / twilight-violet / breeze-blue lives in the design tokens but appears rarely on the main marketing surface — reserved for product illustrations / icons.
+- Massive negative letter-spacing on display headlines (`-2.4 px` at 96 px) gives the typography a precise, gathered look.
 
 ## Colors
 
-The Narada palette is grounded in warm, organic neutrals accented by mineral pigments. Colors are strictly functional: every hue signals a distinct operational state in the multi-agent coordination lifecycle.
+### Brand & Accent
+- **White** (`{colors.primary}` — `#ffffff`): The brand's primary "color" — used as button outline, button-primary fill, all display text. The brand's signature is white-on-near-black.
+- **Sunset Orange** (`{colors.accent-sunset}` — `#ff7a17`): A warm orange used inside product illustrations and accent moments.
+- **Sunset Soft** (`{colors.accent-sunset-soft}` — `#ffc285`): The lighter variant of the sunset accent.
+- **Dusk Purple** (`{colors.accent-dusk}` — `#7c3aed`): Deep purple used inside product illustrations.
+- **Twilight** (`{colors.accent-twilight}` — `#c4b5fd`): Soft violet — illustrative accent.
+- **Breeze Blue** (`{colors.accent-breeze}` — `#a0c3ec`): Soft blue — illustrative accent.
+- **Midnight** (`{colors.accent-midnight}` — `#0d1726`): Deep blue-black for illustrative backgrounds.
 
-### Mineral Palette & Primary Roles
-- **Cinnabar Red** (`#C24A3A` base, `#A63D31` pressed, `#9B3A2E` light accent): The operational focal point. Used exclusively for active supervisor execution, unread attention badges, primary action triggers, StreamPulse indicators, and the Veena mark.
-- **Obsidian** (`#7C5CDB`): Deep faceted violet-quartz mineral hue. Reserved for external knowledge-base projections, local store export indicators, and integration status marks.
-- **Parchment Light (Paper)** (`#F7F1EA`): The warm, unbleached paper surface for light mode and parchment appearance.
-- **Parchment Dark** (`#1C1814`): The deep soot-black surface used for dark mode backgrounds and light mode ink.
-- **Dark Ink** (`#F4EDE4`): Warm bone-white text tone for dark backgrounds, avoiding harsh pure `#FFFFFF`.
-- **Light Ink** (`#1C1814`): Archival carbon-black text tone for light parchment backgrounds.
+### Surface
+- **Canvas** (`{colors.canvas}` — `#0a0a0a`): The default near-black page background. The brand's only true surface.
+- **Canvas Soft** (`{colors.canvas-soft}` — `#1a1c20`): A slightly lighter dark fill used for hovered nav items and tooltips.
+- **Canvas Card** (`{colors.canvas-card}` — `#191919`): The charcoal card fill used inside product-feature cards.
+- **Canvas Mid** (`{colors.canvas-mid}` — `#363a3f`): A mid-dark used for nested surfaces and code mockup backgrounds.
+- **Hairline** (`{colors.hairline}` — `#212327`): 1 px solid dividers on dark surfaces.
 
-### Semantic Status & Dual-Mode Inks
-Every status color pairs with a calibrated, high-contrast ink counterpart to guarantee WCAG 2.1 AA compliance (≥ 4.5:1 contrast ratio) across both light paper and dark parchment materials:
+### Text
+- **Ink** (`{colors.ink}` — `#ffffff`): Default text on canvas — pure white.
+- **Ink Hover** (`{colors.ink-hover}` — `#fafaf7`): Slightly off-white used for hover states (filtered out per no-hover policy in component specs).
+- **Body** (`{colors.body}` — `#dadbdf`): Secondary body text — supporting copy in lighter weight.
+- **Body Mid / Mute** (`{colors.body-mid}` — `#7d8187`): Mid-emphasis body and mute text — captions, fine print.
 
-- **Jade / Success / Done / Live** (`#3F7A64` base):
-  - *Light Mode Ink*: `#2F5C4C` (Contrast 6.79:1 on `#F7F1EA`)
-  - *Dark Mode Ink*: `#5EAA8A` (Contrast 6.38:1 on `#1C1814`)
-  - *Context*: Signals completed tasks, healthy daemon heartbeats, connected bridge status, and passing goal checks.
-- **Cinnabar / Blocked / Expired / Error** (`#C23B3B` base):
-  - *Light Mode Ink*: `#8F2E2E` (Contrast 7.21:1 on `#F7F1EA`)
-  - *Dark Mode Ink*: `#D95D5D` (Contrast 4.77:1 on `#1C1814`)
-  - *Context*: Unresolved blocking issues, expired task leases, and bridge connection failures.
-- **Slate / Needs Review / Info** (`#6B6FA8` base):
-  - *Light Mode Ink*: `#4A4E7A` (Contrast 7.03:1 on `#F7F1EA`)
-  - *Dark Mode Ink*: `#9498CC` (Contrast 6.40:1 on `#1C1814`)
-  - *Context*: Human-in-the-loop review gates, supervisor approvals, and non-blocking notifications.
-- **Amber / Planning / Stale / Warning** (`#C08A4A` base):
-  - *Light Mode Ink*: `#7A4E20` (Contrast 6.37:1 on `#F7F1EA`)
-  - *Dark Mode Ink*: `#D4A056` (Contrast 7.53:1 on `#1C1814`)
-  - *Context*: Tasks in planning phase, stale handoffs (>24h), and approaching lease timeouts (<60s).
-
-### Contrast Matrix
-
-| Mineral Role | Token Name | Base Hex | Light Ink (`#F7F1EA`) | Dark Ink (`#1C1814`) | Min Contrast |
-|---|---|---|---|---|:---:|
-| Cinnabar | `primary` / `status-blocked` | `#C24A3A` | `#8F2E2E` (7.21:1) | `#D95D5D` (4.77:1) | ≥ 4.5:1 |
-| Obsidian | `obsidian` / `shard` | `#7C5CDB` | `#4A358A` (6.22:1) | `#9A7FE3` (5.14:1) | ≥ 4.5:1 |
-| Slate | `status-review` | `#6B6FA8` | `#4A4E7A` (7.03:1) | `#9498CC` (6.40:1) | ≥ 4.5:1 |
-| Jade | `status-success` | `#3F7A64` | `#2F5C4C` (6.79:1) | `#5EAA8A` (6.38:1) | ≥ 4.5:1 |
-| Amber | `status-planning` | `#C08A4A` | `#7A4E20` (6.37:1) | `#D4A056` (7.53:1) | ≥ 4.5:1 |
-
-### Named Rules
-**The Cinnabar Rarity Rule.** Cinnabar (`#C24A3A`) is reserved strictly for active execution, urgent attention states, and definitive primary user actions. It must never appear on more than 10% of any view.
-**The Dual-Mode Ink Calibration Rule.** Status text must never use the raw badge fill color; it must strictly bind to `statusInk(for:colorScheme:)` to preserve the mandatory 4.5:1 accessibility threshold.
-**The Mineral Grounding Rule.** Every semantic color in the interface maps directly to a natural mineral pigment (Cinnabar, Obsidian, Slate, Jade, Amber) rather than synthetic digital neon primaries.
+### Semantic
+The brand doesn't surface a separate semantic palette on the marketing site. Validation cues use the white-on-canvas hierarchy.
 
 ## Typography
 
-Narada relies entirely on Apple's San Francisco system font family (`SF Pro Display`, `SF Pro Text`, and `SF Mono`). Typographic hierarchy is tightly structured with subtle negative tracking on headings to provide crisp, compact density in native macOS chrome and web views.
-
-**Display Font:** `SF Pro Display` (`"SF Pro Display", -apple-system, BlinkMacSystemFont, "SF Pro", system-ui, sans-serif`)  
-**Interface & Body Font:** `SF Pro Text` (`"SF Pro Text", -apple-system, BlinkMacSystemFont, "SF Pro", system-ui, sans-serif`)  
-**Data & Timestamp Font:** `SF Mono` (`"SF Mono", ui-monospace, Menlo, Monaco, monospace`)
-
-**Character:** Quiet, editorial, and utilitarian. It emulates precision technical manuals and instruments, prioritizing legible information density over decorative expression.
+### Font Family
+Two faces ladder the system:
+1. **universalSans** — proprietary geometric sans used for every display, body, button, and link role. Weight 400 only on the marketing surface (the brand's restraint is part of the voice). Negative letter-spacing at display sizes is the visual signature.
+2. **GeistMono** — used for uppercase section eyebrows, label captions, and metric counters. Positive tracking (1.2 – 1.4 px) at 12 – 14 px.
 
 ### Hierarchy
-- **Display** (Bold 700, 28px, Line Height 1.2, Tracking -0.5px): Modal hero headers, major countdown counters, and welcome splash branding in `SF Pro Display`.
-- **Title** (Semibold 600, 15px, Line Height 1.33, Tracking -0.2px): Window header bars, sheet headers (`LayerHeader`), and primary modal titles in `SF Pro Display`.
-- **Headline** (Semibold 600, 14px, Line Height 1.3, Tracking -0.2px): Primary project names on cards and section headings in `SF Pro Text`.
-- **Body** (Regular 400, 12px, Line Height 1.4, Tracking 0.0px): Project descriptions, active focus statements, explanatory copy, and secondary buttons in `SF Pro Text`.
-- **Chrome / Meta / Label** (Medium 500, 11px, Line Height 1.25, Tracking +0.2px): Status badges, agent attributions, relative time metadata, action button labels, and segmented tabs in `SF Pro Text`.
-- **Caption / Micro** (Regular 400 / Semibold 600, 10px, Line Height 1.2, Tracking +0.4px): Metric chips, category subheaders (`PROJECTS (N)`), and counter badges in `SF Pro Text`.
-- **Monospaced Data & Tabular Metrics** (Medium 500, 11px, Line Height 1.25, Tracking 0.0px, Tabular Numbers): Live CLI activity banners, terminal error outputs, lease countdown timers, and numeric progress counts in `SF Mono`.
 
-### Named Rules
-**The Monospaced Digit Rule.** Any text presenting timestamps, countdowns, lease durations, or numeric counters must use `.monospacedDigit()` in SwiftUI or `font-variant-numeric: tabular-nums` with `SF Mono` in web surfaces to eliminate visual layout shifting during ticks.
-**The Restrained Weight Rule.** Bold weights are strictly forbidden on body copy; hierarchy is established via size differential (15px / 12px / 11px / 10px) and foreground opacity (`.primary` vs. `.secondary`).
-**The Display vs. Text Optical Boundary Rule.** `SF Pro Display` is employed exclusively for sizes ≥ 15px with negative letter-spacing; all interface body, badge, and chrome typography ≤ 14px must use `SF Pro Text` for optical readability at high resolution.
+| Token | Size | Weight | Line Height | Letter Spacing | Use |
+|---|---|---|---|---|---|
+| `{typography.display-xl}` | 96px | 400 | 96px | -2.4px | Maximum hero scale. |
+| `{typography.display-lg}` | 72px | 400 | 72px | -1.8px | Sub-hero displays. |
+| `{typography.display-md}` | 48px | 400 | 48px | -1.2px | Section headlines. |
+| `{typography.display-sm}` | 32px | 400 | 36px | -0.6px | Card-cluster headings. |
+| `{typography.display-xs}` | 20px | 400 | 28px | 0 | Inline displays. |
+| `{typography.body-lg}` | 18px | 400 | 28px | 0 | Lead paragraphs. |
+| `{typography.body-md}` | 16px | 400 | 24px | 0 | Default body. |
+| `{typography.body-sm}` | 14px | 400 | 20px | 0 | Secondary body. |
+| `{typography.caption-mono}` | 14px | 400 | 20px | 1.4px | Section eyebrow (GeistMono uppercase). |
+| `{typography.caption-mono-sm}` | 12px | 400 | 16px | 1.2px | Small mono labels. |
+| `{typography.button-md}` | 14px | 400 | 20px | 0 | Button label. |
+
+### Principles
+- **Weight 400 for everything.** The brand never bolds. Negative tracking + size hierarchy do the emphasis work.
+- **Tight negative tracking on display sizes.** Reverting to neutral tracking loses the precision feel.
+- **GeistMono uppercase for eyebrows.** Tracked positively (1.4 px) to make the mono read as a code comment.
+
+### Note on Font Substitutes
+universalSans is proprietary. Open-source substitutes:
+- **Display + body** — *Inter* weight 400 with `-0.04em` to `-0.02em` letter-spacing at display sizes comes closest. *Geist* is the second-best option.
+- **Mono** — *Geist Mono* is the documented brand companion; *JetBrains Mono* or *IBM Plex Mono* are alternates.
 
 ## Layout
 
-Narada provides three primary viewport surfaces designed for distinct operational workflows: the **Menubar Popover** (quick glances and immediate dispatch), the **Hub Window** (deep supervision, live event logs, and settings), and the **Web Console** (browser-based zero-dependency operator dashboard).
+### Spacing System
+- **Base unit**: 4 px.
+- **Tokens**: `{spacing.xxs}` 2 px · `{spacing.xs}` 4 px · `{spacing.sm}` 8 px · `{spacing.md}` 12 px · `{spacing.lg}` 16 px · `{spacing.xl}` 24 px · `{spacing.2xl}` 32 px · `{spacing.3xl}` 48 px · `{spacing.4xl}` 64 px.
+- **Section padding**: hero / content bands at `{spacing.4xl}` 64 px on desktop.
+- **Card interior padding**: `{spacing.xl}` 24 px.
 
-### Surfaces & Dimensions
-- **Menubar Popover**: Fixed at **420px width × 600px height**. It provides an instant vertical stack of active projects, quick status filters, and one-click dispatch/copy controls.
-- **Hub Window**: Minimum **840px width × 540px height** (ideal 1080px × 680px). Implements a two-column `NavigationSplitView`:
-  - *Sidebar Column*: Width min 220px, ideal 250px, max 320px. Contains searchable project roster with attention status dots and global actions.
-  - *Detail View*: Flexible width. Hosts the 3-tab supervisory workspace (Activity, Attention, System).
-- **Web Console**: Responsive dashboard container bounded to **1280px max-width** with `20px 24px 60px` shell padding, dual-column layout for active supervisor claims and human-in-the-loop approvals.
-- **Modal Sheets / Wizards**: Fixed 620px width × 500px height for multi-step wizards; 420px width for quick sheets (New Project, Archive).
+### Grid & Container
+- Marketing content centres at ~1200 px.
+- Product / announcement card grid: 2-up at desktop, 1-up at mobile.
 
-### Spacing Rhythm
-Narada adheres to a strict 4pt / 8pt spatial grid:
-- **Extra Small (`xs`)** (`4px`): Micro padding between icons and text, pill vertical margins, and tight stack spacing.
-- **Small (`sm`)** (`8px`): Standard gap between action buttons, card header elements, and list items.
-- **Medium (`md`)** (`16px`): Standard content padding inside cards, sheet margins, and section dividers.
-- **Large (`lg`)** (`24px`): Layout gutters, wizard section gaps, and modal outer padding.
+### Responsive Strategy
 
-### Named Rules
-**The Popover Enclosure Rule.** Content inside the 420x600 menubar popover must never cause horizontal scrolling or frame resizing. Heavy logs, deep terminal output, and full configuration editors belong strictly in the detached Hub window or Web Console.
-**The Consistent Margin Rule.** All scrollable lists and cards align to a 16px horizontal gutter (`.padding(.horizontal, 16)`), with hairline rules spanning edge-to-edge.
+#### Breakpoints
+
+| Name | Width | Key Changes |
+|---|---|---|
+| Mobile | < 768px | Hero scales 96 → 48 px; grids 1-up; hamburger nav. |
+| Desktop | ≥ 768px | Full hero + 2-up grids. |
+
+#### Touch Targets
+Buttons render ~32 – 40 px tall (8 vertical padding + 20 line). Mobile inflates touch area to meet WCAG 44 × 44 px.
+
+#### Image Behavior
+The brand uses sparse SVG illustrations for product moments (Grok, Voice, API). No photography on the marketing surface.
 
 ## Elevation & Depth
 
-Narada avoids artificial drop shadows, floating card elevations, and blurred heavy skeuomorphism. Depth is established through **flat tonal layering** atop macOS native translucent materials.
+| Level | Treatment | Use |
+|---|---|---|
+| Level 0 — Flat | No shadow, no border. | Default. |
+| Level 1 — Hairline | 1 px solid `{colors.hairline}` border. | Card chrome, button outlines (with translucent white). |
 
-### Depth Grammar
-- **Base Canvas**: Powered by native `NSVisualEffectView` with `.popover` material and `.behindWindow` blending mode on macOS, or subtle warm parchment background in web surfaces (`--bg-base`).
-- **Surface Layering**: Secondary containers (cards, hover fills, banner strips) use flat alpha fills of `Color.primary`:
-  - *Resting Card*: Transparent (`Color.clear` or `--bg-elevated`).
-  - *Hover / Selected Card*: `NaradaTheme.accent.opacity(0.06)` or `Color.primary.opacity(0.04)`.
-  - *Active Banner / Banner Strip*: Accent tint at `0.08` opacity.
-  - *Button Backgrounds*: Primary filled with solid Cinnabar; Secondary filled with `Color.primary.opacity(0.07)`.
-- **Hairline Demarcation**: Content boundaries and card divisions are delimited by 1px hairline dividers (`Color.primary.opacity(0.10)`) rather than drop shadows.
-- **Focus Rings**: Active keyboard focus is communicated via an explicit 2px continuous stroke in Cinnabar (`#C24A3A`) with an 8px corner radius.
-
-### Named Rules
-**The Flat-By-Default Rule.** Surfaces never cast structural drop shadows. Depth is communicated strictly via tonal contrast, background translucency, and hairline border strokes.
-**The Ghost Hover Rule.** Interactive rows and list items maintain transparent backgrounds at rest and reveal subtle 4%–6% tonal fills exclusively on pointer hover or keyboard focus.
+The brand uses no shadows. Hairline borders carry all elevation cues.
 
 ## Shapes
 
-The geometric identity balances modern Apple rounded rectangles with organic, classical Indian motifs.
+### Border Radius Scale
 
-### Form Vocabulary
-- **Corner Radii**:
-  - `sm` (`4px`): Metric chips, mini progress bars, search input backgrounds, and live activity banners.
-  - `md` (`8px`): Action buttons, icon buttons, card selection outlines, focus rings, approval cards, and input fields.
-  - `pill` (`999px`): Status badges, filter chips, attention counters, connection pills, and StreamPulse dot containers.
-- **Continuous Curves**: All rounded rectangles use Apple's smooth continuous corner style (`style: .continuous`).
-
-### Classical Motif Primitives
-- **The Veena Mark**: An iconographic 28×28px mark featuring two intersecting sinusoidal strokes (`VeenaSwapShape`) representing the resonating strings of a veena, converging upon a solid central 3px circular bindu dot.
-- **The Kolam Rule**: A horizontal divider consisting of three 2px circular bindu dots spaced by 6px in Cinnabar (`#C24A3A` at 0.75 opacity), resolving into a 1px hairline rule across the container.
-- **The Obsidian Shard**: A 10×14px faceted diamond shape with a 38% offset inner highlight facet, symbolizing structured knowledge links and export directory projections.
-
-### Named Rules
-**The Pure Geometry Rule.** Classical cultural motifs must always be rendered as austere vector geometry (continuous bezier paths and circular dots) rather than illustrative or ornate clip-art.
+| Token | Value | Use |
+|---|---|---|
+| `{rounded.none}` | 0px | Full-bleed bands. |
+| `{rounded.sm}` | 8px | Card chrome (the brand's `--radius` value). |
+| `{rounded.pill}` | 9999px | Every button — the brand's universal interactive shape. |
+| `{rounded.full}` | 9999px | Circular icon containers. |
 
 ## Components
 
-### ProjectCard
-- **Structure**: Vertical card with a 3px left status rail (`project.railColor`), 10px spacing between headline and metadata, and horizontal action toolbar.
-- **Header**: 14px semibold project title in `SF Pro Text` with -0.2 tracking, 2-line active focus subtitle (12px secondary).
-- **Streaming Activity Banner**: 11px monospaced live activity row with `StreamPulse` concentric pulsing indicator, tinted in `accent.opacity(0.08)` with 4px corner radius.
-- **Metadata Strip**: Agent attribution tag, relative timestamp formatted with tabular digits, handoff target indicator, and stale warning chip.
-- **Hover / Focus**: Tonal tint `accent.opacity(0.06)` with 2px Cinnabar focus border and return-key shortcut to open Hub window.
+### Buttons
 
-### StatusBadge & AttentionBadge
-- **StatusBadge**: Continuous capsule pill (999px radius), horizontal padding 9px (11px when attention required), vertical padding 4px (6px when attention required). Contains 6px filled circle dot and 11px semibold label rendered in calibrated dual-mode accessible ink (Jade, Cinnabar, Slate, Amber).
-- **AttentionBadge**: Capsule pill with solid Cinnabar `#C24A3A` fill, `#FFFFFF` 10px semibold text with numeric text transitions (`.contentTransition(.numericText())`).
+**`button-primary`** — the rare white-filled pill (used on a single Sign Up CTA).
+- Background `{colors.primary}` white, text `{colors.on-primary}` near-black, 1 px solid white border, label `{typography.button-md}`, padding `{spacing.xs} {spacing.md}`, shape `{rounded.pill}` 9999 px.
 
-### StreamPulse
-- **Structure**: Concentric pulsing indicator composed of a 6px solid central Cinnabar dot and a 14×14px outer halo circle (`StreamingPulseDot`).
-- **Animation Curve**: 900ms spring-pulse ease-in-out (`repeatForever(autoreverses: true)`) expanding to 1.4× scale with a 1.5px blur radius, or 2s `cubic-bezier(0.4, 0, 0.6, 1)` pulse ring in web views. Instantly switches to static resting dot when `reduceMotion` is enabled.
-- **Context**: Signals active supervisor streaming execution, live background CLI task execution, and real-time SSE stream connectivity.
+**`button-outline-on-dark`** — the canonical white-outline pill, used for every non-primary CTA.
+- Background `{colors.canvas}` (transparent in practice — `rgba(0,0,0,0)`), text `{colors.ink}` white, 1 px solid `{colors.hairline}` border (translucent white at runtime), same typography / padding scale / shape.
 
-### ApprovalCard
-- **Structure**: Human-in-the-loop authorization card bounded by an 8px radius continuous rounded rectangle, 12px internal padding, `Color.primary.opacity(0.03)` tonal fill, and 1px Cinnabar border at 0.25 opacity.
-- **Header**: Action summary in 12px semibold `SF Pro Text`, requesting agent attribution badge in Cinnabar, and lease countdown timer formatted with monospaced tabular digits.
-- **Actions**: High-visibility dual action button cluster:
-  - *Approve*: Primary ActionButton with `checkmark.shield` icon in solid Cinnabar (`#C24A3A`).
-  - *Deny*: Secondary ActionButton with `xmark.shield` icon in subtle tonal stroke.
-- **Diff Preview**: Expandable code diff viewer in `SF Mono` with side-by-side or unified additions/deletions formatting.
+**`button-outline-sm`** — the smaller outline pill used in card-cluster CTAs.
+- Same as `button-outline-on-dark` with tighter padding `{spacing.xs} {spacing.md}`.
 
-### HubWindow 3-Tab System (Activity, Attention, System)
-- **Tab Bar Segmented Control**: Segmented pill container at the top of HubDetail with keyboard shortcuts (⌘1 for Activity, ⌘2 for Attention, ⌘3 for System). Displays dynamic live badge counters:
-  - *Activity Tab*: Shows count of claimed and actively executing tasks in Slate (`#6B6FA8`). Hosts the live execution timeline, supervisor activity banners, and SSE event stream with 750ms ambient fades.
-  - *Attention Tab*: Shows count of pending human approvals and blocking issues in Cinnabar (`#C24A3A` when approvals pending, Amber `#C08A4A` when only issues). Hosts the `ApprovalCard` review queue, blocking issue rows, and stale handoff alerts.
-  - *System Tab*: Shows system health, background daemon heartbeat, bridge port and loopback token configuration, export directory health, and immutable audit history.
+### Cards & Containers
 
-### Web Console
-- **Structure**: Zero-dependency, offline-ready operator dashboard served at `/` and `/console` via Narada HTTP server.
-- **Header & Telemetry**: Brand block featuring the Veena mark and wordmark, paired with live telemetry chips (PID, port, SSE connection status pill with `StreamPulse`, export directory access indicator).
-- **Project Filtering Tabs**: Horizontal scrolling tab bar with project selectors, attention badge counters, and keyboard shortcuts.
-- **Supervisor & Approval Grid**: Two-column layout pairing active task claims and human-in-the-loop approval cards with live SSE event stream and task creation forms.
-- **Theme Support**: Seamless dark parchment (`#1C1814`) and light paper (`#F7F1EA`) toggling with CSS custom property token bindings.
+**`card-content`** — the default content card.
+- Background `{colors.canvas-card}` (`#191919`), text `{colors.ink}`, 1 px solid `{colors.hairline}` border, padding `{spacing.xl}`, shape `{rounded.sm}` 8 px.
 
-### ActionButton & IconButton
-- **ActionButton**: Continuous rounded rectangle (8px radius), fixed height 28px (`NaradaTheme.buttonHeight`), horizontal padding 10px. Supports 0.97 press scale feedback (bypassed in reduced motion), 2px focus ring, and four semantic variants (Primary Cinnabar, Secondary Tonal, Ghost, Destructive).
-- **IconButton**: 28×28px touch target with 14×14px centered icon slot (`NaradaTheme.iconSlot`), 7px internal padding, and 2px Cinnabar focus border.
+**`card-feature-product`** — the product-feature card (Grok / Voice / API).
+- Same chrome as `card-content`. Hosts an SVG illustration + headline + body + outline pill CTA.
 
-### KolamRule & VeenaMark
-- **KolamRule**: Three 2px Cinnabar bindu dots spaced by 6px with 0.75 opacity resolving into a 1px hairline horizontal divider.
-- **VeenaMark**: 28×28px brand mark with two intersecting sinusoidal strings and central 3px circular bindu dot on continuous rounded Cinnabar tile.
+### Inputs & Forms
+
+**`text-input`** — the standard text input on dark.
+- Background `{colors.canvas-soft}`, text `{colors.ink}`, 1 px solid `{colors.hairline}`, body in `{typography.body-md}`, padding `{spacing.md} {spacing.lg}`, shape `{rounded.sm}` 8 px.
+
+### Navigation
+
+**`nav-bar`** — the sticky top nav.
+- Background `{colors.canvas}`, text `{colors.ink}`, padding `{spacing.md} {spacing.xl}`.
+
+**`nav-link`** — link items inside nav.
+- Text `{colors.ink}`, set in `{typography.body-sm}`.
+
+**`footer`** — the footer band.
+- Background `{colors.canvas}`, text `{colors.body}`, padding `{spacing.3xl} {spacing.xl}`. Body in `{typography.body-sm}`.
+
+### Signature Components
+
+**`hero-band`** — the dark hero with massive display headline.
+- Background `{colors.canvas}`, text `{colors.ink}`, padding `{spacing.4xl} {spacing.xl}`. Headline in `{typography.display-xl}` (96 px weight 400 with `-2.4 px` tracking).
+
+**`content-band`** — the standard content section.
+- Background `{colors.canvas}`, text `{colors.ink}`, padding `{spacing.4xl} {spacing.xl}`. Section headline in `{typography.display-md}` preceded by a `{typography.caption-mono}` UPPERCASE GeistMono eyebrow.
+
+**`eyebrow-mono`** — the uppercase tracked GeistMono label above every section headline.
+- Text `{colors.ink}`, set in `{typography.caption-mono}`. The brand's signature label style.
+
+**`divider-hairline`** — the 1 px line between section bands.
+- 1 px solid `{colors.hairline}`.
+
+### Examples (illustrative)
+
+> Auto-derived kit-mirror demonstration surfaces (`scripts/derive-examples-block.mjs`). Each `ex-*` entry references brand-native primitives so downstream consumers (`/preview-design`, `/generate-kit`) re-skin the same 10 surfaces consistently. `TO_FILL` markers indicate missing primitives — resolve in the LLM judgment pass.
+
+**`ex-pricing-tier`** — Default Pricing tier card. Re-uses feature-card chrome with brand canvas-soft surface.
+- Properties: `backgroundColor`, `textColor`, `borderColor`, `rounded`, `padding`
+
+**`ex-pricing-tier-featured`** — Featured/highlighted tier — polarity-flipped surface (dark fill + light text in light mode, light fill + dark text in dark mode).
+- Properties: `backgroundColor`, `textColor`, `rounded`, `padding`
+
+**`ex-product-selector`** — What's Included summary card — re-purposed for SaaS / B2B verticals (NOT a literal product gallery).
+- Properties: `backgroundColor`, `rounded`, `padding`
+
+**`ex-cart-drawer`** — Subscription summary — re-purposed for SaaS / B2B (line items per add-on, not literal cart).
+- Properties: `backgroundColor`, `rounded`, `padding`, `item-divider`
+
+**`ex-app-shell-row`** — Sidebar nav row inside the App Shell example. Active state uses brand primary as the indicator.
+- Properties: `backgroundColor`, `activeIndicator`, `rounded`, `padding`
+
+**`ex-data-table-cell`** — Default data-table th + td chrome. Header uses mono-caps eyebrow typography; body uses body-sm.
+- Properties: `headerBackground`, `headerTypography`, `bodyTypography`, `cellPadding`, `rowBorder`
+
+**`ex-auth-form-card`** — Sign-in / sign-up card. Re-uses feature-card chrome with text-input primitives inside.
+- Properties: `backgroundColor`, `rounded`, `padding`
+
+**`ex-modal-card`** — Modal dialog surface — same chrome as feature-card with elevated shadow.
+- Properties: `backgroundColor`, `rounded`, `padding`
+
+**`ex-empty-state-card`** — Empty-state illustration frame.
+- Properties: `backgroundColor`, `rounded`, `padding`, `captionTypography`
+
+**`ex-toast`** — Toast notification surface — feature-card shape + medium shadow.
+- Properties: `backgroundColor`, `rounded`, `padding`, `typography`
+
 
 ## Do's and Don'ts
 
-### Do:
-- **Do** use San Francisco Pro (`SF Pro Display` for ≥15px, `SF Pro Text` for ≤14px) and `SF Mono` exclusively for all interface typography.
-- **Do** verify all status text against the Dual-Mode Ink Calibration tokens to ensure ≥ 4.5:1 contrast against `#F7F1EA` and `#1C1814`.
-- **Do** respect the calibrated motion tokens: `micro` (100ms ease-out for hover/focus/press), `state` (180ms ease-out for status/badge/tab switches), `panel` (240ms pulse spring for modals/sheets), `pulse` (900ms spring-pulse for `StreamPulse`), and `ambient` (750ms fade for event ingestion).
-- **Do** honor the user's `reduceMotion` system preference by immediately falling back to 50ms linear fades and disabling continuous pulse animations.
-- **Do** use `EventAnimationBatcher` (250ms rate limit) during high-throughput SSE event streams to avoid frame drops.
-- **Do** format all countdowns, timestamps, port numbers, and metric counters with tabular numbers (`.monospacedDigit()` or `font-variant-numeric: tabular-nums`).
-- **Do** route all human-in-the-loop approval interactions through the dedicated `ApprovalCard` pattern across Menubar, Hub Attention Tab, and Web Console.
+### Do
+- Reserve `{colors.canvas}` (`#0a0a0a`) as the only page surface. The brand is dark-canvas only.
+- Set hero headlines in `{typography.display-xl}` Universal Sans weight 400 with `-2.4 px` tracking. The precision IS the voice.
+- Use `{rounded.pill}` 9999 px on every interactive element. The pill is the brand.
+- Pair Universal Sans (sentence-case) with GeistMono UPPERCASE (eyebrows, labels, metric counters).
+- Use white-translucent borders for outline buttons — the brand never uses solid white borders on its outline pill.
 
-### Don't:
-- **Don't** introduce arbitrary accent colors, custom third-party brand colors, or vibrant neon gradients.
-- **Don't** use heavy drop shadows or synthetic elevation blurs; rely strictly on native `NSVisualEffectView` materials and tonal fills.
-- **Don't** crowd the 420x600 menubar popover with horizontal scrolling tables or unbound log streams; reserve deep inspection for Hub Window and Web Console.
-- **Don't** place raw base status colors (`#3F7A64`, `#C23B3B`, `#6B6FA8`, `#C08A4A`) as text directly on light parchment without using their calibrated ink variants.
-- **Don't** use decorative skeuomorphic illustrations; preserve the pure geometric abstraction of the Veena and Kolam motifs.
-- **Don't** add off-box analytics, telemetry beacons, or third-party web font dependencies.
-- **Don't** alter the 3-tab architecture (Activity, Attention, System) in HubWindow; maintain unified cognitive grouping across native and web surfaces.
+### Don't
+- Don't introduce a light-mode counterpart. xAI is dark-canvas only.
+- Don't bold display headlines. Weight 400 is the entire scale.
+- Don't use filled buttons broadly. The brand uses outline pills almost exclusively; one Sign Up white-filled pill is the rare exception.
+- Don't drop a drop-shadow on cards. Hairline borders carry elevation.
+- Don't substitute Universal Sans with a generic geometric sans without adjusting letter-spacing. The negative tracking is part of the brand.

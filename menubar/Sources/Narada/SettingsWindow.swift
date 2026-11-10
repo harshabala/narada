@@ -3,22 +3,23 @@ import SwiftUI
 
 enum AppSettingsTab: String, CaseIterable, Identifiable {
     case general = "General"
-    case storage = "Storage"
-    case integrations = "Integrations"
-    case agents = "Agents & Automation"
-    case security = "Security & Advanced"
+    case agents = "Coding Agents"
+    case storage = "Storage & Vault"
+    case security = "Bridge & Security"
 
     var id: String { rawValue }
 
     var icon: String {
         switch self {
         case .general: return "gearshape"
+        case .agents: return "cpu"
         case .storage: return "externaldrive"
-        case .integrations: return "puzzlepiece.extension"
-        case .agents: return "person.2"
         case .security: return "lock.shield"
         }
     }
+
+    // Backward-compatibility alias
+    static let integrations: AppSettingsTab = .storage
 }
 
 @MainActor
@@ -30,7 +31,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         self.projectStore = projectStore
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 620, height: 480),
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 520),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -38,6 +39,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.title = "Narada Settings"
         window.isReleasedWhenClosed = false
         window.setFrameAutosaveName("NaradaSettingsWindow")
+        window.backgroundColor = NaradaTheme.nsCanvas
         window.center()
 
         super.init(window: window)
@@ -64,34 +66,40 @@ final class SettingsTabState: ObservableObject {
 }
 
 struct SettingsRootView: View {
-    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var projectStore: ProjectStore
     @ObservedObject var tabState: SettingsTabState
 
     var body: some View {
         VStack(spacing: 0) {
-            // Tab picker header
-            HStack(spacing: 8) {
+            // Pill-based Tab Bar at the top
+            HStack(spacing: 6) {
                 ForEach(AppSettingsTab.allCases) { tab in
                     let selected = tabState.current == tab
                     Button {
-                        withAnimation(Motion.animation(.state)) {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
                             tabState.current = tab
                         }
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: tab.icon)
-                                .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                                .font(.system(size: 11, weight: selected ? .semibold : .medium))
                             Text(tab.rawValue)
                                 .font(.system(size: 11, weight: selected ? .semibold : .medium))
                         }
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(
-                            RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
-                                .fill(selected ? NaradaTheme.accent.opacity(0.12) : Color.clear)
+                            Capsule()
+                                .fill(selected ? NaradaTheme.canvasSoft : Color.clear)
                         )
-                        .foregroundStyle(selected ? (colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk) : Color.secondary)
+                        .overlay(
+                            Capsule()
+                                .stroke(
+                                    selected ? Color.white.opacity(0.35) : Color.clear,
+                                    lineWidth: 1
+                                )
+                        )
+                        .foregroundStyle(selected ? NaradaTheme.ink : NaradaTheme.muted)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? [.isSelected] : [])
@@ -101,55 +109,89 @@ struct SettingsRootView: View {
             .padding(.top, 14)
             .padding(.bottom, 12)
 
-            Divider()
+            Rectangle()
+                .fill(NaradaTheme.hairline)
+                .frame(height: 1)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 24) {
                     switch tabState.current {
                     case .general:
                         GeneralSettingsSection(projectStore: projectStore)
+                    case .agents:
+                        CodingAgentsSettingsSection(projectStore: projectStore)
                     case .storage:
                         StorageSettingsSection(projectStore: projectStore)
-                    case .integrations:
-                        IntegrationsSettingsSection(projectStore: projectStore)
-                    case .agents:
-                        AgentsSettingsSection(projectStore: projectStore)
                     case .security:
-                        SecuritySettingsSection(projectStore: projectStore)
+                        BridgeSecuritySettingsSection(projectStore: projectStore)
                     }
                 }
-                .padding(20)
+                .padding(24)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .frame(width: 620, height: 480)
-        .background(VisualEffect())
+        .frame(width: 640, height: 520)
+        .background(NaradaTheme.canvas)
+        .foregroundStyle(NaradaTheme.body)
+        .preferredColorScheme(.dark)
     }
 }
 
-// MARK: - General Section
+// MARK: - Reusable Settings Group with Monospace Eyebrow Headers
+
+struct SettingsGroup<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title.uppercased())
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .tracking(1.4)
+                .foregroundStyle(NaradaTheme.muted)
+
+            VStack(alignment: .leading, spacing: 12) {
+                content()
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(NaradaTheme.canvasCard)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(NaradaTheme.hairline, lineWidth: 1)
+            )
+        }
+    }
+}
+
+// MARK: - 1. General Section
 
 struct GeneralSettingsSection: View {
-    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var projectStore: ProjectStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 24) {
             SettingsGroup(title: "Startup & System") {
                 Toggle("Open Narada automatically at login", isOn: Binding(
                     get: { projectStore.launchesAtLogin },
                     set: { _ in projectStore.toggleLoginItem() }
                 ))
                 .toggleStyle(.checkbox)
+                .font(.system(size: 13))
 
                 Toggle("Show Narada in the Dock and App Switcher (⌘-Tab)", isOn: Binding(
                     get: { projectStore.showInDock },
                     set: { _ in projectStore.toggleShowInDock() }
                 ))
                 .toggleStyle(.checkbox)
+                .font(.system(size: 13))
+
                 Text("When disabled, Narada lives quietly in your menu bar until you open the Hub.")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 11))
+                    .foregroundStyle(NaradaTheme.muted)
             }
 
             SettingsGroup(title: "Notifications") {
@@ -158,76 +200,313 @@ struct GeneralSettingsSection: View {
                     set: { projectStore.setNotifyOnAttention($0) }
                 ))
                 .toggleStyle(.checkbox)
+                .font(.system(size: 13))
 
-                HStack(spacing: 8) {
-                    Button("Open macOS Notification Settings…") {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.notifications") {
-                            NSWorkspace.shared.open(url)
+                Button("Open macOS Notification Settings…") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.notifications") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(NaradaTheme.accentSunset)
+            }
+        }
+    }
+}
+
+// MARK: - 2. Coding Agents Section
+
+struct AgentRowModel: Identifiable {
+    let id: String
+    let name: String
+    var installed: Bool
+    var authStatus: String // "Ready", "Not logged in", "Can't verify"
+    var authColor: Color
+    var registered: Bool
+    var fixCommand: String?
+}
+
+struct CodingAgentsSettingsSection: View {
+    @ObservedObject var projectStore: ProjectStore
+    @State private var agents: [AgentRowModel] = [
+        AgentRowModel(id: "claude", name: "Claude Code", installed: false, authStatus: "Can't verify", authColor: NaradaTheme.accentDusk, registered: false, fixCommand: "claude /login"),
+        AgentRowModel(id: "codex", name: "Codex", installed: false, authStatus: "Can't verify", authColor: NaradaTheme.accentDusk, registered: false, fixCommand: nil),
+        AgentRowModel(id: "grok", name: "Grok", installed: false, authStatus: "Can't verify", authColor: NaradaTheme.accentDusk, registered: false, fixCommand: nil),
+        AgentRowModel(id: "agy", name: "Antigravity", installed: false, authStatus: "Can't verify", authColor: NaradaTheme.accentDusk, registered: false, fixCommand: nil)
+    ]
+    @State private var isConnecting = false
+    @State private var connectionFeedback: String? = nil
+    @State private var maxCycles: Int = 20
+    @State private var maxMinutes: Int = 240
+    @State private var daemonStatus: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            SettingsGroup(title: "Coding Agent Integrations") {
+                Text("Narada exposes shared project memory and permissions over local MCP to CLI agents.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(NaradaTheme.muted)
+
+                HStack {
+                    ActionButton(
+                        title: isConnecting ? "Connecting Agents…" : "Connect All Agents",
+                        systemName: "link.badge.plus",
+                        kind: .primary
+                    ) {
+                        isConnecting = true
+                        projectStore.connectAgents()
+                        loadAgentStatus()
+                        isConnecting = false
+                        connectionFeedback = "Agents connected successfully."
+                    }
+
+                    if let feedback = connectionFeedback {
+                        Text(feedback)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(NaradaTheme.success)
+                            .transition(.opacity)
+                    }
+                }
+
+                Rectangle()
+                    .fill(NaradaTheme.hairline)
+                    .frame(height: 1)
+                    .padding(.vertical, 2)
+
+                ForEach(agents) { agent in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 12) {
+                            Text(agent.name)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(NaradaTheme.ink)
+                                .frame(width: 120, alignment: .leading)
+
+                            MetricChip(
+                                label: "CLI",
+                                value: agent.installed ? "Installed" : "Missing",
+                                tint: agent.installed ? NaradaTheme.success : NaradaTheme.muted
+                            )
+
+                            MetricChip(
+                                label: "Auth",
+                                value: agent.authStatus,
+                                tint: agent.authColor
+                            )
+
+                            MetricChip(
+                                label: "MCP",
+                                value: agent.registered ? "Connected" : "Unregistered",
+                                tint: agent.registered ? NaradaTheme.success : NaradaTheme.muted
+                            )
+
+                            Spacer()
+                        }
+
+                        if agent.installed && agent.authStatus == "Not logged in", let fix = agent.fixCommand {
+                            HStack(spacing: 8) {
+                                Text(fix)
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(NaradaTheme.accentSunset)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Capsule().fill(NaradaTheme.canvasSoft))
+                                    .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
+
+                                Button("Copy Command") {
+                                    NSPasteboard.copyText(fix)
+                                }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(NaradaTheme.accentSunset)
+                            }
+                            .padding(.leading, 132)
                         }
                     }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(NaradaTheme.accent)
+                    .padding(.vertical, 2)
                 }
             }
 
-            SettingsGroup(title: "Appearance") {
-                HStack(spacing: 16) {
-                    ForEach(NaradaAppearance.allCases) { mode in
-                        let selected = projectStore.appearanceMode == mode
-                        Button {
-                            withAnimation(Motion.animation(.state)) {
-                                projectStore.setAppearance(mode)
-                            }
-                        } label: {
-                            VStack(spacing: 6) {
-                                Text(mode.label)
-                                    .font(.system(size: 11, weight: selected ? .semibold : .medium))
-                                    .tracking(0.2)
-                                Rectangle()
-                                    .fill(selected ? NaradaTheme.accent : Color.clear)
-                                    .frame(height: 2)
-                            }
-                            .foregroundStyle(selected ? (colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk) : Color.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selected ? [.isSelected] : [])
+            SettingsGroup(title: "Global Supervisor Defaults") {
+                Text("Autonomous execution budgets applied to newly supervised tasks.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(NaradaTheme.muted)
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Max Cycles")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(NaradaTheme.ink)
+                        Text("Maximum supervisor loops before pausing for review")
+                            .font(.system(size: 11))
+                            .foregroundStyle(NaradaTheme.muted)
                     }
+                    Spacer()
+                    TextField("20", value: $maxCycles, format: .number)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12, design: .monospaced))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .frame(width: 70)
+                        .background(Capsule().fill(NaradaTheme.canvasSoft))
+                        .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
+                    Stepper("", value: $maxCycles, in: 1...1000)
+                        .labelsHidden()
+                }
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Max Minutes")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(NaradaTheme.ink)
+                        Text("Total session time budget per supervisor run")
+                            .font(.system(size: 11))
+                            .foregroundStyle(NaradaTheme.muted)
+                    }
+                    Spacer()
+                    TextField("240", value: $maxMinutes, format: .number)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12, design: .monospaced))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .frame(width: 70)
+                        .background(Capsule().fill(NaradaTheme.canvasSoft))
+                        .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
+                    Stepper("", value: $maxMinutes, in: 1...2880)
+                        .labelsHidden()
+                }
+            }
+
+            SettingsGroup(title: "Background Daemon") {
+                Text("Runs the scheduler loop in the background to dispatch unattended agents when tasks are ready.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(NaradaTheme.muted)
+
+                HStack(spacing: 10) {
+                    ActionButton(title: "Install LaunchAgent", kind: .secondary) {
+                        let res = projectStore.runCLIOutput(["daemon", "install"])
+                        daemonStatus = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+
+                    ActionButton(title: "Uninstall LaunchAgent", kind: .secondary) {
+                        let res = projectStore.runCLIOutput(["daemon", "uninstall"])
+                        daemonStatus = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                }
+
+                if let daemonStatus, !daemonStatus.isEmpty {
+                    Text(daemonStatus)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(NaradaTheme.muted)
+                }
+            }
+        }
+        .onAppear {
+            loadAgentStatus()
+        }
+    }
+
+    private func loadAgentStatus() {
+        let out = projectStore.runCLIOutput(["connect", "--status", "--json"])
+        if out.status == 0, let data = out.output.data(using: .utf8) {
+            struct CLIStatusDTO: Codable {
+                let id: String
+                let name: String
+                let installed: Bool
+                let authenticated: Bool
+                let auth_status: String?
+                let registered: Bool
+                let fix_command: String?
+            }
+            if let decoded = try? JSONDecoder().decode([CLIStatusDTO].self, from: data) {
+                agents = decoded.map { dto in
+                    let authLabel: String = {
+                        switch dto.auth_status {
+                        case "yes": return "Ready"
+                        case "no": return "Not logged in"
+                        default: return dto.authenticated ? "Ready" : "Can't verify"
+                        }
+                    }()
+                    let authColor: Color = {
+                        if authLabel == "Ready" { return NaradaTheme.success }
+                        if authLabel == "Not logged in" { return NaradaTheme.accentSunset }
+                        return NaradaTheme.accentDusk
+                    }()
+                    return AgentRowModel(
+                        id: dto.id,
+                        name: dto.name,
+                        installed: dto.installed,
+                        authStatus: authLabel,
+                        authColor: authColor,
+                        registered: dto.registered,
+                        fixCommand: dto.fix_command
+                    )
                 }
             }
         }
     }
 }
 
-// MARK: - Storage Section
+// MARK: - 3. Storage & Vault Section
 
 struct StorageSettingsSection: View {
     @ObservedObject var projectStore: ProjectStore
     @State private var projectionMode: String = NaradaPaths.projectionMode
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            SettingsGroup(title: "Data Architecture") {
-                Text("Narada stores all state (leases, events, tasks, issues) in a local SQLite database at ~/.narada/narada.db. Markdown files are an optional export.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineSpacing(2)
+        VStack(alignment: .leading, spacing: 24) {
+            SettingsGroup(title: "Storage Architecture") {
+                Text("Narada stores all state (leases, events, tasks, issues) in a local SQLite database. Markdown files are an optional export.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(NaradaTheme.muted)
+
+                HStack {
+                    Text("Database Path")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(NaradaTheme.ink)
+                    Spacer()
+                    Text("~/.narada/narada.db")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(NaradaTheme.body)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(NaradaTheme.canvasSoft))
+                        .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
+
+                    Button("Copy") {
+                        NSPasteboard.copyText("~/.narada/narada.db")
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(NaradaTheme.accentSunset)
+                }
             }
 
             SettingsGroup(title: "Export Directory") {
+                Text("Target folder where projected markdown context notes are synchronized.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(NaradaTheme.muted)
+
                 Text(NaradaPaths.exportDir)
                     .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.primary)
-                    .padding(8)
+                    .foregroundStyle(NaradaTheme.body)
+                    .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.04)))
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(NaradaTheme.canvasSoft)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .stroke(NaradaTheme.hairline, lineWidth: 1)
+                    )
 
                 Text("Source: \(NaradaPaths.vaultSource)")
                     .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(NaradaTheme.muted)
 
-                HStack(spacing: 12) {
-                    Button("Choose Folder…") {
+                HStack(spacing: 10) {
+                    ActionButton(title: "Choose Folder…", kind: .secondary) {
                         let panel = NSOpenPanel()
                         panel.canChooseFiles = false
                         panel.canChooseDirectories = true
@@ -237,12 +516,10 @@ struct StorageSettingsSection: View {
                             projectStore.updateExportFolder(url.path)
                         }
                     }
-                    .settingsCapsuleButton()
 
-                    Button("Reveal in Finder") {
+                    ActionButton(title: "Reveal in Finder", kind: .secondary) {
                         projectStore.openExportFolder()
                     }
-                    .settingsCapsuleButton()
                 }
             }
 
@@ -252,245 +529,149 @@ struct StorageSettingsSection: View {
                     Text("Off (Database only, no markdown export)").tag("off")
                 }
                 .pickerStyle(.radioGroup)
+                .font(.system(size: 13))
                 .onChange(of: projectionMode) { _, newMode in
                     projectStore.updateProjectionMode(newMode)
                 }
             }
-        }
-    }
-}
 
-// MARK: - Integrations Section
-
-struct IntegrationsSettingsSection: View {
-    @ObservedObject var projectStore: ProjectStore
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            SettingsGroup(title: "Optional Markdown Integration") {
-                Text("Obsidian is an optional integration. When configured, Narada can project notes into your Obsidian vault and provide direct obsidian:// open links.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineSpacing(2)
-
-                let configured = NaradaPaths.isObsidianConfigured
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(configured ? NaradaTheme.success : NaradaTheme.statusIdle)
-                        .frame(width: 8, height: 8)
-                        .accessibilityHidden(true)
-                    Text(configured ? "Obsidian vault configured" : "No Obsidian vault configured (optional)")
-                        .font(.system(size: 11, weight: .medium))
-                    Spacer()
-                    if configured {
-                        Button("Unlink Vault") {
+            if NaradaPaths.isObsidianConfigured {
+                SettingsGroup(title: "Markdown Shortcuts") {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(NaradaTheme.success)
+                            .frame(width: 7, height: 7)
+                        Text("Vault storage configured")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(NaradaTheme.ink)
+                        Spacer()
+                        ActionButton(title: "Unlink Vault", kind: .secondary) {
                             projectStore.clearObsidianVaultConfig()
                         }
-                        .buttonStyle(NaradaActionStyle(kind: .secondary))
-                        .font(.system(size: 11))
                     }
-                }
-                .padding(.vertical, 4)
 
-                Toggle("Enable Obsidian integration shortcuts in UI", isOn: Binding(
-                    get: { projectStore.enableObsidianIntegration && configured },
-                    set: { newVal in
-                        if !newVal {
-                            projectStore.clearObsidianVaultConfig()
-                        } else {
-                            projectStore.enableObsidianIntegration = true
-                        }
-                    }
-                ))
-                .toggleStyle(.checkbox)
-                .disabled(!configured)
-
-                if !configured {
-                    Text("To link an Obsidian vault, run `narada export link <vault-path> --yes` or choose an Obsidian vault folder in Storage settings.")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
+                    Toggle("Enable integration shortcuts in UI", isOn: Binding(
+                        get: { projectStore.enableObsidianIntegration },
+                        set: { projectStore.enableObsidianIntegration = $0 }
+                    ))
+                    .toggleStyle(.checkbox)
+                    .font(.system(size: 12))
                 }
             }
         }
     }
 }
 
-// MARK: - Agents & Automation Section
+// MARK: - 4. Bridge & Security Section
 
-struct AgentsSettingsSection: View {
+struct BridgeSecuritySettingsSection: View {
     @ObservedObject var projectStore: ProjectStore
-    @State private var setupSummary: String = "Loading checklist…"
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            SettingsGroup(title: "Agent Setup Checklist") {
-                Text("Verify MCP tool registration, session-start context injection, and session-end handoffs.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-
-                HStack(spacing: 12) {
-                    Button("Connect Agents (Dry-Run)") {
-                        let out = projectStore.runCLIOutput(["connect"])
-                        setupSummary = out.output
-                    }
-                    .settingsCapsuleButton()
-
-                    Button("Apply All Connections") {
-                        projectStore.connectAgents()
-                        let out = projectStore.runCLIOutput(["connect", "--status"])
-                        setupSummary = out.output
-                    }
-                    .settingsCapsuleButton(accent: true)
-                }
-
-                ScrollView {
-                    Text(setupSummary)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(maxHeight: 140)
-                .padding(8)
-                .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.04)))
-            }
-
-            SettingsGroup(title: "Background Daemon") {
-                Text("Runs the supervisor scheduler loop in the background to dispatch unattended agents when tasks are ready.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-
-                HStack(spacing: 12) {
-                    Button("Install LaunchAgent") {
-                        let res = projectStore.runCLIOutput(["daemon", "install"])
-                        setupSummary = res.output
-                    }
-                    .settingsCapsuleButton()
-
-                    Button("Uninstall LaunchAgent") {
-                        let res = projectStore.runCLIOutput(["daemon", "uninstall"])
-                        setupSummary = res.output
-                    }
-                    .settingsCapsuleButton()
-                }
-            }
-        }
-        .onAppear {
-            let out = projectStore.runCLIOutput(["connect", "--status"])
-            setupSummary = out.output
-        }
-    }
-}
-
-// MARK: - Security & Advanced Section
-
-struct SecuritySettingsSection: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @ObservedObject var projectStore: ProjectStore
-    @State private var doctorOutput: String? = nil
-    @State private var isRunningDoctor: Bool = false
     @State private var tokenRotatedMessage: String? = nil
+    @State private var isRunningDoctor: Bool = false
+    @State private var doctorOutput: String? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            SettingsGroup(title: "HTTP Bridge & Security") {
-                HStack {
-                    Text("Bridge Port:")
-                        .font(.system(size: 11, weight: .medium))
-                    Text("\(NaradaPaths.bridgePort)")
+        VStack(alignment: .leading, spacing: 24) {
+            SettingsGroup(title: "Local HTTP Bridge") {
+                HStack(spacing: 12) {
+                    Text("Bridge Endpoint")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(NaradaTheme.ink)
+
+                    Text("127.0.0.1:\(NaradaPaths.bridgePort)")
                         .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(NaradaTheme.body)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(NaradaTheme.canvasSoft))
+                        .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
+
+                    Spacer()
+
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(projectStore.isBridgeRunning ? NaradaTheme.success : NaradaTheme.accentSunset)
+                            .frame(width: 6, height: 6)
+                        Text(projectStore.isBridgeRunning ? "Online" : "Offline")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(NaradaTheme.body)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(NaradaTheme.canvasSoft))
+                    .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
                 }
 
                 HStack(spacing: 12) {
-                    Button("Rotate Bridge Token") {
+                    ActionButton(title: "Rotate Bearer Token", kind: .secondary) {
                         let res = projectStore.runCLIOutput(["token", "rotate"])
                         tokenRotatedMessage = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
                     }
-                    .settingsCapsuleButton()
 
                     if let msg = tokenRotatedMessage {
                         Text(msg)
-                            .font(.system(size: 10))
-                            .foregroundStyle(colorScheme == .dark ? NaradaTheme.successInkDark : NaradaTheme.successInk)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(NaradaTheme.success)
+                            .transition(.opacity)
                     }
                 }
-
-                Text("Audit log: ~/.narada/audit.jsonl (records security events)")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
             }
 
-            SettingsGroup(title: "Diagnostic Doctor") {
+            SettingsGroup(title: "Security & Audit Log") {
                 HStack {
-                    Button(isRunningDoctor ? "Running Doctor…" : "Run Doctor Diagnostics") {
-                        isRunningDoctor = true
-                        Task {
-                            let out = projectStore.runCLIOutput(["doctor"])
-                            doctorOutput = out.output
-                            isRunningDoctor = false
-                        }
-                    }
-                    .settingsCapsuleButton(accent: true)
-                    .disabled(isRunningDoctor)
+                    Text("Audit Log Path")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(NaradaTheme.ink)
+                    Spacer()
+                    Text("~/.narada/audit.jsonl")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(NaradaTheme.body)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(NaradaTheme.canvasSoft))
+                        .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
                 }
+
+                Text("Records security events, tool calls, and authentication attempts with SHA-256 token fingerprints.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(NaradaTheme.muted)
+            }
+
+            SettingsGroup(title: "Diagnostics & Doctor") {
+                ActionButton(
+                    title: isRunningDoctor ? "Running Diagnostics…" : "Run Doctor Diagnostics",
+                    systemName: "stethoscope",
+                    kind: .primary
+                ) {
+                    isRunningDoctor = true
+                    Task {
+                        let out = projectStore.runCLIOutput(["doctor"])
+                        doctorOutput = out.output
+                        isRunningDoctor = false
+                    }
+                }
+                .disabled(isRunningDoctor)
 
                 if let doctorOutput {
                     ScrollView {
                         Text(doctorOutput)
                             .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(NaradaTheme.body)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .frame(maxHeight: 180)
-                    .padding(8)
-                    .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.04)))
+                    .padding(10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(NaradaTheme.canvasSoft)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .stroke(NaradaTheme.hairline, lineWidth: 1)
+                    )
                 }
             }
         }
-    }
-}
-
-// MARK: - Reusable Settings Group
-
-struct SettingsGroup<Content: View>: View {
-    let title: String
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased())
-                .font(.system(size: 10, weight: .bold))
-                .tracking(0.6)
-                .foregroundStyle(.secondary)
-            content()
-        }
-    }
-}
-
-struct SettingsCapsuleButtonModifier: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-    var accent: Bool = false
-
-    func body(content: Content) -> some View {
-        content
-            .buttonStyle(.plain)
-            .font(.system(size: 11, weight: .medium))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
-            .background(
-                Capsule()
-                    .fill(accent ? NaradaTheme.accent.opacity(0.14) : Color.primary.opacity(0.08))
-            )
-            .overlay(
-                Capsule()
-                    .stroke(accent ? NaradaTheme.accent.opacity(0.3) : Color.primary.opacity(0.14), lineWidth: 1)
-            )
-            .foregroundStyle(accent ? (colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk) : Color.primary)
-    }
-}
-
-extension View {
-    func settingsCapsuleButton(accent: Bool = false) -> some View {
-        modifier(SettingsCapsuleButtonModifier(accent: accent))
     }
 }

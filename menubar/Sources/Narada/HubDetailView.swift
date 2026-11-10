@@ -14,10 +14,12 @@ struct HubDetail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // Header: Project title (18pt medium, -0.4 tracking) + Options + Connection Pill
             HStack(alignment: .center, spacing: 10) {
                 Text(hubStore.selectedProject ?? "No project selected")
-                    .font(.system(size: 15, weight: .semibold))
-                    .tracking(-0.2)
+                    .font(.system(size: 18, weight: .medium))
+                    .tracking(-0.4)
+                    .foregroundStyle(NaradaTheme.ink)
 
                 if let project = currentProject {
                     Menu {
@@ -42,7 +44,7 @@ struct HubDetail: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                             .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(NaradaTheme.muted)
                     }
                     .menuStyle(.borderlessButton)
                     .fixedSize()
@@ -62,7 +64,7 @@ struct HubDetail: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
-            .padding(.bottom, 6)
+            .padding(.bottom, 8)
             .alert("Archive '\(hubStore.selectedProject ?? "")'?", isPresented: $isShowingArchiveAlert) {
                 Button("Archive Project", role: .destructive) {
                     if let project = currentProject {
@@ -79,22 +81,22 @@ struct HubDetail: View {
                 HStack(alignment: .center, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 11))
-                        .foregroundStyle(NaradaTheme.planning)
+                        .foregroundStyle(NaradaTheme.accentSunset)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(projectionIssue.title)
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color.primary)
+                            .foregroundStyle(NaradaTheme.ink)
                             .lineLimit(1)
                         if let ev = projectionIssue.evidence, !ev.isEmpty {
                             Text(ev)
                                 .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(NaradaTheme.muted)
                                 .lineLimit(1)
                         }
                     }
                     Spacer(minLength: 4)
                     Button("View Issues") {
-                        withAnimation(Motion.animation(.state)) {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
                             hubStore.selectedTab = .attention
                         }
                     }
@@ -103,21 +105,28 @@ struct HubDetail: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(
-                    RoundedRectangle(cornerRadius: NaradaTheme.radiusMd)
-                        .fill(NaradaTheme.planning.opacity(0.12))
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(NaradaTheme.accentSunset.opacity(0.12))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(NaradaTheme.accentSunset.opacity(0.35), lineWidth: 1)
                 )
                 .padding(.horizontal, 16)
                 .padding(.bottom, 6)
             }
 
+            // Tab Bar: Activity & Attention
             HubTabBar(selectedTab: $hubStore.selectedTab, hubStore: hubStore)
 
-            Divider()
+            Rectangle()
+                .fill(NaradaTheme.hairline)
+                .frame(height: 1)
 
             Group {
                 if hubStore.isLoading {
                     StateView(state: .loadingSkeleton)
-                } else if hubStore.lastError != nil, hubStore.selectedTab != .system {
+                } else if hubStore.lastError != nil {
                     StateView(
                         state: hubStore.lastErrorIsAuth ? .bridgeAuthFailed : .bridgeDown
                     ) {
@@ -137,13 +146,11 @@ struct HubDetail: View {
                         ActivityTab(hubStore: hubStore, projectStore: projectStore)
                     case .attention:
                         AttentionTab(hubStore: hubStore)
-                    case .system:
-                        SystemTab(hubStore: hubStore, projectStore: projectStore)
                     }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .animation(Motion.animation(.state), value: hubStore.selectedTab)
+            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: hubStore.selectedTab)
         }
         .task(id: hubStore.selectedProject) {
             await hubStore.refreshAll()
@@ -152,7 +159,6 @@ struct HubDetail: View {
 }
 
 struct ConnectionPill: View {
-    @Environment(\.colorScheme) private var colorScheme
     let status: HubConnectionStatus
     var onStartBridge: (() -> Void)? = nil
 
@@ -164,7 +170,7 @@ struct ConnectionPill: View {
                 .accessibilityHidden(true)
             Text(status.label)
                 .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(NaradaTheme.body)
 
             if case .down = status, let onStart = onStartBridge {
                 Button("Start Bridge") {
@@ -172,20 +178,20 @@ struct ConnectionPill: View {
                 }
                 .font(.system(size: 10, weight: .semibold))
                 .buttonStyle(.plain)
-                .foregroundStyle(colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk)
+                .foregroundStyle(NaradaTheme.accentSunset)
                 .padding(.leading, 2)
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
         .background(
-            RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
-                .fill(status.color.opacity(0.10))
+            Capsule()
+                .fill(NaradaTheme.canvasSoft)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
-                .stroke(status.color.opacity(0.20), lineWidth: 1)
+            Capsule()
+                .stroke(NaradaTheme.hairline, lineWidth: 1)
         )
-        .animation(Motion.animation(.state), value: status)
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: status)
     }
 }

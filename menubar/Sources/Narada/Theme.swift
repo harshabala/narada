@@ -1,37 +1,51 @@
 import AppKit
 import SwiftUI
 
-// Narada design tokens: warm ink on parchment-dark surfaces, cinnabar for live/action.
-// Operate mode — scan, copy, open in Obsidian. System type. No Cursor branding.
+// Narada design tokens: x.ai inspired strict dark canvas, white pills, hairline borders, and cosmic accents.
+// Apple Design refinement: fluid springs, crisp contrast, pure dark surfaces, no drop shadows.
 
 enum NaradaTheme {
-    static let accent = Color(hex: 0xC24A3A)
-    static let accentPressed = Color(hex: 0xA63D31)
-    static let success = Color(hex: 0x3F7A64)
-    static let blocked = Color(hex: 0xC23B3B)
-    static let review = Color(hex: 0x6B6FA8)
-    static let planning = Color(hex: 0xC08A4A)
-    static let warning = planning
-    static let info = review
+    // x.ai Palette Tokens
+    static let canvas = Color(hex: 0x0A0A0A)
+    static let canvasSoft = Color(hex: 0x1A1C20)
+    static let canvasCard = Color(hex: 0x16171A)
+    static let hairline = Color(hex: 0x212327)
+    static let ink = Color(hex: 0xFFFFFF)
+    static let body = Color(hex: 0xDADBDF)
+    static let muted = Color(hex: 0x7D8187)
+    static let accentSunset = Color(hex: 0xFF7A17)
+    static let accentDusk = Color(hex: 0x7C3AED)
+    static let success = Color(hex: 0x3FB950)
+    static let danger = Color(hex: 0xEF4444)
 
-    // Light mode inks (≥ 4.5:1 on #F7F1EA)
-    static let planningInk = Color(hex: 0x7A4E20)     // 6.37:1
-    static let reviewInk = Color(hex: 0x4A4E7A)       // 7.03:1
-    static let accentInk = Color(hex: 0x9B3A2E)       // 6.16:1
-    static let successInk = Color(hex: 0x2F5C4C)      // 6.79:1
-    static let blockedInk = Color(hex: 0x8F2E2E)      // 7.21:1
+    // Aliases and Compatibility Tokens
+    static let accent = accentSunset
+    static let accentPressed = Color(hex: 0xE0670F)
+    static let blocked = danger
+    static let review = accentDusk
+    static let planning = accentSunset
+    static let warning = accentSunset
+    static let info = accentDusk
 
-    // Dark mode inks (≥ 4.5:1 on #1C1814)
-    static let planningInkDark = Color(hex: 0xD4A056) // 7.53:1
-    static let reviewInkDark = Color(hex: 0x9498CC)   // 6.40:1
-    static let accentInkDark = Color(hex: 0xD95A4A)   // 4.63:1
-    static let successInkDark = Color(hex: 0x5EAA8A)  // 6.38:1
-    static let blockedInkDark = Color(hex: 0xD95D5D)  // 4.77:1
-    static let parchmentDark = Color(hex: 0x1C1814)
-    static let paper = Color(hex: 0xF7F1EA)
-    static let darkInk = Color(hex: 0xF4EDE4)
-    static let lightInk = Color(hex: 0x1C1814)
-    static let obsidian = Color(hex: 0x7C5CDB)
+    static let planningInk = accentSunset
+    static let reviewInk = accentDusk
+    static let accentInk = accentSunset
+    static let successInk = success
+    static let blockedInk = danger
+
+    static let planningInkDark = accentSunset
+    static let reviewInkDark = Color(hex: 0xC4B5FD)
+    static let accentInkDark = accentSunset
+    static let successInkDark = success
+    static let blockedInkDark = danger
+
+    static let parchmentDark = canvas
+    static let paper = canvasCard
+    static let darkInk = ink
+    static let lightInk = ink
+    static let obsidian = accentDusk
+
+    // Dimensions
     static let popoverWidth: CGFloat = 420
     static let popoverHeight: CGFloat = 600
     static let buttonHeight: CGFloat = 28
@@ -44,7 +58,7 @@ enum NaradaTheme {
     static let statusBlocked = blocked
     static let statusReview = review
     static let statusPlanning = planning
-    static let statusIdle = Color.secondary
+    static let statusIdle = muted
 
     // Spacing Tokens
     static let spaceXs: CGFloat = 4
@@ -55,43 +69,41 @@ enum NaradaTheme {
     // Radii Tokens
     static let radiusSm: CGFloat = 4
     static let radiusMd: CGFloat = 8
-    static let radiusPill: CGFloat = 999
+    static let radiusCard: CGFloat = 8
+    static let radiusPill: CGFloat = 9999
 
     // NSColor bridges
-    static let nsAccent = NSColor(srgbRed: 0xC2 / 255.0, green: 0x4A / 255.0, blue: 0x3A / 255.0, alpha: 1.0)
-    static let nsPaper = NSColor(srgbRed: 0xF7 / 255.0, green: 0xF1 / 255.0, blue: 0xEA / 255.0, alpha: 1.0)
-    static let nsParchmentDark = NSColor(srgbRed: 0x1C / 255.0, green: 0x18 / 255.0, blue: 0x14 / 255.0, alpha: 1.0)
+    static let nsCanvas = NSColor(srgbRed: 0x0A / 255.0, green: 0x0A / 255.0, blue: 0x0A / 255.0, alpha: 1.0)
+    static let nsHairline = NSColor(srgbRed: 0x21 / 255.0, green: 0x23 / 255.0, blue: 0x27 / 255.0, alpha: 1.0)
+    static let nsAccent = NSColor(srgbRed: 0xFF / 255.0, green: 0x7A / 255.0, blue: 0x17 / 255.0, alpha: 1.0)
+    static let nsPaper = nsCanvas
+    static let nsParchmentDark = nsCanvas
 
-    static func statusInk(for status: ProjectStatus, colorScheme: ColorScheme) -> Color {
-        let isDark = colorScheme == .dark
+    static func statusInk(for status: ProjectStatus, colorScheme: ColorScheme? = nil) -> Color {
         switch status {
-        case .blocked: return isDark ? blockedInkDark : blockedInk
-        case .needsReview: return isDark ? reviewInkDark : reviewInk
-        case .inProgress: return isDark ? accentInkDark : accentInk
-        case .completed: return isDark ? successInkDark : successInk
-        case .planning: return isDark ? planningInkDark : planningInk
-        case .unknown: return Color.secondary
+        case .blocked: return danger
+        case .needsReview: return Color(hex: 0xC4B5FD)
+        case .inProgress: return success
+        case .completed: return success
+        case .planning: return accentSunset
+        case .unknown: return muted
         }
     }
 }
 
 enum NaradaAppearance: String, CaseIterable, Identifiable {
-    case system, light, dark, parchment
+    case dark, system, light, parchment
     var id: String { rawValue }
     var label: String {
         switch self {
+        case .dark: return "Dark"
         case .system: return "System"
         case .light: return "Light"
-        case .dark: return "Dark"
-        case .parchment: return "Parchment"
+        case .parchment: return "Dark"
         }
     }
     var colorScheme: ColorScheme? {
-        switch self {
-        case .system: return nil
-        case .light, .parchment: return .light
-        case .dark: return .dark
-        }
+        return .dark
     }
 }
 
