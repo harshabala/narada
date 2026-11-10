@@ -27,6 +27,7 @@ struct DiffPreviewView: View {
                         .font(.system(size: 9, weight: .bold))
                     Text(isExpanded ? "Hide Diff" : "Show Diff Preview (\(totalCount) lines)")
                         .font(.system(size: 10, weight: .semibold))
+                        .monospacedDigit()
                     Spacer()
                 }
                 .foregroundStyle(.secondary)
@@ -213,7 +214,11 @@ struct AttentionTab: View {
         let open = hubStore.issues.filter { $0.status == "open" }
 
         if pending.isEmpty && open.isEmpty {
-            StateView(state: .allClear(lastActivity: lastActivityText))
+            StateView(state: .allClear(lastActivity: lastActivityText), onPrimaryAction: {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                    hubStore.selectedTab = .activity
+                }
+            })
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -226,6 +231,7 @@ struct AttentionTab: View {
                                     .foregroundStyle(NaradaTheme.accent)
                                 Text("Pending Approvals (\(pending.count))")
                                     .font(.system(size: 13, weight: .semibold))
+                                    .monospacedDigit()
                                 Spacer()
                             }
                             .padding(.horizontal, 16)
@@ -250,6 +256,7 @@ struct AttentionTab: View {
                                     .foregroundStyle(NaradaTheme.planning)
                                 Text("Open Issues (\(open.count))")
                                     .font(.system(size: 13, weight: .semibold))
+                                    .monospacedDigit()
                                 Spacer()
                             }
                             .padding(.horizontal, 16)
@@ -271,7 +278,7 @@ struct IssuesTab: View {
 
     var body: some View {
         if issues.isEmpty {
-            StateView(state: .noIssues)
+            StateView(state: .noIssues, onPrimaryAction: {})
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -324,7 +331,11 @@ struct ApprovalsTab: View {
 
     var body: some View {
         if hubStore.approvals.isEmpty {
-            StateView(state: .allClear(lastActivity: lastActivityText))
+            StateView(state: .allClear(lastActivity: lastActivityText), onPrimaryAction: {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                    hubStore.selectedTab = .activity
+                }
+            })
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {

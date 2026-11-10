@@ -1,13 +1,17 @@
 import AppKit
 import SwiftUI
 
-enum AppSettingsTab: String, CaseIterable, Identifiable {
+enum AppSettingsTab: String, CaseIterable, Identifiable, Equatable {
     case general = "General"
     case agents = "Coding Agents"
     case storage = "Storage & Vault"
     case security = "Bridge & Security"
 
     var id: String { rawValue }
+
+    static func == (lhs: AppSettingsTab, rhs: AppSettingsTab) -> Bool {
+        lhs.rawValue == rhs.rawValue
+    }
 
     var icon: String {
         switch self {
@@ -73,8 +77,8 @@ struct SettingsRootView: View {
         VStack(spacing: 0) {
             // Pill-based Tab Bar at the top
             HStack(spacing: 6) {
-                ForEach(AppSettingsTab.allCases) { tab in
-                    let selected = tabState.current == tab
+                ForEach(AppSettingsTab.allCases, id: \.self) { tab in
+                    let selected = (tabState.current == tab)
                     Button {
                         withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
                             tabState.current = tab
@@ -83,6 +87,7 @@ struct SettingsRootView: View {
                         HStack(spacing: 6) {
                             Image(systemName: tab.icon)
                                 .font(.system(size: 11, weight: selected ? .semibold : .medium))
+                                .offset(y: -0.5)
                             Text(tab.rawValue)
                                 .font(.system(size: 11, weight: selected ? .semibold : .medium))
                         }
@@ -101,7 +106,7 @@ struct SettingsRootView: View {
                         )
                         .foregroundStyle(selected ? NaradaTheme.ink : NaradaTheme.muted)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TactileButtonStyle(scale: 0.97))
                     .accessibilityAddTraits(selected ? [.isSelected] : [])
                 }
             }

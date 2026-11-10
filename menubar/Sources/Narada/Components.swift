@@ -176,6 +176,7 @@ struct AttentionBadge: View {
         if count > 0 {
             Text("\(count)")
                 .font(.system(size: 10, weight: .semibold))
+                .monospacedDigit()
                 .foregroundStyle(.white)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1.5)
@@ -200,12 +201,32 @@ struct MetricChip: View {
                 .foregroundStyle(NaradaTheme.muted)
             Text(value)
                 .font(.system(size: 10, weight: .semibold))
+                .monospacedDigit()
                 .foregroundStyle(tint ?? NaradaTheme.body)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(Capsule().fill(NaradaTheme.canvasSoft))
         .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
+    }
+}
+
+struct FilterPillStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        configuration.label
+            .scaleEffect(pressed ? 0.97 : 1.0)
+            .animation(.spring(response: 0.18, dampingFraction: 0.7), value: pressed)
+    }
+}
+
+struct TactileButtonStyle: ButtonStyle {
+    var scale: CGFloat = 0.97
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1.0)
+            .animation(.spring(response: 0.18, dampingFraction: 0.7), value: configuration.isPressed)
     }
 }
 
@@ -243,13 +264,13 @@ struct FilterPill: View {
                     )
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FilterPillStyle())
         .focusable()
         .focused($isFocused)
         .naradaFocusRing(isFocused: isFocused, cornerRadius: 14)
         .onHover { isHovered = $0 }
         .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isSelected)
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isHovered)
+        .animation(.easeOut(duration: 0.1), value: isHovered)
     }
 }
 
@@ -296,6 +317,7 @@ struct ActionButton: View {
                     Image(systemName: systemName)
                         .font(.system(size: 11, weight: .semibold))
                         .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
+                        .offset(y: -0.5) // Optical cap-height alignment
                 }
                 Text(title)
                     .font(.system(size: 11, weight: .medium))
@@ -329,9 +351,9 @@ struct NaradaActionStyle: ButtonStyle {
             )
             .scaleEffect((pressed && isEnabled) ? 0.97 : 1.0)
             .opacity(!isEnabled ? 0.45 : 1.0)
-            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: pressed)
-            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isFocused)
-            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isEnabled)
+            .animation(.spring(response: 0.18, dampingFraction: 0.7), value: pressed)
+            .animation(.easeOut(duration: 0.1), value: isFocused)
+            .animation(.easeOut(duration: 0.1), value: isEnabled)
     }
 
     private func foregroundColor(pressed: Bool) -> Color {
@@ -378,6 +400,16 @@ struct NaradaActionStyle: ButtonStyle {
     }
 }
 
+struct IconButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        configuration.label
+            .scaleEffect((pressed && isEnabled) ? 0.95 : 1.0)
+            .animation(.spring(response: 0.18, dampingFraction: 0.7), value: pressed)
+    }
+}
+
 struct IconButton: View {
     let systemName: String
     var help: String?
@@ -409,14 +441,14 @@ struct IconButton: View {
                         )
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IconButtonStyle())
         .focusable()
         .focused($isFocused)
         .help(help ?? systemName)
         .accessibilityLabel(help ?? systemName)
         .accessibilityAddTraits(.isButton)
         .onHover { isHovered = $0 }
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isFocused)
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isHovered)
+        .animation(.easeOut(duration: 0.1), value: isFocused)
+        .animation(.easeOut(duration: 0.1), value: isHovered)
     }
 }

@@ -24,6 +24,7 @@ struct ProjectCard: View {
             HStack(alignment: .center, spacing: 8) {
                 Text("PROJECT  ·  \(relativeStamp(project.lastUpdated).uppercased())")
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .monospacedDigit()
                     .tracking(1.4)
                     .foregroundStyle(NaradaTheme.muted)
                     .lineLimit(1)
@@ -119,7 +120,7 @@ struct ProjectCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(cardAccessibilityLabel)
         .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isFocused)
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: hovered)
+        .animation(.easeOut(duration: 0.1), value: hovered)
     }
 
     private var cardAccessibilityLabel: String {

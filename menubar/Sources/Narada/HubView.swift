@@ -129,12 +129,52 @@ struct HeaderBar: View {
             .padding(.bottom, store.lastError == nil ? 10 : 6)
 
             if let error = store.lastError {
-                Text(error)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(NaradaTheme.danger)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 8)
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(NaradaTheme.accentSunset)
+                        .offset(y: 1.5)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SYSTEM NOTICE")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .tracking(1.0)
+                            .foregroundStyle(NaradaTheme.accentSunset)
+
+                        Text(error)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(NaradaTheme.body)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Button {
+                        store.lastError = nil
+                        store.refresh()
+                    } label: {
+                        Text("Dismiss")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(NaradaTheme.muted)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(NaradaTheme.canvasSoft))
+                            .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(10)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(NaradaTheme.canvasCard)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(NaradaTheme.hairline, lineWidth: 1)
+                )
+                .padding(.horizontal, 14)
+                .padding(.bottom, 8)
             }
         }
     }
@@ -212,7 +252,9 @@ struct EmptyFilter: View {
     var body: some View {
         if filter == .attention {
             let lastActivity = store?.projects.first.map { relativeStamp($0.lastUpdated) }
-            StateView(state: .allClear(lastActivity: lastActivity))
+            StateView(state: .allClear(lastActivity: lastActivity), onPrimaryAction: {
+                store?.selectFilter(.all)
+            })
         } else {
             StateView(state: .noProjectsMatchFilter) {
                 store?.selectFilter(.all)
@@ -232,6 +274,7 @@ struct FooterBar: View {
                 HStack(spacing: 6) {
                     Image(systemName: "folder")
                         .font(.system(size: 11, weight: .semibold))
+                        .offset(y: -0.5)
                     Text("Open folder")
                         .font(.system(size: 11, weight: .medium))
                 }
@@ -241,15 +284,16 @@ struct FooterBar: View {
                 .background(Capsule().fill(folderHovered ? NaradaTheme.canvasSoft : Color.white.opacity(0.04)))
                 .overlay(Capsule().stroke(folderHovered ? Color.white.opacity(0.35) : NaradaTheme.hairline, lineWidth: 1))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FilterPillStyle())
             .help("Reveal project folder in Finder")
             .onHover { folderHovered = $0 }
-            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: folderHovered)
+            .animation(.easeOut(duration: 0.1), value: folderHovered)
 
             if NaradaPaths.isObsidianConfigured {
                 Button(action: store.openVaultInObsidian) {
                     HStack(spacing: 5) {
                         ObsidianShard()
+                            .offset(y: -0.5)
                         Text("Open vault")
                             .font(.system(size: 11, weight: .medium))
                     }
@@ -259,10 +303,10 @@ struct FooterBar: View {
                     .background(Capsule().fill(vaultHovered ? NaradaTheme.canvasSoft : Color.white.opacity(0.04)))
                     .overlay(Capsule().stroke(vaultHovered ? Color.white.opacity(0.35) : NaradaTheme.hairline, lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FilterPillStyle())
                 .help("Open storage in vault viewer")
                 .onHover { vaultHovered = $0 }
-                .animation(.spring(response: 0.32, dampingFraction: 0.86), value: vaultHovered)
+                .animation(.easeOut(duration: 0.1), value: vaultHovered)
             }
 
             Spacer()

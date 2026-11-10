@@ -187,6 +187,7 @@ struct ActivityTab: View {
                         HStack {
                             Text("Active Claims (\(activeClaims.count))")
                                 .font(.system(size: 12, weight: .semibold))
+                                .monospacedDigit()
                                 .foregroundStyle(activeClaims.isEmpty ? Color.secondary : Color.primary)
 
                             Spacer()
@@ -287,6 +288,7 @@ struct ActivityTab: View {
                             Spacer()
                             Text("\(hubStore.events.count) events")
                                 .font(.system(size: 10))
+                                .monospacedDigit()
                                 .foregroundStyle(.secondary)
                         }
                         .padding(.horizontal, 16)
@@ -451,6 +453,7 @@ struct ClaimsTab: View {
             HStack {
                 Text("Tasks (\(hubStore.tasks.count))")
                     .font(.system(size: 13, weight: .semibold))
+                    .monospacedDigit()
                 Spacer()
                 Button {
                     withAnimation(Motion.animation(.state)) {
@@ -649,6 +652,7 @@ struct DispatchHistorySection: View {
             HStack {
                 Text("RECENT DISPATCHES (LAST \(hubStore.dispatchHistory.count))")
                     .font(.system(size: 9, weight: .bold))
+                    .monospacedDigit()
                     .tracking(0.5)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -672,6 +676,7 @@ struct DispatchHistorySection: View {
                         .font(.system(size: 10, weight: .medium))
                     Text(String(format: "%.1fs", item.durationSeconds))
                         .font(.system(size: 9, design: .monospaced))
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
                     Text(item.summary)
                         .font(.system(size: 10))
@@ -681,6 +686,7 @@ struct DispatchHistorySection: View {
                     Spacer()
                     Text(relativeStamp(item.startedAt))
                         .font(.system(size: 9))
+                        .monospacedDigit()
                         .foregroundStyle(.tertiary)
                 }
                 .padding(.vertical, 1)

@@ -120,7 +120,9 @@ enum NaradaEmptyState: Equatable {
             return "Log a test event"
         case .noTasks(let hasGoal):
             return hasGoal ? nil : "Add task"
-        case .noIssues, .noAuditEntries:
+        case .noIssues:
+            return nil
+        case .noAuditEntries:
             return nil
         case .noGoalCheckSet:
             return "Set a goal check"
