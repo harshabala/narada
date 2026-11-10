@@ -197,63 +197,65 @@ struct StateView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        Group {
             if case .loadingSkeleton = state {
                 SkeletonRowsView()
             } else {
-                HStack(spacing: 8) {
-                    Image(systemName: state.symbol)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(symbolColor)
-                    Text(state.sentence)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Image(systemName: state.symbol)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(symbolColor)
+                        Text(state.sentence)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
-                if !state.checklistSteps.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(state.checklistSteps) { step in
-                            HStack(spacing: 8) {
-                                Image(systemName: step.completed ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(step.completed ? NaradaTheme.success : Color.secondary)
-                                Text(step.title)
-                                    .font(.system(size: 12, weight: step.completed ? .regular : .medium))
-                                    .foregroundStyle(step.completed ? .secondary : .primary)
-                                Spacer(minLength: 8)
-                                if !step.completed {
-                                    Button(action: {
-                                        if let onStepAction {
-                                            onStepAction(step.id)
-                                        } else {
-                                            onPrimaryAction?()
+                    if !state.checklistSteps.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(state.checklistSteps) { step in
+                                HStack(spacing: 8) {
+                                    Image(systemName: step.completed ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(step.completed ? NaradaTheme.success : Color.secondary)
+                                    Text(step.title)
+                                        .font(.system(size: 12, weight: step.completed ? .regular : .medium))
+                                        .foregroundStyle(step.completed ? .secondary : .primary)
+                                    Spacer(minLength: 8)
+                                    if !step.completed {
+                                        Button(action: {
+                                            if let onStepAction {
+                                                onStepAction(step.id)
+                                            } else {
+                                                onPrimaryAction?()
+                                            }
+                                        }) {
+                                            Text(step.actionTitle)
+                                                .font(.system(size: 11, weight: .medium))
+                                                .padding(.horizontal, 12)
+                                                .padding(.vertical, 5)
                                         }
-                                    }) {
-                                        Text(step.actionTitle)
-                                            .font(.system(size: 11, weight: .medium))
-                                            .padding(.horizontal, 12)
-                                            .padding(.vertical, 5)
+                                        .buttonStyle(NaradaActionStyle(kind: .secondary))
                                     }
-                                    .buttonStyle(NaradaActionStyle(kind: .secondary))
                                 }
                             }
                         }
+                        .padding(.top, 4)
+                    } else if let actionTitle = state.primaryActionTitle, let onPrimaryAction {
+                        ActionButton(
+                            title: actionTitle,
+                            systemName: state.symbol,
+                            kind: .secondary,
+                            action: onPrimaryAction
+                        )
+                        .padding(.top, 2)
                     }
-                    .padding(.top, 4)
-                } else if let actionTitle = state.primaryActionTitle, let onPrimaryAction {
-                    ActionButton(
-                        title: actionTitle,
-                        systemName: state.symbol,
-                        kind: .secondary,
-                        action: onPrimaryAction
-                    )
-                    .padding(.top, 2)
                 }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .transition(Motion.transition(.state))
     }
 }
@@ -262,19 +264,42 @@ struct SkeletonRowsView: View {
     var rowCount: Int = 3
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(0..<rowCount, id: \.self) { index in
-                VStack(alignment: .leading, spacing: 5) {
-                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
-                        .fill(Color.primary.opacity(0.08))
-                        .frame(width: index == 0 ? 160 : 120, height: 12)
-                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
-                        .fill(Color.primary.opacity(0.05))
+        VStack(spacing: 12) {
+            ForEach(0..<rowCount, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: 8) {
+                    // Eyebrow bone
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(NaradaTheme.canvasSoft)
+                        .frame(width: 80, height: 8)
+                        .shimmer()
+                    // Title bone
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(NaradaTheme.canvasSoft)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 10)
+                        .frame(height: 14)
+                        .shimmer()
+                    // Subtitle bone
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(NaradaTheme.canvasSoft)
+                        .frame(width: 200, height: 11)
+                        .shimmer()
+                    // Button row bones
+                    HStack(spacing: 8) {
+                        Capsule().fill(NaradaTheme.canvasSoft).frame(width: 90, height: 26).shimmer()
+                        Capsule().fill(NaradaTheme.canvasSoft).frame(width: 110, height: 26).shimmer()
+                    }
                 }
+                .padding(14)
+                .background(NaradaTheme.canvasCard)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(NaradaTheme.hairline, lineWidth: 1)
+                )
             }
         }
+        .padding(.horizontal, 12)
+        .padding(.top, 16)
         .accessibilityLabel("Loading")
     }
 }

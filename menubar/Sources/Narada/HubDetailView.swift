@@ -162,11 +162,14 @@ struct ConnectionPill: View {
     let status: HubConnectionStatus
     var onStartBridge: (() -> Void)? = nil
 
+    private var isLive: Bool {
+        if case .live = status { return true }
+        return false
+    }
+
     var body: some View {
         HStack(spacing: 5) {
-            Circle()
-                .fill(status.color)
-                .frame(width: 6, height: 6)
+            BreathingStatusDot(color: status.color, isLive: isLive)
                 .accessibilityHidden(true)
             Text(status.label)
                 .font(.system(size: 10, weight: .medium))

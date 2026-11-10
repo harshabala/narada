@@ -272,6 +272,10 @@ struct ActionButtonGroup: View {
     let primaryAction: CardPrimaryAction
     @ObservedObject var store: ProjectStore
 
+    @State private var dispatchRippleScale: CGFloat = 0.6
+    @State private var dispatchRippleOpacity: Double = 0
+    @State private var dispatchRippleID: Int = 0
+
     private var copiedContext: Bool {
         store.copiedFeedbackId == "context-\(project.id)"
     }
@@ -333,7 +337,7 @@ struct ActionButtonGroup: View {
 
             ActionButton(
                 title: copiedContext ? "Copied" : "Copy context",
-                systemName: copiedContext ? "checkmark" : "doc.on.doc",
+                systemName: copiedContext ? "checkmark.circle.fill" : "doc.on.doc.fill",
                 kind: .secondary
             ) {
                 store.copyContext(for: project)
@@ -346,13 +350,32 @@ struct ActionButtonGroup: View {
                 systemName: "play.fill",
                 kind: .secondary
             ) {
+                if !Motion.reduce {
+                    dispatchRippleID += 1
+                    dispatchRippleScale = 0.6
+                    dispatchRippleOpacity = 0.6
+                    withAnimation(.easeOut(duration: 0.45)) {
+                        dispatchRippleScale = 1.6
+                        dispatchRippleOpacity = 0
+                    }
+                }
                 store.dispatch(project: project, executor: project.handoffTarget)
             }
+            .overlay(
+                Group {
+                    if !Motion.reduce {
+                        Capsule()
+                            .stroke(NaradaTheme.accentSunset.opacity(dispatchRippleOpacity), lineWidth: 1.5)
+                            .scaleEffect(dispatchRippleScale)
+                            .id(dispatchRippleID)
+                    }
+                }
+            )
             .help("Dispatch the next supervisor cycle for \(project.name)")
 
             ActionButton(
                 title: copiedContext ? "Copied" : "Copy context",
-                systemName: copiedContext ? "checkmark" : "doc.on.doc",
+                systemName: copiedContext ? "checkmark.circle.fill" : "doc.on.doc.fill",
                 kind: .secondary
             ) {
                 store.copyContext(for: project)

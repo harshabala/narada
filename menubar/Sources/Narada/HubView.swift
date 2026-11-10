@@ -85,10 +85,11 @@ struct HeaderBar: View {
 
                 Button(action: store.toggleBridge) {
                     HStack(spacing: 5) {
-                        Circle()
-                            .fill(store.isBridgeRunning ? NaradaTheme.success : NaradaTheme.accentSunset)
-                            .frame(width: 6, height: 6)
-                            .accessibilityHidden(true)
+                        BreathingStatusDot(
+                            color: store.isBridgeRunning ? NaradaTheme.success : NaradaTheme.accentSunset,
+                            isLive: store.isBridgeRunning
+                        )
+                        .accessibilityHidden(true)
                         Text(store.isBridgeRunning ? "Live" : "Bridge off")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(NaradaTheme.body)

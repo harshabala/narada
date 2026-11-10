@@ -187,12 +187,15 @@ struct WelcomeWizardStepContainer: View {
                 switch viewModel.step {
                 case .bridge:
                     BridgeStepView(projectStore: projectStore, viewModel: viewModel)
+                        .id(WelcomeWizardStep.bridge)
                         .transition(stepTransition)
                 case .agents:
                     AgentDiscoveryStepView(viewModel: viewModel, hubStore: hubStore)
+                        .id(WelcomeWizardStep.agents)
                         .transition(stepTransition)
                 case .project:
                     FirstProjectStepView(projectStore: projectStore, viewModel: viewModel)
+                        .id(WelcomeWizardStep.project)
                         .transition(stepTransition)
                 }
             }
@@ -426,14 +429,17 @@ struct BridgeStepView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Text(projectStore.isBridgeRunning
-                     ? "The Narada local daemon is active. It relays agent progress, context handoffs, and tool execution events."
-                     : "The local bridge is currently offline. Start the bridge to enable live event streaming and agent coordination.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 420)
-                    .fixedSize(horizontal: false, vertical: true)
+                TypewriterText(
+                    fullText: projectStore.isBridgeRunning
+                         ? "The Narada local daemon is active. It relays agent progress, context handoffs, and tool execution events."
+                         : "The local bridge is currently offline. Start the bridge to enable live event streaming and agent coordination.",
+                    font: .system(size: 12),
+                    color: NaradaTheme.body,
+                    charDelay: 0.02
+                )
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 420)
+                .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 10) {
                     if projectStore.isBridgeRunning {
@@ -513,9 +519,12 @@ struct AgentDiscoveryStepView: View {
             VStack(spacing: 3) {
                 Text("Detected Coding Agents")
                     .font(.system(size: 14, weight: .semibold))
-                Text("Narada hooks into your CLI agents to track context and coordinate autonomous tasks.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                TypewriterText(
+                    fullText: "Narada hooks into your CLI agents to track context and coordinate autonomous tasks.",
+                    font: .system(size: 11),
+                    color: NaradaTheme.body,
+                    charDelay: 0.02
+                )
             }
             .padding(.top, 4)
 
@@ -668,9 +677,12 @@ struct FirstProjectStepView: View {
             VStack(spacing: 3) {
                 Text("Set Up Your First Project")
                     .font(.system(size: 14, weight: .semibold))
-                Text("Adopt an existing Git repository or create a new project in your local Narada store.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                TypewriterText(
+                    fullText: "Adopt an existing Git repository or create a new project in your local Narada store.",
+                    font: .system(size: 11),
+                    color: NaradaTheme.body,
+                    charDelay: 0.02
+                )
             }
             .padding(.top, 4)
 

@@ -314,10 +314,21 @@ struct ActionButton: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let systemName = systemName, !systemName.isEmpty {
-                    Image(systemName: systemName)
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
-                        .offset(y: -0.5) // Optical cap-height alignment
+                    Group {
+                        if !Motion.reduce {
+                            Image(systemName: systemName)
+                                .font(.system(size: 11, weight: .semibold))
+                                .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
+                                .offset(y: -0.5)
+                                .contentTransition(.symbolEffect(.replace.downUp))
+                                .animation(Motion.animation(.micro), value: systemName)
+                        } else {
+                            Image(systemName: systemName)
+                                .font(.system(size: 11, weight: .semibold))
+                                .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
+                                .offset(y: -0.5)
+                        }
+                    }
                 }
                 Text(title)
                     .font(.system(size: 11, weight: .medium))
@@ -450,5 +461,136 @@ struct IconButton: View {
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.1), value: isFocused)
         .animation(.easeOut(duration: 0.1), value: isHovered)
+    }
+}
+
+// MARK: - Spell 2: Breathing Status Dot
+
+struct BreathingStatusDot: View {
+    let color: Color
+    let isLive: Bool
+    @State private var phase: CGFloat = 0
+
+    var body: some View {
+        ZStack {
+            if isLive && !Motion.reduce {
+                Circle()
+                    .fill(color.opacity(0.25 - phase * 0.22))
+                    .frame(width: 6 + phase * 10, height: 6 + phase * 10)
+            }
+            Circle()
+                .fill(color)
+                .frame(width: 6, height: 6)
+        }
+        .onAppear {
+            guard isLive && !Motion.reduce else { return }
+            withAnimation(.easeOut(duration: 2.0).repeatForever(autoreverses: true)) {
+                phase = 1
+            }
+        }
+        .onChange(of: isLive) { _, newValue in
+            if !newValue {
+                phase = 0
+            } else if !Motion.reduce {
+                withAnimation(.easeOut(duration: 2.0).repeatForever(autoreverses: true)) {
+                    phase = 1
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Spell 3: Shimmer Skeleton
+
+struct Shimmer: ViewModifier {
+    @State private var phase: CGFloat = -1
+
+    func body(content: Content) -> some View {
+        if Motion.reduce {
+            content
+                .redacted(reason: .placeholder)
+        } else {
+            content
+                .overlay(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: Color.white.opacity(0.07), location: 0.5),
+                            .init(color: .clear, location: 1)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .rotationEffect(.degrees(15))
+                    .offset(x: phase * 420)
+                    .onAppear {
+                        withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) {
+                            phase = 2
+                        }
+                    }
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+        }
+    }
+}
+
+extension View {
+    func shimmer() -> some View {
+        modifier(Shimmer())
+    }
+}
+
+// MARK: - Spell 5: Typewriter Text
+
+struct TypewriterText: View {
+    let fullText: String
+    let font: Font
+    let color: Color
+    let charDelay: TimeInterval
+
+    @State private var revealed: Int = 0
+    @State private var timer: Timer?
+
+    init(
+        fullText: String,
+        font: Font = .system(size: 14, weight: .regular),
+        color: Color = NaradaTheme.body,
+        charDelay: TimeInterval = 0.025
+    ) {
+        self.fullText = fullText
+        self.font = font
+        self.color = color
+        self.charDelay = charDelay
+    }
+
+    private var displayText: String {
+        String(fullText.prefix(revealed))
+    }
+
+    var body: some View {
+        Text(displayText)
+            .font(font)
+            .foregroundStyle(color)
+            .onAppear {
+                revealed = 0
+                guard !Motion.reduce else {
+                    revealed = fullText.count
+                    return
+                }
+                timer?.invalidate()
+                timer = Timer.scheduledTimer(withTimeInterval: charDelay, repeats: true) { t in
+                    DispatchQueue.main.async {
+                        if revealed < fullText.count {
+                            revealed += 1
+                        } else {
+                            t.invalidate()
+                        }
+                    }
+                }
+            }
+            .onDisappear {
+                timer?.invalidate()
+                timer = nil
+            }
     }
 }
