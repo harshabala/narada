@@ -689,6 +689,14 @@ final class NaradaLogicTests {
         #expect(abs(NaradaType.windowTitleTracking - NaradaType.windowTitleSize * NaradaType.trackingEm) < 0.0001)
     }
 
+    @Test func testChromeRadiusPopoverIsPill() {
+        #expect(NaradaChrome.shapeRadius(hubChrome: false) == NaradaTheme.radiusPill)
+    }
+
+    @Test func testChromeRadiusHubIsSix() {
+        #expect(NaradaChrome.shapeRadius(hubChrome: true) == 6)
+    }
+
     @Test func testActivityTabViewsHasNoOffScalePointSizes() throws {
         let source = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

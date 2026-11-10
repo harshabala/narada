@@ -92,6 +92,23 @@ enum NaradaTheme {
     }
 }
 
+enum NaradaChrome {
+    static func shapeRadius(hubChrome: Bool) -> CGFloat {
+        hubChrome ? NaradaTheme.radiusChrome : NaradaTheme.radiusPill
+    }
+}
+
+private struct NaradaHubChromeKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var naradaHubChrome: Bool {
+        get { self[NaradaHubChromeKey.self] }
+        set { self[NaradaHubChromeKey.self] = newValue }
+    }
+}
+
 /// Type roles. Hub chrome uses this scale; do not invent one-off sizes.
 /// Dense product UI, body 13, major-second (~1.125) steps: 11 / 12 / 13 / 15.
 enum NaradaType {

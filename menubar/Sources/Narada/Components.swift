@@ -132,8 +132,23 @@ func menubarMarkImage() -> NSImage {
     return image
 }
 
+private struct NaradaChromeShape: Shape {
+    var hubChrome: Bool
+
+    func path(in rect: CGRect) -> Path {
+        if hubChrome {
+            return RoundedRectangle(
+                cornerRadius: NaradaChrome.shapeRadius(hubChrome: true),
+                style: .continuous
+            ).path(in: rect)
+        }
+        return Capsule().path(in: rect)
+    }
+}
+
 struct StatusBadge: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.naradaHubChrome) private var hubChrome
     let status: ProjectStatus
     var attention: Bool = false
 
@@ -151,11 +166,11 @@ struct StatusBadge: View {
         .padding(.horizontal, attention ? 10 : 8)
         .padding(.vertical, attention ? 4 : 3)
         .background(
-            Capsule()
+            NaradaChromeShape(hubChrome: hubChrome)
                 .fill(attention ? NaradaTheme.accentSunset.opacity(0.16) : NaradaTheme.canvasSoft)
         )
         .overlay(
-            Capsule()
+            NaradaChromeShape(hubChrome: hubChrome)
                 .stroke(
                     attention ? NaradaTheme.accentSunset.opacity(0.6) : NaradaTheme.hairline,
                     lineWidth: 1
@@ -170,6 +185,7 @@ struct StatusBadge: View {
 }
 
 struct AttentionBadge: View {
+    @Environment(\.naradaHubChrome) private var hubChrome
     let count: Int
 
     var body: some View {
@@ -180,7 +196,7 @@ struct AttentionBadge: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1.5)
-                .background(Capsule().fill(NaradaTheme.accentSunset))
+                .background(NaradaChromeShape(hubChrome: hubChrome).fill(NaradaTheme.accentSunset))
                 .contentTransition(.numericText())
                 .animation(.spring(response: 0.32, dampingFraction: 0.86), value: count)
                 .accessibilityElement(children: .ignore)
@@ -190,6 +206,7 @@ struct AttentionBadge: View {
 }
 
 struct MetricChip: View {
+    @Environment(\.naradaHubChrome) private var hubChrome
     let label: String
     let value: String
     var tint: Color? = nil
@@ -206,8 +223,8 @@ struct MetricChip: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(Capsule().fill(NaradaTheme.canvasSoft))
-        .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
+        .background(NaradaChromeShape(hubChrome: hubChrome).fill(NaradaTheme.canvasSoft))
+        .overlay(NaradaChromeShape(hubChrome: hubChrome).stroke(NaradaTheme.hairline, lineWidth: 1))
     }
 }
 
@@ -235,6 +252,7 @@ struct FilterPill: View {
     let isSelected: Bool
     var count: Int? = nil
     let action: () -> Void
+    @Environment(\.naradaHubChrome) private var hubChrome
     @FocusState private var isFocused: Bool
     @State private var isHovered = false
 
@@ -253,11 +271,11 @@ struct FilterPill: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background(
-                Capsule()
+                NaradaChromeShape(hubChrome: hubChrome)
                     .fill(isSelected ? NaradaTheme.canvasSoft : (isHovered ? Color.white.opacity(0.04) : Color.clear))
             )
             .overlay(
-                Capsule()
+                NaradaChromeShape(hubChrome: hubChrome)
                     .stroke(
                         isSelected ? Color.white.opacity(0.35) : (isHovered ? NaradaTheme.hairline : Color.clear),
                         lineWidth: 1
@@ -347,17 +365,18 @@ struct NaradaActionStyle: ButtonStyle {
     let kind: ActionKind
     @Environment(\.isEnabled) private var isEnabled: Bool
     @Environment(\.isFocused) private var isFocused: Bool
+    @Environment(\.naradaHubChrome) private var hubChrome
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
         configuration.label
             .foregroundStyle(foregroundColor(pressed: pressed))
             .background(
-                Capsule()
+                NaradaChromeShape(hubChrome: hubChrome)
                     .fill(backgroundColor(pressed: pressed))
             )
             .overlay(
-                Capsule()
+                NaradaChromeShape(hubChrome: hubChrome)
                     .stroke(strokeColor(pressed: pressed), lineWidth: 1)
             )
             .scaleEffect((pressed && isEnabled) ? 0.97 : 1.0)

@@ -795,6 +795,7 @@ struct HubRootView: View {
         .background(NaradaTheme.canvas.ignoresSafeArea())
         .foregroundStyle(NaradaTheme.body)
         .preferredColorScheme(.dark)
+        .environment(\.naradaHubChrome, true)
         .sheet(item: $projectStore.activeSheet) { sheet in
             switch sheet {
             case .welcomeWizard:
