@@ -807,19 +807,18 @@ struct HubRootView: View {
     @ObservedObject var projectStore: ProjectStore
     @ObservedObject var hubStore: HubStore
     @ObservedObject var eventStream: HubStreamBridge
-    @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     private var isParchment: Bool {
         projectStore.appearanceMode == .parchment
     }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
+        HSplitView {
             HubSidebar(projectStore: projectStore, hubStore: hubStore)
-                .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 320)
-        } detail: {
+                .frame(minWidth: 220, idealWidth: 250, maxWidth: 320)
+                .frame(maxHeight: .infinity)
             HubDetail(projectStore: projectStore, hubStore: hubStore, eventStream: eventStream)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minWidth: 580, maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 840, minHeight: 540)
         .background(
@@ -937,6 +936,16 @@ struct HubSidebar: View {
         projectStore.projects.filter { projectStore.needsAttentionEffective($0) }.count
     }
 
+    private func ensureSelection() {
+        let hasValidSelection = hubStore.selectedProject.map { current in
+            projectStore.projects.contains { $0.name.caseInsensitiveCompare(current) == .orderedSame }
+        } ?? false
+
+        if !hasValidSelection, let first = filteredProjects.first {
+            hubStore.select(project: first.name)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Header: Title + count + action
@@ -1032,8 +1041,13 @@ struct HubSidebar: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(
                                     RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
-                                        .fill(isSelected ? NaradaTheme.accent.opacity(0.12) : Color.clear)
+                                        .fill(isSelected ? NaradaTheme.accent.opacity(0.14) : Color.clear)
                                 )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                                        .stroke(isSelected ? NaradaTheme.accent.opacity(0.3) : Color.clear, lineWidth: 1)
+                                )
+                                .contentShape(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous))
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
@@ -1097,9 +1111,10 @@ struct HubSidebar: View {
             .padding(.vertical, 10)
         }
         .onAppear {
-            if hubStore.selectedProject == nil, let first = filteredProjects.first {
-                hubStore.select(project: first.name)
-            }
+            ensureSelection()
+        }
+        .onChange(of: projectStore.projects) { _ in
+            ensureSelection()
         }
     }
 }
@@ -3142,13 +3157,11 @@ final class HubWindowController: NSWindowController, NSWindowDelegate {
 
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 920, height: 600),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.title = "Narada Hub"
-        window.titlebarAppearsTransparent = true
-        window.toolbarStyle = .unifiedCompact
         window.minSize = NSSize(width: 840, height: 540)
         window.setFrameAutosaveName("NaradaHubWindow")
         window.isReleasedWhenClosed = false
