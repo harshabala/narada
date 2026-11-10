@@ -68,7 +68,7 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
       --status-planning-dot: #C08A4A;
 
       --gradient-bg: linear-gradient(135deg, #FAF6F0 0%, #F2EAE0 100%);
-      --gradient-accent: linear-gradient(to right, #C24A3A 0%, #D4803A 100%);
+      --gradient-accent: #C24A3A;
     }
 
     html.dark {
@@ -103,7 +103,7 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
       --status-planning-dot: #C08A4A;
 
       --gradient-bg: linear-gradient(135deg, #1C1814 0%, #231E18 100%);
-      --gradient-accent: linear-gradient(to right, #C24A3A 0%, #D4803A 100%);
+      --gradient-accent: #C24A3A;
     }
 
     *, *::before, *::after {
@@ -114,7 +114,7 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
 
     body {
       font-family: SF Pro, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
-      font-size: 13px;
+      font-size: 12px;
       line-height: 1.45;
       background: var(--bg-base);
       color: var(--fg-base);
@@ -759,6 +759,39 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
       border-color: var(--primary-accent);
       box-shadow: 0 0 0 1px var(--primary-accent);
     }
+
+    /* ─── FOCUS VISIBLE RINGS (DESIGN.md / ACCESSIBILITY) ─── */
+    button:focus-visible,
+    input:focus-visible,
+    .btn:focus-visible,
+    .btn-icon:focus-visible,
+    .project-tab:focus-visible,
+    .token-input:focus-visible {
+      outline: 2px solid var(--primary-accent);
+      outline-offset: 2px;
+    }
+
+    /* ─── REDUCED MOTION COMPLIANCE ─── */
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+      .pulse-dot {
+        animation: none !important;
+      }
+      .timeline-row {
+        transition: none !important;
+      }
+      .timeline-row.flash {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
   </style>
 </head>
 <body>
@@ -783,7 +816,7 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
       </div>
 
       <div class="header-telemetry">
-        <div id="statusPill" class="status-pill">
+        <div id="statusPill" class="status-pill" role="status" aria-live="polite">
           <span class="pulse-dot"></span>
           <span id="statusLabel">Connecting SSE...</span>
         </div>
@@ -793,7 +826,7 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
       </div>
 
       <div class="header-actions">
-        <button id="themeToggleBtn" class="btn-icon" title="Toggle Light / Dark mode (Parchment Cinnabar)" aria-label="Toggle theme">
+        <button id="themeToggleBtn" class="btn-icon" title="Toggle Light / Dark mode (Parchment Cinnabar)" aria-label="Toggle theme" aria-pressed="true">
           <svg id="themeIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="5"></circle>
             <line x1="12" y1="1" x2="12" y2="3"></line>
@@ -822,8 +855,8 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
     <!-- ─── PROJECT SELECTOR ROW ─── -->
     <div class="project-bar">
       <div style="font-size: 11px; font-weight: 600; color: var(--fg-muted); text-transform: uppercase;">Active Project</div>
-      <div id="projectTabs" class="project-tabs">
-        <button class="project-tab active" data-project="all">All Projects</button>
+      <div id="projectTabs" class="project-tabs" role="tablist" aria-label="Projects">
+        <button class="project-tab active" data-project="all" role="tab" aria-selected="true">All Projects</button>
       </div>
       <div id="projectCount" class="mono" style="font-size: 11px; color: var(--fg-muted);">0 projects</div>
     </div>
@@ -965,7 +998,7 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
             <div class="kolam-line"></div>
           </div>
 
-          <div id="timeline" class="timeline-container">
+          <div id="timeline" class="timeline-container" aria-live="polite" aria-relevant="additions">
             <div class="empty-state">
               <div>Waiting for incoming events...</div>
             </div>
@@ -998,9 +1031,11 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
         if (isDark) {
           document.documentElement.classList.add("dark");
           localStorage.setItem("narada_theme", "dark");
+          themeToggleBtn.setAttribute("aria-pressed", "true");
         } else {
           document.documentElement.classList.remove("dark");
           localStorage.setItem("narada_theme", "light");
+          themeToggleBtn.setAttribute("aria-pressed", "false");
         }
       }
 
@@ -1014,6 +1049,15 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
       themeToggleBtn.addEventListener("click", function() {
         const isDark = document.documentElement.classList.contains("dark");
         applyTheme(!isDark);
+      });
+
+      // ─── KEYBOARD NAVIGATION (ESCAPE TO RESET FILTER) ───
+      document.addEventListener("keydown", function(e) {
+        if (e.key === "Escape") {
+          if (state.activeProject !== "all") {
+            selectProject("all");
+          }
+        }
       });
 
       // ─── TOKEN PERSISTENCE ───
@@ -1083,6 +1127,8 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
         const allBtn = document.createElement("button");
         allBtn.className = "project-tab" + (state.activeProject === "all" ? " active" : "");
         allBtn.textContent = "All Projects";
+        allBtn.setAttribute("role", "tab");
+        allBtn.setAttribute("aria-selected", state.activeProject === "all" ? "true" : "false");
         allBtn.addEventListener("click", () => selectProject("all"));
         container.appendChild(allBtn);
 
@@ -1090,6 +1136,8 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
           const btn = document.createElement("button");
           btn.className = "project-tab" + (state.activeProject === p.name ? " active" : "");
           btn.textContent = p.name;
+          btn.setAttribute("role", "tab");
+          btn.setAttribute("aria-selected", state.activeProject === p.name ? "true" : "false");
 
           const att = state.attention.find(a => a.project.toLowerCase() === p.name.toLowerCase());
           if (att && att.reasons?.length) {
@@ -1249,10 +1297,10 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
               <span class="approval-meta-tag mono">Expires: \${new Date(app.expiresAt).toLocaleTimeString()}</span>
             </div>
             <div class="approval-actions">
-              <button class="btn btn-approve" data-id="\${app.approvalId}" data-action="approved">
+              <button class="btn btn-approve" data-id="\${app.approvalId}" data-action="approved" aria-label="Approve \${escapeHtml(app.actionSummary || 'action')} for \${escapeHtml(app.project)}">
                 ✓ Approve Action
               </button>
-              <button class="btn btn-deny" data-id="\${app.approvalId}" data-action="denied">
+              <button class="btn btn-deny" data-id="\${app.approvalId}" data-action="denied" aria-label="Deny \${escapeHtml(app.actionSummary || 'action')} for \${escapeHtml(app.project)}">
                 ✕ Deny
               </button>
             </div>

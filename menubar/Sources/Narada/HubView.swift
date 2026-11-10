@@ -61,6 +61,9 @@ struct HubView: View {
         )
         .foregroundStyle(ink)
         .preferredColorScheme(store.appearanceMode.colorScheme)
+        .onExitCommand {
+            _ = store.dismissLayer()
+        }
     }
 
     private var isDarkMode: Bool {
@@ -87,6 +90,7 @@ struct HubView: View {
 }
 
 struct HeaderBar: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var store: ProjectStore
 
     var body: some View {
@@ -154,7 +158,7 @@ struct HeaderBar: View {
             if let error = store.lastError {
                 Text(error)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(NaradaTheme.blocked)
+                    .foregroundStyle(colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)

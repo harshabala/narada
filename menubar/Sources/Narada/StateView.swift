@@ -180,9 +180,19 @@ enum NaradaEmptyState: Equatable {
 }
 
 struct StateView: View {
+    @Environment(\.colorScheme) private var colorScheme
     let state: NaradaEmptyState
     var onPrimaryAction: (() -> Void)? = nil
     var onStepAction: ((String) -> Void)? = nil
+
+    private var symbolColor: Color {
+        switch state {
+        case .allClear:
+            return colorScheme == .dark ? NaradaTheme.successInkDark : NaradaTheme.successInk
+        default:
+            return NaradaTheme.accent
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -192,7 +202,7 @@ struct StateView: View {
                 HStack(spacing: 8) {
                     Image(systemName: state.symbol)
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(NaradaTheme.accent)
+                        .foregroundStyle(symbolColor)
                     Text(state.sentence)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)

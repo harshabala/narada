@@ -158,6 +158,7 @@ struct ApprovalDTO: Codable, Identifiable, Equatable {
     let summary: String
     let status: String
     let expiresAt: String?
+    let resolvedAt: String?
     let ts: String?
     let diff: String?
 
@@ -168,6 +169,7 @@ struct ApprovalDTO: Codable, Identifiable, Equatable {
         summary: String,
         status: String = "pending",
         expiresAt: String? = nil,
+        resolvedAt: String? = nil,
         ts: String? = nil,
         diff: String? = nil
     ) {
@@ -177,6 +179,7 @@ struct ApprovalDTO: Codable, Identifiable, Equatable {
         self.summary = summary
         self.status = status
         self.expiresAt = expiresAt
+        self.resolvedAt = resolvedAt
         self.ts = ts
         self.diff = diff
     }
@@ -194,6 +197,8 @@ struct ApprovalDTO: Codable, Identifiable, Equatable {
         case status
         case expiresAt = "expires_at"
         case expiresAtCamel = "expiresAt"
+        case resolvedAt = "resolved_at"
+        case resolvedAtCamel = "resolvedAt"
         case ts
         case createdAt = "created_at"
         case createdAtCamel = "createdAt"
@@ -226,6 +231,8 @@ struct ApprovalDTO: Codable, Identifiable, Equatable {
         status = (try? c.decodeIfPresent(String.self, forKey: .status)) ?? "pending"
         expiresAt = (try? c.decodeIfPresent(String.self, forKey: .expiresAt))
             ?? (try? c.decodeIfPresent(String.self, forKey: .expiresAtCamel))
+        resolvedAt = (try? c.decodeIfPresent(String.self, forKey: .resolvedAt))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .resolvedAtCamel))
         ts = (try? c.decodeIfPresent(String.self, forKey: .ts))
             ?? (try? c.decodeIfPresent(String.self, forKey: .createdAt))
             ?? (try? c.decodeIfPresent(String.self, forKey: .createdAtCamel))
@@ -248,6 +255,7 @@ struct ApprovalDTO: Codable, Identifiable, Equatable {
         try c.encode(summary, forKey: .summary)
         try c.encode(status, forKey: .status)
         try c.encodeIfPresent(expiresAt, forKey: .expiresAt)
+        try c.encodeIfPresent(resolvedAt, forKey: .resolvedAt)
         try c.encodeIfPresent(ts, forKey: .ts)
         try c.encodeIfPresent(diff, forKey: .diff)
     }

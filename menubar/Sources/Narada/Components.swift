@@ -156,6 +156,8 @@ struct StatusBadge: View {
         .fixedSize()
         .animation(Motion.animation(.state), value: status)
         .animation(Motion.animation(.state), value: attention)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(attention ? "Status: \(status.label), requires attention" : "Status: \(status.label)")
     }
 }
 
@@ -172,6 +174,8 @@ struct AttentionBadge: View {
                 .background(Capsule().fill(NaradaTheme.accent))
                 .contentTransition(.numericText())
                 .animation(Motion.animation(.state), value: count)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(count == 1 ? "1 item requiring attention" : "\(count) items requiring attention")
         }
     }
 }
@@ -204,10 +208,12 @@ struct MetricChip: View {
 }
 
 struct FilterPill: View {
+    @Environment(\.colorScheme) private var colorScheme
     let title: String
     let isSelected: Bool
     var count: Int? = nil
     let action: () -> Void
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         Button(action: action) {
@@ -224,9 +230,12 @@ struct FilterPill: View {
                 Capsule()
                     .fill(isSelected ? NaradaTheme.accent.opacity(0.15) : Color.primary.opacity(0.05))
             )
-            .foregroundStyle(isSelected ? NaradaTheme.accent : Color.secondary)
+            .foregroundStyle(isSelected ? (colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk) : Color.secondary)
         }
         .buttonStyle(.plain)
+        .focusable()
+        .focused($isFocused)
+        .naradaFocusRing(isFocused: isFocused, cornerRadius: 12)
         .animation(Motion.animation(.state), value: isSelected)
     }
 }
@@ -258,6 +267,7 @@ struct ActionButton: View {
     var systemName: String? = nil
     let kind: ActionKind
     let action: () -> Void
+    @FocusState private var isFocused: Bool
 
     init(title: String, systemName: String? = nil, kind: ActionKind, action: @escaping () -> Void) {
         self.title = title
@@ -283,6 +293,8 @@ struct ActionButton: View {
         }
         .buttonStyle(NaradaActionStyle(kind: kind))
         .focusable()
+        .focused($isFocused)
+        .naradaFocusRing(isFocused: isFocused)
     }
 }
 

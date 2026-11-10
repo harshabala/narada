@@ -133,6 +133,7 @@ struct ProjectCard: View {
 }
 
 struct StreamingPulseDot: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isPulsing = false
 
     var body: some View {
@@ -149,7 +150,19 @@ struct StreamingPulseDot: View {
         }
         .frame(width: 14, height: 14)
         .onAppear {
-            guard !Motion.reduce else { return }
+            updatePulsing(reduce: reduceMotion)
+        }
+        .onChange(of: reduceMotion) { _, newValue in
+            updatePulsing(reduce: newValue)
+        }
+    }
+
+    private func updatePulsing(reduce: Bool) {
+        if reduce {
+            withAnimation(.default) {
+                isPulsing = false
+            }
+        } else {
             withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
                 isPulsing = true
             }
@@ -404,5 +417,6 @@ struct ActionButtonGroup: View {
         .menuStyle(.borderlessButton)
         .fixedSize()
         .help("More actions for \(project.name)")
+        .accessibilityLabel("More actions for \(project.name)")
     }
 }

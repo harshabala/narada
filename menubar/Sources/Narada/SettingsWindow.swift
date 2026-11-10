@@ -64,6 +64,7 @@ final class SettingsTabState: ObservableObject {
 }
 
 struct SettingsRootView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var projectStore: ProjectStore
     @ObservedObject var tabState: SettingsTabState
 
@@ -90,7 +91,7 @@ struct SettingsRootView: View {
                             RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
                                 .fill(selected ? NaradaTheme.accent.opacity(0.12) : Color.clear)
                         )
-                        .foregroundStyle(selected ? NaradaTheme.accentInk : Color.secondary)
+                        .foregroundStyle(selected ? (colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk) : Color.secondary)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? [.isSelected] : [])
@@ -129,6 +130,7 @@ struct SettingsRootView: View {
 // MARK: - General Section
 
 struct GeneralSettingsSection: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var projectStore: ProjectStore
 
     var body: some View {
@@ -186,7 +188,7 @@ struct GeneralSettingsSection: View {
                                     .fill(selected ? NaradaTheme.accent : Color.clear)
                                     .frame(height: 2)
                             }
-                            .foregroundStyle(selected ? NaradaTheme.accentInk : Color.secondary)
+                            .foregroundStyle(selected ? (colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk) : Color.secondary)
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(selected ? [.isSelected] : [])
@@ -382,6 +384,7 @@ struct AgentsSettingsSection: View {
 // MARK: - Security & Advanced Section
 
 struct SecuritySettingsSection: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var projectStore: ProjectStore
     @State private var doctorOutput: String? = nil
     @State private var isRunningDoctor: Bool = false
@@ -408,7 +411,7 @@ struct SecuritySettingsSection: View {
                     if let msg = tokenRotatedMessage {
                         Text(msg)
                             .font(.system(size: 10))
-                            .foregroundStyle(NaradaTheme.success)
+                            .foregroundStyle(colorScheme == .dark ? NaradaTheme.successInkDark : NaradaTheme.successInk)
                     }
                 }
 
@@ -464,9 +467,12 @@ struct SettingsGroup<Content: View>: View {
     }
 }
 
-extension View {
-    func settingsCapsuleButton(accent: Bool = false) -> some View {
-        self
+struct SettingsCapsuleButtonModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    var accent: Bool = false
+
+    func body(content: Content) -> some View {
+        content
             .buttonStyle(.plain)
             .font(.system(size: 11, weight: .medium))
             .padding(.horizontal, 14)
@@ -479,6 +485,12 @@ extension View {
                 Capsule()
                     .stroke(accent ? NaradaTheme.accent.opacity(0.3) : Color.primary.opacity(0.14), lineWidth: 1)
             )
-            .foregroundStyle(accent ? NaradaTheme.accentInk : Color.primary)
+            .foregroundStyle(accent ? (colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk) : Color.primary)
+    }
+}
+
+extension View {
+    func settingsCapsuleButton(accent: Bool = false) -> some View {
+        modifier(SettingsCapsuleButtonModifier(accent: accent))
     }
 }

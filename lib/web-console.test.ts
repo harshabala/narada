@@ -62,6 +62,15 @@ describe("Web Console HTML Rendering (renderWebConsoleHtml)", () => {
     expect(html).toContain('addEventListener("store_event"');
     expect(html).toContain('addEventListener("attention"');
     expect(html).toContain('addEventListener("projects_changed"');
+
+    // Accessibility & Reduced Motion hardening
+    expect(html).toContain("prefers-reduced-motion: reduce");
+    expect(html).toContain(":focus-visible");
+    expect(html).toContain('id="statusPill" class="status-pill" role="status" aria-live="polite"');
+    expect(html).toContain('id="projectTabs" class="project-tabs" role="tablist"');
+    expect(html).toContain('id="timeline" class="timeline-container" aria-live="polite" aria-relevant="additions"');
+    expect(html).toContain('id="themeToggleBtn" class="btn-icon"');
+    expect(html).toContain('aria-pressed="true"');
   });
 
   test("injects options (project, token, port, pid, exportAccess) into initial state", () => {

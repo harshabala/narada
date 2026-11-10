@@ -1132,6 +1132,7 @@ struct HubTabBarItem: View {
     let action: () -> Void
 
     @State private var isHovered = false
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         Button(action: action) {
@@ -1171,6 +1172,9 @@ struct HubTabBarItem: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .focusable()
+        .focused($isFocused)
+        .naradaFocusRing(isFocused: isFocused, cornerRadius: 14)
         .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
         .help("\(tab.rawValue) (⌘\(index + 1))")
         .onHover { hovering in
@@ -1390,10 +1394,20 @@ struct HubDetail: View {
 }
 
 struct DiffPreviewView: View {
+    @Environment(\.colorScheme) private var colorScheme
     let diff: String
-    @State private var isExpanded: Bool = true
+    @State private var isExpanded: Bool
+
+    init(diff: String) {
+        self.diff = diff
+        let lineCount = diff.components(separatedBy: "\n").count
+        self._isExpanded = State(initialValue: lineCount <= 100)
+    }
 
     var body: some View {
+        let lines = diff.components(separatedBy: "\n")
+        let totalCount = lines.count
+
         VStack(alignment: .leading, spacing: 4) {
             Button {
                 withAnimation(Motion.animation(.micro)) {
@@ -1403,7 +1417,7 @@ struct DiffPreviewView: View {
                 HStack(spacing: 4) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.system(size: 9, weight: .bold))
-                    Text(isExpanded ? "Hide Diff" : "Show Diff Preview")
+                    Text(isExpanded ? "Hide Diff" : "Show Diff Preview (\(totalCount) lines)")
                         .font(.system(size: 10, weight: .semibold))
                     Spacer()
                 }
@@ -1412,16 +1426,19 @@ struct DiffPreviewView: View {
             .buttonStyle(.plain)
 
             if isExpanded {
-                ScrollView(.horizontal, showsIndicators: false) {
+                ScrollView([.horizontal, .vertical], showsIndicators: true) {
                     VStack(alignment: .leading, spacing: 1) {
-                        ForEach(Array(diff.components(separatedBy: "\n").prefix(40).enumerated()), id: \.offset) { _, line in
+                        ForEach(Array(lines.prefix(100).enumerated()), id: \.offset) { _, line in
                             let (lineColor, bgColor): (Color, Color) = {
                                 if line.hasPrefix("+") && !line.hasPrefix("+++") {
-                                    return (NaradaTheme.success, NaradaTheme.success.opacity(0.12))
+                                    let ink = colorScheme == .dark ? NaradaTheme.successInkDark : NaradaTheme.successInk
+                                    return (ink, NaradaTheme.success.opacity(0.12))
                                 } else if line.hasPrefix("-") && !line.hasPrefix("---") {
-                                    return (NaradaTheme.blocked, NaradaTheme.blocked.opacity(0.12))
+                                    let ink = colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk
+                                    return (ink, NaradaTheme.blocked.opacity(0.12))
                                 } else if line.hasPrefix("@@") {
-                                    return (NaradaTheme.review, NaradaTheme.review.opacity(0.10))
+                                    let ink = colorScheme == .dark ? NaradaTheme.reviewInkDark : NaradaTheme.reviewInk
+                                    return (ink, NaradaTheme.review.opacity(0.10))
                                 }
                                 return (Color.secondary, Color.clear)
                             }()
@@ -1432,10 +1449,18 @@ struct DiffPreviewView: View {
                                 .padding(.horizontal, 4)
                                 .background(bgColor)
                         }
+
+                        if totalCount > 100 {
+                            Text("… \(totalCount - 100) more lines collapsed")
+                                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 4)
+                                .padding(.top, 4)
+                        }
                     }
                     .padding(6)
                 }
-                .frame(maxHeight: 140)
+                .frame(maxHeight: 180)
                 .background(
                     RoundedRectangle(cornerRadius: NaradaTheme.radiusSm)
                         .fill(Color.primary.opacity(0.04))
@@ -1450,6 +1475,7 @@ struct DiffPreviewView: View {
 }
 
 struct ApprovalCard: View {
+    @Environment(\.colorScheme) private var colorScheme
     let approval: ApprovalDTO
     @ObservedObject var hubStore: HubStore
 
@@ -1463,7 +1489,7 @@ struct ApprovalCard: View {
                     HStack(spacing: 6) {
                         Text(approval.agent)
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(NaradaTheme.accent)
+                            .foregroundStyle(colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk)
                         if let expires = approval.expiresAt {
                             let countdown = LeaseFormatter.countdown(claimUntil: expires, now: hubStore.tick)
                             Text("· expires in \(countdown)")
@@ -1570,9 +1596,19 @@ struct AttentionTab: View {
         hubStore.issues.filter { $0.status == "open" }
     }
 
+    private var lastActivityText: String? {
+        if let ts = hubStore.events.first?.ts {
+            return relativeStamp(ts)
+        }
+        if let resolvedAt = hubStore.approvals.first?.resolvedAt {
+            return relativeStamp(resolvedAt)
+        }
+        return nil
+    }
+
     var body: some View {
         if pendingApprovals.isEmpty && openIssues.isEmpty {
-            StateView(state: .allClear)
+            StateView(state: .allClear(lastActivity: lastActivityText))
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -1626,6 +1662,7 @@ struct AttentionTab: View {
 }
 
 struct ActivityTab: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var hubStore: HubStore
     @ObservedObject var projectStore: ProjectStore
     @State private var isEditingGoal: Bool = false
@@ -1834,7 +1871,7 @@ struct ActivityTab: View {
                                                 if let owner = task.claimOwner {
                                                     Text(owner)
                                                         .font(.system(size: 10, weight: .semibold))
-                                                        .foregroundStyle(NaradaTheme.review)
+                                                        .foregroundStyle(colorScheme == .dark ? NaradaTheme.reviewInkDark : NaradaTheme.reviewInk)
                                                 }
                                                 if let until = task.claimUntil {
                                                     let formatted = LeaseCountdownFormatter.format(claimUntil: until, now: hubStore.tick)
@@ -2257,6 +2294,7 @@ struct AuditTab: View {
 }
 
 struct AuditRow: View {
+    @Environment(\.colorScheme) private var colorScheme
     let entry: AuditEntryDTO
 
     var body: some View {
@@ -2272,7 +2310,7 @@ struct AuditRow: View {
                     if let code = entry.errorCode {
                         Text(code)
                             .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(NaradaTheme.blocked)
+                            .foregroundStyle(colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk)
                     }
                 }
                 Text([entry.actor, entry.transport, "\(entry.durationMs) ms"].compactMap { $0 }.joined(separator: " · "))
@@ -2292,9 +2330,19 @@ struct AuditRow: View {
 struct ApprovalsTab: View {
     @ObservedObject var hubStore: HubStore
 
+    private var lastActivityText: String? {
+        if let ts = hubStore.events.first?.ts {
+            return relativeStamp(ts)
+        }
+        if let resolvedAt = hubStore.approvals.first?.resolvedAt {
+            return relativeStamp(resolvedAt)
+        }
+        return nil
+    }
+
     var body: some View {
         if hubStore.approvals.isEmpty {
-            StateView(state: .allClear(lastActivity: nil))
+            StateView(state: .allClear(lastActivity: lastActivityText))
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
@@ -2533,6 +2581,7 @@ struct GoalTab: View {
 }
 
 struct SettingsTab: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var hubStore: HubStore
     var scrollable: Bool = false
 
@@ -2678,7 +2727,7 @@ struct SettingsTab: View {
                             .foregroundStyle(NaradaTheme.success)
                         Text("Saved to project.toml")
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(NaradaTheme.success)
+                            .foregroundStyle(colorScheme == .dark ? NaradaTheme.successInkDark : NaradaTheme.successInk)
                     }
                     .transition(Motion.transition(.state))
                 }
@@ -2699,6 +2748,7 @@ struct SettingsTab: View {
 }
 
 struct ConnectionPill: View {
+    @Environment(\.colorScheme) private var colorScheme
     let status: HubConnectionStatus
     var onStartBridge: (() -> Void)? = nil
 
@@ -2718,7 +2768,7 @@ struct ConnectionPill: View {
                 }
                 .font(.system(size: 10, weight: .semibold))
                 .buttonStyle(.plain)
-                .foregroundStyle(NaradaTheme.accent)
+                .foregroundStyle(colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk)
                 .padding(.leading, 2)
             }
         }
@@ -2750,6 +2800,7 @@ enum DispatchReadiness: Equatable {
 }
 
 struct DispatchSection: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var hubStore: HubStore
     @ObservedObject var projectStore: ProjectStore
     @State private var isShowingHistory: Bool = false
@@ -2824,7 +2875,7 @@ struct DispatchSection: View {
                             .accessibilityHidden(true)
                         Text(status.authStatus == .yes ? "Auth Ready" : (status.authStatus == .no ? "Not logged in" : "Auth Unknown"))
                             .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(status.authStatus == .no ? NaradaTheme.blocked : Color.secondary)
+                            .foregroundStyle(status.authStatus == .no ? (colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk) : Color.secondary)
                     }
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
@@ -2895,7 +2946,7 @@ struct DispatchSection: View {
                             .foregroundStyle(NaradaTheme.blocked)
                         Text(reason)
                             .font(.system(size: 11))
-                            .foregroundStyle(NaradaTheme.blocked)
+                            .foregroundStyle(colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk)
                         if let cmd = fixCmd {
                             Button {
                                 NSPasteboard.copyText(cmd)

@@ -85,6 +85,9 @@ struct NewProjectSheet: View {
         .onAppear {
             isNameFocused = true
         }
+        .onExitCommand {
+            store.isShowingNewProject = false
+        }
     }
 }
 
@@ -124,10 +127,14 @@ struct ArchiveConfirmLayer: View {
             }
             .padding(20)
         }
+        .onExitCommand {
+            store.pendingArchive = nil
+        }
     }
 }
 
 struct SettingsLayer: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var store: ProjectStore
 
     var body: some View {
@@ -153,7 +160,7 @@ struct SettingsLayer: View {
                         if let error = store.loginItemError {
                             Text(error)
                                 .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(NaradaTheme.blocked)
+                                .foregroundStyle(colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk)
                         }
                     }
 
@@ -174,7 +181,7 @@ struct SettingsLayer: View {
                                             .fill(selected ? NaradaTheme.accent : Color.clear)
                                             .frame(height: 2)
                                     }
-                                    .foregroundStyle(selected ? NaradaTheme.accentInk : Color.secondary)
+                                    .foregroundStyle(selected ? (colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk) : Color.secondary)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityAddTraits(selected ? [.isSelected] : [])
@@ -236,6 +243,9 @@ struct SettingsLayer: View {
                 .font(.system(size: 12))
                 .padding(16)
             }
+        }
+        .onExitCommand {
+            store.isShowingSettings = false
         }
     }
 
