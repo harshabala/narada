@@ -42,46 +42,50 @@ struct HubSidebar: View {
         let attentionMap = computed.attentionMap
 
         VStack(alignment: .leading, spacing: 0) {
-            // Header: Title + count + action
-            HStack(spacing: 8) {
-                Text("PROJECTS (\(projectStore.projects.count))")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .tracking(1.4)
+            HStack(alignment: .center, spacing: 8) {
+                Text("Projects")
+                    .font(NaradaType.sidebarHeading)
+                    .foregroundStyle(NaradaTheme.ink)
+                Text("\(projectStore.projects.count)")
+                    .font(NaradaType.listMeta)
                     .foregroundStyle(NaradaTheme.muted)
-
+                    .monospacedDigit()
+                    .accessibilityLabel("\(projectStore.projects.count) projects")
                 if attentionCount > 0 {
-                    AttentionBadge(count: attentionCount)
-                        .help("\(attentionCount) project(s) need attention")
+                    Text("\(attentionCount)")
+                        .font(NaradaType.listMeta)
+                        .foregroundStyle(NaradaTheme.accentSunset)
+                        .monospacedDigit()
+                        .help("\(attentionCount) need attention")
+                        .accessibilityLabel("\(attentionCount) need attention")
                 }
-
-                Spacer()
-
+                Spacer(minLength: 0)
                 Button {
                     projectStore.isShowingNewProject = true
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(NaradaType.iconChrome)
                         .foregroundStyle(NaradaTheme.body)
-                        .frame(width: 22, height: 22)
-                        .background(Circle().fill(NaradaTheme.canvasSoft))
-                        .overlay(Circle().stroke(NaradaTheme.hairline, lineWidth: 1))
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Create New Project (⌘N)")
+                .help("New project (⌘N)")
+                .accessibilityLabel("New project")
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 14)
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
             .padding(.bottom, 8)
 
-            // Search filter as a clean Pill with magnifying glass
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11))
+                    .font(NaradaType.iconChrome)
                     .foregroundStyle(NaradaTheme.muted)
+                    .frame(width: 16)
 
-                TextField("Filter projects…", text: $searchText)
+                TextField("Filter projects", text: $searchText)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 11))
+                    .font(NaradaType.chrome)
                     .foregroundStyle(NaradaTheme.body)
 
                 if !searchText.isEmpty {
@@ -89,24 +93,32 @@ struct HubSidebar: View {
                         searchText = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 10))
+                            .font(NaradaType.iconChrome)
                             .foregroundStyle(NaradaTheme.muted)
                     }
                     .buttonStyle(.plain)
+                    .help("Clear search")
+                    .accessibilityLabel("Clear search")
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(NaradaTheme.canvasSoft))
-            .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
-            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(
+                RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                    .fill(NaradaTheme.canvasSoft)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                    .stroke(NaradaTheme.hairline, lineWidth: 1)
+            )
+            .padding(.horizontal, 12)
             .padding(.bottom, 8)
 
             // Projects List
             if filteredProjects.isEmpty {
                 VStack(spacing: 8) {
                     Text(searchText.isEmpty ? "No projects tracked" : "No matching projects")
-                        .font(.system(size: 11))
+                        .font(NaradaType.meta)
                         .foregroundStyle(NaradaTheme.muted)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -125,12 +137,12 @@ struct HubSidebar: View {
                                 onCopyHandoff: { projectStore.copyHandoff(for: project) },
                                 onOpenFolder: { projectStore.openProjectFolder(project) },
                                 onOpenObsidian: (projectStore.enableObsidianIntegration && NaradaPaths.isObsidianConfigured) ? { projectStore.openProjectInObsidian(project) } : nil,
-                                onArchive: { projectStore.archive(project) }
+                                onArchive: { projectStore.pendingArchive = project }
                             )
-                            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: hubStore.selectedProject)
+                            .animation(Motion.animation(.state), value: hubStore.selectedProject)
                         }
                     }
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, 8)
                 }
             }
 
@@ -138,48 +150,43 @@ struct HubSidebar: View {
                 .fill(NaradaTheme.hairline)
                 .frame(height: 1)
 
-            // Footer with clean Settings button (⌘,)
-            HStack(spacing: 8) {
+            HStack(spacing: 4) {
                 Button {
                     projectStore.openSettings()
                 } label: {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         Image(systemName: "gearshape")
-                            .font(.system(size: 11))
-                            .offset(y: -0.5)
+                            .font(NaradaType.iconChrome)
                         Text("Settings")
-                            .font(.system(size: 11, weight: .medium))
-                        Spacer()
-                        Text("⌘,")
-                            .font(.system(size: 10, design: .monospaced))
-                            .foregroundStyle(NaradaTheme.muted)
+                            .font(NaradaType.chrome)
                     }
                     .foregroundStyle(NaradaTheme.body)
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(Color.white.opacity(0.04)))
-                    .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
+                    .frame(height: 28)
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(TactileButtonStyle(scale: 0.97))
+                .buttonStyle(.plain)
                 .keyboardShortcut(",", modifiers: .command)
                 .help("Settings (⌘,)")
+                .accessibilityLabel("Settings")
+
+                Spacer(minLength: 0)
 
                 Button {
                     projectStore.openExportFolder()
                 } label: {
                     Image(systemName: "folder")
-                        .font(.system(size: 11))
-                        .offset(y: -0.5)
+                        .font(NaradaType.iconChrome)
                         .foregroundStyle(NaradaTheme.body)
-                        .frame(width: 24, height: 24)
-                        .background(Circle().fill(Color.white.opacity(0.04)))
-                        .overlay(Circle().stroke(NaradaTheme.hairline, lineWidth: 1))
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(TactileButtonStyle(scale: 0.97))
-                .help("Open Export Folder")
+                .buttonStyle(.plain)
+                .help("Open project folder")
+                .accessibilityLabel("Open project folder")
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
         }
         .background(NaradaTheme.canvas)
         .onAppear {
@@ -206,23 +213,22 @@ struct SidebarProjectRow: View {
 
     var body: some View {
         Button(action: onSelect) {
-            HStack(spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
                 Circle()
                     .fill(needsAttn ? NaradaTheme.accentSunset : Color.clear)
                     .frame(width: 6, height: 6)
-                    .help(needsAttn ? "Needs attention: \(project.activeFocus)" : "")
                     .accessibilityLabel(needsAttn ? "Needs attention: \(project.activeFocus)" : "All clear")
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(project.name)
-                        .font(.system(size: 12, weight: isSelected ? .medium : .regular))
-                        .foregroundStyle(isSelected ? NaradaTheme.ink : (isHovered ? NaradaTheme.ink : NaradaTheme.body))
+                        .font(isSelected ? NaradaType.listTitleActive : NaradaType.listTitle)
+                        .foregroundStyle(isSelected ? NaradaTheme.ink : NaradaTheme.body)
                         .lineLimit(1)
                         .truncationMode(.tail)
 
                     if !project.activeFocus.isEmpty {
                         Text(project.activeFocus)
-                            .font(.system(size: 10))
+                            .font(NaradaType.listMeta)
                             .foregroundStyle(NaradaTheme.muted)
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -231,20 +237,16 @@ struct SidebarProjectRow: View {
 
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isSelected ? NaradaTheme.canvasCard : (isHovered ? Color.white.opacity(0.04) : Color.clear))
+                RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                    .fill(isSelected ? NaradaTheme.canvasSoft : (isHovered ? Color.white.opacity(0.03) : Color.clear))
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(isSelected ? NaradaTheme.hairline : (isHovered ? NaradaTheme.hairline.opacity(0.6) : Color.clear), lineWidth: 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous))
         }
-        .buttonStyle(TactileButtonStyle(scale: 0.98))
+        .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.1), value: isHovered)
         .contextMenu {
@@ -263,27 +265,9 @@ struct SidebarProjectRow: View {
                 }
             }
             Divider()
-            Button("Archive Project", role: .destructive) {
+            Button("Archive Project…", role: .destructive) {
                 onArchive()
             }
-        }
-    }
-}
-
-struct HubTabBadge: View {
-    let count: Int
-    let color: Color
-
-    var body: some View {
-        if count > 0 {
-            Text("\(count)")
-                .font(.system(size: 9, weight: .bold).monospacedDigit())
-                .foregroundStyle(.white)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 1)
-                .background(Capsule().fill(color))
-                .contentTransition(.numericText())
-                .animation(.spring(response: 0.32, dampingFraction: 0.86), value: count)
         }
     }
 }
@@ -293,7 +277,6 @@ struct HubTabBarItem: View {
     let index: Int
     let isSelected: Bool
     let badgeCount: Int
-    let badgeColor: Color
     let action: () -> Void
 
     @State private var isHovered = false
@@ -301,54 +284,34 @@ struct HubTabBarItem: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: tab.iconName)
-                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
-                    .offset(y: -0.5)
-                    .foregroundStyle(isSelected ? NaradaTheme.ink : (isHovered ? NaradaTheme.body : NaradaTheme.muted))
-
-                Text(tab.rawValue)
-                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? NaradaTheme.ink : (isHovered ? NaradaTheme.body : NaradaTheme.muted))
-                    .lineLimit(1)
-                    .fixedSize()
-
-                if badgeCount > 0 {
-                    HubTabBadge(count: badgeCount, color: badgeColor)
+            VStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Text(tab.rawValue)
+                        .font(NaradaType.tab)
+                        .foregroundStyle(isSelected ? NaradaTheme.ink : (isHovered ? NaradaTheme.body : NaradaTheme.muted))
+                    if badgeCount > 0 {
+                        Text("\(badgeCount)")
+                            .font(NaradaType.meta)
+                            .monospacedDigit()
+                            .foregroundStyle(tab == .attention ? NaradaTheme.accentSunset : NaradaTheme.muted)
+                    }
                 }
+                Rectangle()
+                    .fill(isSelected ? NaradaTheme.ink : Color.clear)
+                    .frame(height: 1)
             }
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(
-                Capsule()
-                    .fill(
-                        isSelected
-                            ? NaradaTheme.canvasSoft
-                            : (isHovered ? Color.white.opacity(0.04) : Color.clear)
-                    )
-            )
-            .overlay(
-                Capsule()
-                    .stroke(
-                        isSelected
-                            ? Color.white.opacity(0.35)
-                            : (isHovered ? NaradaTheme.hairline : Color.clear),
-                        lineWidth: 1
-                    )
-            )
-            .contentShape(Capsule())
+            .padding(.horizontal, 2)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(TactileButtonStyle(scale: 0.97))
+        .buttonStyle(.plain)
         .focusable()
         .focused($isFocused)
-        .naradaFocusRing(isFocused: isFocused, cornerRadius: 14)
         .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
         .help("\(tab.rawValue) (⌘\(index + 1))")
         .onHover { isHovered = $0 }
-        .animation(.easeOut(duration: 0.1), value: isHovered)
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isSelected)
+        .animation(Motion.animation(.micro), value: isHovered)
+        .animation(Motion.animation(.state), value: isSelected)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
 
@@ -367,40 +330,23 @@ struct HubTabBar: View {
         }
     }
 
-    private func badgeColor(for tab: HubTab) -> Color {
-        switch tab {
-        case .attention:
-            let pendingApprovals = hubStore.approvals.filter { $0.status == "pending" || $0.status.isEmpty }.count
-            if pendingApprovals > 0 {
-                return NaradaTheme.accentSunset
-            }
-            return NaradaTheme.accentSunset
-        case .activity:
-            return NaradaTheme.accentDusk
-        }
-    }
-
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 20) {
             ForEach(Array(HubTab.allCases.enumerated()), id: \.element) { index, tab in
                 HubTabBarItem(
                     tab: tab,
                     index: index,
                     isSelected: selectedTab == tab,
-                    badgeCount: badgeCount(for: tab),
-                    badgeColor: badgeColor(for: tab)
+                    badgeCount: badgeCount(for: tab)
                 ) {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                    withAnimation(Motion.animation(.state)) {
                         selectedTab = tab
                     }
                 }
             }
             Spacer(minLength: 0)
         }
-        .padding(3)
-        .background(Capsule().fill(Color.white.opacity(0.02)))
-        .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
         .padding(.horizontal, 16)
-        .padding(.bottom, 8)
+        .padding(.top, 4)
     }
 }

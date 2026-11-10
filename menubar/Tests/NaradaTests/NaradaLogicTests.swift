@@ -722,4 +722,16 @@ final class NaradaLogicTests {
         #expect(!contents.contains(".system(size: 10"))
         #expect(!contents.contains(".system(size: 14"))
     }
+
+    @Test func testHubDetailViewWiresWindowTitleTokens() throws {
+        let source = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/Narada/HubDetailView.swift")
+        let contents = try String(contentsOf: source, encoding: .utf8)
+        #expect(contents.contains("NaradaType.windowTitle"))
+        #expect(contents.contains("NaradaType.windowTitleTracking"))
+        #expect(!contents.contains("size: 18"))
+    }
 }
