@@ -66,6 +66,10 @@ fi
 
 mkdir -p "$MACOS" "$RESOURCES"
 
+if [[ -f "$ROOT/menubar/Resources/AppIcon.icns" ]]; then
+  cp "$ROOT/menubar/Resources/AppIcon.icns" "$RESOURCES/AppIcon.icns"
+fi
+
 cat > "$CONTENTS/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -75,6 +79,8 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
   <string>en</string>
   <key>CFBundleExecutable</key>
   <string>Narada</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
   <string>com.harshabalakrishnan.Narada</string>
   <key>CFBundleInfoDictionaryVersion</key>
