@@ -77,6 +77,15 @@ export interface TaskRow {
   claimUntil: string | null;
 }
 
+export interface ActiveClaimRow {
+  project: string;
+  taskId: string;
+  title: string;
+  claimId: string;
+  agent: string;
+  claimUntil: string;
+}
+
 export interface IssueRow {
   id: number;
   project: string;
@@ -513,6 +522,14 @@ export class Store {
     return parsePayload ? rows.map(this.toEvent) : rows.map(this.toEventBrief);
   }
 
+  recentEvents(limit = 5): EventRow[] {
+    const cap = Math.min(Math.max(limit, 1), 50);
+    const rows = this.db
+      .query("SELECT * FROM events ORDER BY id DESC LIMIT ?")
+      .all(cap) as any[];
+    return rows.map(this.toEvent);
+  }
+
   eventByClientId(clientEventId: string): EventRow | null {
     const r = this.db.query("SELECT * FROM events WHERE client_event_id = ?").get(clientEventId) as any;
     return r ? this.toEvent(r) : null;
@@ -608,6 +625,22 @@ export class Store {
     assertProject(project);
     this.sweepExpired(project);
     return (this.db.query("SELECT * FROM tasks WHERE project = ? ORDER BY created_ts, id").all(project) as any[]).map(this.toTask);
+  }
+
+  listActiveClaims(): ActiveClaimRow[] {
+    this.sweepExpired();
+    const now = this.nowIso();
+    const rows = this.db
+      .query("SELECT * FROM tasks WHERE claim_id IS NOT NULL AND claim_until > ? ORDER BY claim_until ASC")
+      .all(now) as any[];
+    return rows.map((r) => ({
+      project: r.project,
+      taskId: r.id,
+      title: r.title,
+      claimId: r.claim_id,
+      agent: r.claim_owner,
+      claimUntil: r.claim_until,
+    }));
   }
 
   private toTask = (r: any): TaskRow => ({

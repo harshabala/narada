@@ -432,7 +432,7 @@ describe("approvals: security invariant (human-only capability)", () => {
 });
 
 describe("approvals: CLI commands", () => {
-  test("narada approvals and narada approve resolve pending request with local human.token", () => {
+  test("narada approvals and narada approve resolve pending request with local human.token", async () => {
     const store = openStore();
     const a = requestApproval(store, {
       project: "Alpha",
@@ -448,8 +448,8 @@ describe("approvals: CLI commands", () => {
       expect(logs.join("\n")).toContain(a.approvalId);
 
       logs.length = 0;
-      approveCommand.run([a.approvalId, "--allow-project", "--reason", "ship it"]);
-      expect(logs.join("\n")).toContain(`Approved ${a.approvalId}`);
+      await approveCommand.run([a.approvalId, "--allow-project", "--reason", "ship it"]);
+      expect(logs.join("\n")).toContain(`Approved [${a.approvalId}]`);
       expect(logs.join("\n")).toContain("[scope=project]");
     } finally {
       console.log = origLog;

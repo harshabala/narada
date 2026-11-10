@@ -289,8 +289,10 @@ export function isProbe(url: URL): boolean {
 export async function handle(req: Request): Promise<Response> {
   const started = performance.now();
   const url = new URL(req.url);
+  const isApprovalResolve =
+    url.pathname === "/api/approvals/resolve" || /^\/api\/approvals\/[^/]+\/resolve$/.test(url.pathname);
   const { blocked, fingerprint } =
-    url.pathname === "/api/approvals/resolve"
+    isApprovalResolve
       ? guardHumanRequestDetailed(req, { port: PORT, humanToken: humanVerifier, token: verifier })
       : guardRequestDetailed(req, PORT, verifier, { humanToken: humanVerifier });
   const probe = isProbe(url);
@@ -319,9 +321,10 @@ export async function handle(req: Request): Promise<Response> {
   const res = await route(req, url);
 
   if (auditRest) {
+    const isApprovalPathResolve = /^\/api\/approvals\/[^/]+\/resolve$/.test(url.pathname);
     recordAudit({
       transport: "rest",
-      tool: REST_ROUTES.has(url.pathname) ? `${req.method} ${url.pathname}` : "unknown",
+      tool: REST_ROUTES.has(url.pathname) || isApprovalPathResolve ? `${req.method} ${isApprovalPathResolve ? "/api/approvals/resolve" : url.pathname}` : "unknown",
       project,
       actor: actor ?? "rest",
       ok: res.status < 400,
@@ -694,6 +697,26 @@ export async function route(req: Request, url: URL = new URL(req.url)): Promise<
     });
   }
   try {
+    const approvalResolveMatch = req.method === "POST" && /^\/api\/approvals\/([^/]+)\/resolve$/.exec(pathname);
+    if (approvalResolveMatch) {
+      const idFromPath = decodeURIComponent(approvalResolveMatch[1]!);
+      const body = await readJson(req);
+      const approvalId = String(body?.approvalId ?? body?.approval_id ?? body?.id ?? idFromPath ?? "");
+      const rawDecision = body?.decision ?? (typeof body?.approved === "boolean" ? (body.approved ? "approved" : "denied") : "");
+      if (!approvalId || (rawDecision !== "approved" && rawDecision !== "denied")) {
+        return json({ error: "Missing or invalid approvalId / decision ('approved' | 'denied')" }, 400);
+      }
+      const approval = openStore().resolveApproval({
+        approvalId,
+        decision: rawDecision,
+        resolvedBy: body?.resolvedBy ?? body?.resolved_by ?? "human",
+        reason: body?.reason ?? body?.decisionReason ?? body?.decision_reason,
+        allowForProject: body?.allowForProject ?? body?.allow_for_project ?? body?.scope === "project",
+        transport: "rest",
+      });
+      return approvalOk(approval);
+    }
+
     const handler = req.method === "GET" ? GET_ROUTES[pathname] : req.method === "POST" ? POST_ROUTES[pathname] : undefined;
     if (handler) return await handler(req, url);
   } catch (err: any) {

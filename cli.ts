@@ -515,6 +515,22 @@ async function main() {
       handleImport(rawArgs);
     } else if (command === "doctor") {
       await handleDoctor();
+    } else if (command === "approve") {
+      const { approveCommand } = await import("./cli-commands/approve.ts");
+      await approveCommand.run(rawArgs.slice(1));
+    } else if (command === "deny") {
+      const { denyCommand } = await import("./cli-commands/approve.ts");
+      await denyCommand.run(rawArgs.slice(1));
+    } else if (command === "approval" || command === "approvals") {
+      const { approvalCommand, approvalsCommand } = await import("./cli-commands/approve.ts");
+      if (command === "approval") await approvalCommand.run(rawArgs.slice(1));
+      else approvalsCommand.run(rawArgs.slice(1));
+    } else if (command === "status") {
+      const { statusCommand } = await import("./cli-commands/status.ts");
+      await statusCommand.run(rawArgs.slice(1));
+    } else if (command === "watch") {
+      const { watchCommand } = await import("./cli-commands/status.ts");
+      await watchCommand.run(rawArgs.slice(1));
     } else {
       const ext = (await loadExtensionCommands()).find((c) => c.name === command);
       if (ext) await ext.run(rawArgs.slice(1));
