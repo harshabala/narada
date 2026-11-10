@@ -80,7 +80,7 @@ struct SettingsRootView: View {
                 ForEach(AppSettingsTab.allCases, id: \.self) { tab in
                     let selected = (tabState.current == tab)
                     Button {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                        withAnimation(Motion.animation(.state)) {
                             tabState.current = tab
                         }
                     } label: {

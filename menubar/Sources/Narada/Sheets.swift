@@ -166,7 +166,7 @@ struct SettingsLayer: View {
 
                     settingsSection("Appearance") {
                         HStack(spacing: 16) {
-                            ForEach(NaradaAppearance.allCases) { mode in
+                            ForEach(NaradaAppearance.pickerCases) { mode in
                                 let selected = store.appearanceMode == mode
                                 Button {
                                     withAnimation(Motion.animation(.state)) {
@@ -188,7 +188,7 @@ struct SettingsLayer: View {
                             }
                         }
                         .animation(Motion.animation(.state), value: store.appearanceMode)
-                        Text("Accent stays cinnabar.")
+                        Text("Sunset accent on a dark canvas.")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.secondary)
                     }
@@ -227,7 +227,7 @@ struct SettingsLayer: View {
                     settingsSection("About") {
                         Text("Narada \(store.appVersion)")
                             .font(.system(size: 12, weight: .medium))
-                        Text("Local agent bus. No telemetry.")
+                        Text("Local. No telemetry.")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.secondary)
                     }

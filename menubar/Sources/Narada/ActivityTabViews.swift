@@ -29,9 +29,9 @@ struct DispatchElapsedText: View {
     let startTime: Date?
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.1)) { timeline in
+        TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
             let elapsed: Double = startTime.map { timeline.date.timeIntervalSince($0) } ?? 0.0
-            Text(String(format: "%.1fs", max(0.0, elapsed)))
+            Text(String(format: "%.0fs", max(0.0, elapsed)))
                 .font(NaradaType.mono)
                 .foregroundStyle(.secondary)
         }
@@ -798,7 +798,7 @@ struct DispatchSection: View {
                             hubStore.stopDispatch()
                         }
                         .buttonStyle(NaradaActionStyle(kind: .destructive))
-                        .help("Stop running dispatch")
+                        .help("Stop the running agent")
                     }
                 } else {
                     Button {

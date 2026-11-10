@@ -201,21 +201,19 @@ final class HubStore: ObservableObject {
             let (loadedTasks, loadedIssues, loadedEvents, loadedApprovals, loadedAudit, loadedCfg) = try await (t, i, e, a, au, cfg)
             try Task.checkCancellation()
             guard selectedProject == project else { return }
-            withAnimation(Motion.animation(.state)) {
-                tasks = loadedTasks
-                issues = loadedIssues.sorted { $0.ts > $1.ts }
-                events = loadedEvents.sorted { $0.id > $1.id } // newest first
-                approvals = loadedApprovals ?? []
-                auditEntries = loadedAudit ?? []
-                if let sup = loadedCfg?.supervisor {
-                    if selectedTab != .system || supervisorConfig == sup {
-                        supervisorConfig = sup
-                    }
+            tasks = loadedTasks
+            issues = loadedIssues.sorted { $0.ts > $1.ts }
+            events = loadedEvents.sorted { $0.id > $1.id } // newest first
+            approvals = loadedApprovals ?? []
+            auditEntries = loadedAudit ?? []
+            if let sup = loadedCfg?.supervisor {
+                if selectedTab != .system || supervisorConfig == sup {
+                    supervisorConfig = sup
                 }
-                isLoading = false
-                lastError = nil
-                lastErrorIsAuth = false
             }
+            isLoading = false
+            lastError = nil
+            lastErrorIsAuth = false
         } catch is CancellationError {
             return
         } catch BridgeError.http(401), BridgeError.noToken {

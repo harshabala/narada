@@ -15,9 +15,9 @@ enum WelcomeWizardStep: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .bridge: return "Daemon & Bridge"
-        case .agents: return "Agent Discovery"
-        case .project: return "First Project"
+        case .bridge: return "Bridge"
+        case .agents: return "Agents"
+        case .project: return "First project"
         }
     }
 
@@ -431,8 +431,8 @@ struct BridgeStepView: View {
 
                 TypewriterText(
                     fullText: projectStore.isBridgeRunning
-                         ? "The Narada local daemon is active. It relays agent progress, context handoffs, and tool execution events."
-                         : "The local bridge is currently offline. Start the bridge to enable live event streaming and agent coordination.",
+                         ? "The Narada bridge is running. It relays agent progress, handoffs, and tool events."
+                         : "The local bridge is offline. Start it to stream live events from your agents.",
                     font: .system(size: 12),
                     color: NaradaTheme.body,
                     charDelay: 0.02

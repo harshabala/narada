@@ -158,7 +158,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         let tabs = [
             ("Activity", "1"),
             ("Attention", "2"),
-            ("System", "3"),
         ]
         for (idx, tab) in tabs.enumerated() {
             let item = NSMenuItem(title: tab.0, action: #selector(switchTabAction(_:)), keyEquivalent: tab.1)
@@ -214,8 +213,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             Task { await store.syncBridgeStatus() }
             switch store.appearanceMode {
             case .system: popover.appearance = nil
-            case .light, .parchment: popover.appearance = NSAppearance(named: .aqua)
-            case .dark: popover.appearance = NSAppearance(named: .darkAqua)
+            case .light, .parchment, .dark:
+                popover.appearance = NSAppearance(named: .darkAqua)
             }
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             if let window = popover.contentViewController?.view.window {

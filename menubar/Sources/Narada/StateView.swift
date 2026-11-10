@@ -10,6 +10,8 @@ struct OnboardingChecklistStep: Equatable, Identifiable {
 enum NaradaEmptyState: Equatable {
     case firstRunNoProjects(bridgeUp: Bool, agentConnected: Bool, firstProject: Bool, firstEvent: Bool)
     case noProjectsMatchFilter
+    case noActiveProjects
+    case noCompletedProjects
     case allClear(lastActivity: String?)
     case projectNoEvents
     case noTasks(hasGoal: Bool)
@@ -32,7 +34,7 @@ enum NaradaEmptyState: Equatable {
         switch self {
         case .firstRunNoProjects:
             return "checklist"
-        case .noProjectsMatchFilter:
+        case .noProjectsMatchFilter, .noActiveProjects, .noCompletedProjects:
             return "line.3.horizontal.decrease.circle"
         case .allClear:
             return "checkmark.circle"
@@ -66,9 +68,13 @@ enum NaradaEmptyState: Equatable {
     var sentence: String {
         switch self {
         case .firstRunNoProjects:
-            return "Set up your local agent bus in four quick steps so agents can coordinate automatically."
+            return "Set up Narada in four steps so your coding agents can share progress."
         case .noProjectsMatchFilter:
-            return "No projects match the current filter."
+            return "Nothing in this list."
+        case .noActiveProjects:
+            return "No projects are in progress."
+        case .noCompletedProjects:
+            return "No completed projects yet."
         case .allClear(let lastActivity):
             if let lastActivity, !lastActivity.isEmpty {
                 return "All clear — nothing needs your attention. Last activity \(lastActivity)."
@@ -107,15 +113,15 @@ enum NaradaEmptyState: Equatable {
     var primaryActionTitle: String? {
         switch self {
         case .firstRunNoProjects(let bridgeUp, let agentConnected, let firstProject, let firstEvent):
-            if !bridgeUp { return "Start daemon" }
+            if !bridgeUp { return "Start bridge" }
             if !agentConnected { return "Connect agents" }
-            if !firstProject { return "Init a folder" }
-            if !firstEvent { return "Send a test event" }
-            return "Init a folder"
-        case .noProjectsMatchFilter:
-            return "Clear filter"
+            if !firstProject { return "New project" }
+            if !firstEvent { return "Log a test event" }
+            return "New project"
+        case .noProjectsMatchFilter, .noActiveProjects, .noCompletedProjects:
+            return "Show all"
         case .allClear:
-            return nil
+            return "Show all"
         case .projectNoEvents:
             return "Log a test event"
         case .noTasks(let hasGoal):
@@ -152,7 +158,7 @@ enum NaradaEmptyState: Equatable {
                 id: "bridge",
                 title: "Bridge running",
                 completed: bridgeUp,
-                actionTitle: "Start daemon"
+                actionTitle: "Start bridge"
             ),
             OnboardingChecklistStep(
                 id: "agent",
@@ -162,15 +168,15 @@ enum NaradaEmptyState: Equatable {
             ),
             OnboardingChecklistStep(
                 id: "project",
-                title: "First project initialized",
+                title: "First project created",
                 completed: firstProject,
-                actionTitle: "Init a folder"
+                actionTitle: "New project"
             ),
             OnboardingChecklistStep(
                 id: "event",
                 title: "First event logged",
                 completed: firstEvent,
-                actionTitle: "Send a test event"
+                actionTitle: "Log a test event"
             ),
         ]
     }

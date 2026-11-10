@@ -30,10 +30,12 @@ Runs locally alongside the user's IDE, terminal, and git workspaces. Operates vi
 - Name: Narada (the cosmic messenger/facilitator).
 - Veena mark: Two-stroke swap evoking a veena string with a 2pt bindu at the crossing (13pt template in the menu bar).
 - Kolam rules: Three 2pt dots and a hairline (kolam reduced to geometry in header chrome).
-- NaradaTheme: Warm ink on parchment (`#F7F1EA` light surface, `#1C1814` dark surface / light ink, `#F4EDE4` dark ink).
-- Accent: Cinnabar (`#C24A3A` primary, `#A63D31` pressed).
-- Semantic status palette: `#3F7A64` (Live/Done), `#C23B3B` (Blocked), `#6B6FA8` (Needs review), `#C08A4A` (Stale/Planning/Bridge off), `#7C5CDB` (Linked export).
-- Quiet and restrained native macOS typography: SF Pro only (Titles 15/semibold, Tracking -0.2, Body 12/regular, Chrome/meta 11/medium, Buttons 12/medium).
+- Live canvas is x.ai dark (`menubar/DESIGN.md`): canvas `#0A0A0A`, canvasSoft `#1A1C20`, canvasCard `#16171A`, hairline `#212327`.
+- Ink `#FFFFFF`, body `#DADBDF`, muted `#8E9298`.
+- Accents: sunset `#FF7A17` (attention, stale, warning), dusk `#7C3AED` (secondary; body-size dusk text uses `#C4B5FD`).
+- Status: success `#3FB950`, danger `#EF4444`.
+- Quiet native macOS typography: SF Pro only (Titles 15/semibold, Tracking -0.2, Body 12/regular, Chrome/meta 11/medium, Buttons 12/medium).
+- Pills (`Capsule()`), hairline borders, no drop shadows.
 
 ## Voice & Tone Guidelines
 - Direct and utilitarian: Explain what Narada does in plain English without marketing fluff or buzzwords ("zero-cloud control plane", "coordination bus", "vault shard").
@@ -56,5 +58,5 @@ Runs locally alongside the user's IDE, terminal, and git workspaces. Operates vi
 
 ## Accessibility & Inclusion
 - Native macOS accessibility support (VoiceOver, high contrast modes, dynamic type where applicable).
-- WCAG AA compliant semantic color contrast on both light parchment and dark surfaces.
-- Full keyboard navigability (Escape to step back/close, Cmd+1..3 tab navigation in Hub window).
+- WCAG AA semantic contrast on the dark canvas (muted ≥ 4.5:1 on canvasSoft).
+- Full keyboard navigability (Escape to step back/close, Cmd+1 / Cmd+2 for Hub Activity and Attention).

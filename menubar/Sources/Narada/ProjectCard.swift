@@ -65,7 +65,7 @@ struct ProjectCard: View {
                         .foregroundStyle(NaradaTheme.muted)
                     Text(target)
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(NaradaTheme.accentDusk)
+                        .foregroundStyle(NaradaTheme.reviewInkDark)
                         .lineLimit(1)
                 }
 
@@ -106,7 +106,6 @@ struct ProjectCard: View {
                     lineWidth: 1
                 )
         )
-        .scaleEffect(hovered ? 1.005 : 1.0)
         .focusable()
         .focused($isFocused)
         .onKeyPress(.return) {
@@ -119,8 +118,8 @@ struct ProjectCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(cardAccessibilityLabel)
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isFocused)
-        .animation(.easeOut(duration: 0.1), value: hovered)
+        .animation(Motion.animation(.micro), value: isFocused)
+        .animation(Motion.animation(.micro), value: hovered)
     }
 
     private var cardAccessibilityLabel: String {
@@ -145,44 +144,6 @@ struct ProjectCard: View {
             startTime: store.executorStartTimes[project.name]
         ) {
             store.openHub(focusOn: project, tab: .activity)
-        }
-    }
-}
-
-struct StreamingPulseDot: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isPulsing = false
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .fill(NaradaTheme.accentSunset.opacity(isPulsing ? 0.35 : 0.12))
-                .frame(width: 14, height: 14)
-                .scaleEffect(isPulsing ? 1.4 : 0.8)
-                .blur(radius: isPulsing ? 1.5 : 0)
-
-            Circle()
-                .fill(NaradaTheme.accentSunset)
-                .frame(width: 6, height: 6)
-        }
-        .frame(width: 14, height: 14)
-        .onAppear {
-            updatePulsing(reduce: reduceMotion)
-        }
-        .onChange(of: reduceMotion) { _, newValue in
-            updatePulsing(reduce: newValue)
-        }
-    }
-
-    private func updatePulsing(reduce: Bool) {
-        if reduce {
-            withAnimation(.default) {
-                isPulsing = false
-            }
-        } else {
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
-                isPulsing = true
-            }
         }
     }
 }
@@ -212,56 +173,55 @@ struct StreamingActivityBanner: View {
             let elapsedSecs = Int(max(0, timeline.date.timeIntervalSince(start)))
             let elapsedTag = formatElapsedTag(elapsedSecs)
 
-            HStack(spacing: 8) {
-                StreamingPulseDot()
+            Button(action: onTap) {
+                HStack(spacing: 8) {
+                    BreathingStatusDot(color: NaradaTheme.accentSunset, isLive: true)
 
-                Text(activityText)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(NaradaTheme.body)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    Text(activityText)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(NaradaTheme.body)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
 
-                Spacer(minLength: 4)
+                    Spacer(minLength: 4)
 
-                Text(elapsedTag)
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(NaradaTheme.accentSunset)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 1.5)
-                    .background(
-                        Capsule()
-                            .fill(NaradaTheme.accentSunset.opacity(isHovered ? 0.22 : 0.14))
-                    )
+                    Text(elapsedTag)
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(NaradaTheme.accentSunset)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1.5)
+                        .background(
+                            Capsule()
+                                .fill(NaradaTheme.accentSunset.opacity(isHovered ? 0.22 : 0.14))
+                        )
 
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(NaradaTheme.accentSunset.opacity(isHovered ? 0.9 : 0.5))
-                    .offset(x: isHovered ? 1.5 : 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(NaradaTheme.accentSunset.opacity(isHovered ? 0.9 : 0.5))
+                        .offset(x: isHovered ? 1.5 : 0)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(NaradaTheme.canvasSoft)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .stroke(
+                            NaradaTheme.hairline,
+                            lineWidth: 1
+                        )
+                )
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(NaradaTheme.canvasSoft)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .stroke(
-                        NaradaTheme.hairline,
-                        lineWidth: 1
-                    )
-            )
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
             .onHover { hovering in
                 isHovered = hovering
             }
-            .onTapGesture {
-                onTap()
-            }
-            .help("Click to view live stream in Hub")
-            .accessibilityElement(children: .combine)
+            .help("Open live stream in Hub")
             .accessibilityLabel("Activity: \(activityText), elapsed: \(elapsedTag)")
-            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isHovered)
+            .accessibilityAddTraits(.isButton)
+            .animation(Motion.animation(.micro), value: isHovered)
             .transition(Motion.transition(.state))
         }
     }
@@ -271,10 +231,6 @@ struct ActionButtonGroup: View {
     let project: ProjectItem
     let primaryAction: CardPrimaryAction
     @ObservedObject var store: ProjectStore
-
-    @State private var dispatchRippleScale: CGFloat = 0.6
-    @State private var dispatchRippleOpacity: Double = 0
-    @State private var dispatchRippleID: Int = 0
 
     private var copiedContext: Bool {
         store.copiedFeedbackId == "context-\(project.id)"
@@ -291,7 +247,7 @@ struct ActionButtonGroup: View {
 
             moreActionsMenu
         }
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: primaryAction)
+        .animation(Motion.animation(.state), value: primaryAction)
     }
 
     @ViewBuilder
@@ -348,29 +304,10 @@ struct ActionButtonGroup: View {
             ActionButton(
                 title: "Dispatch",
                 systemName: "play.fill",
-                kind: .secondary
+                kind: .primary
             ) {
-                if !Motion.reduce {
-                    dispatchRippleID += 1
-                    dispatchRippleScale = 0.6
-                    dispatchRippleOpacity = 0.6
-                    withAnimation(.easeOut(duration: 0.45)) {
-                        dispatchRippleScale = 1.6
-                        dispatchRippleOpacity = 0
-                    }
-                }
                 store.dispatch(project: project, executor: project.handoffTarget)
             }
-            .overlay(
-                Group {
-                    if !Motion.reduce {
-                        Capsule()
-                            .stroke(NaradaTheme.accentSunset.opacity(dispatchRippleOpacity), lineWidth: 1.5)
-                            .scaleEffect(dispatchRippleScale)
-                            .id(dispatchRippleID)
-                    }
-                }
-            )
             .help("Dispatch the next supervisor cycle for \(project.name)")
 
             ActionButton(
@@ -399,7 +336,7 @@ struct ActionButtonGroup: View {
             ) {
                 store.stopExecutor(for: project)
             }
-            .help("Stop running executor")
+            .help("Stop the running agent")
 
         case .open:
             ActionButton(
@@ -447,7 +384,7 @@ struct ActionButtonGroup: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(NaradaTheme.body)
-                .frame(width: 26, height: 26)
+                .frame(width: 28, height: 28)
                 .background(
                     Circle()
                         .fill(NaradaTheme.canvasSoft)

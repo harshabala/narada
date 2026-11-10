@@ -166,9 +166,7 @@ final class ProjectStore: ObservableObject {
 
     func refreshApprovals() async {
         if let list = try? await bridgeClient.approvals(status: "pending") {
-            withAnimation(Motion.animation(.state)) {
-                pendingApprovals = list
-            }
+            pendingApprovals = list
         }
     }
 
@@ -307,9 +305,7 @@ final class ProjectStore: ObservableObject {
     }
 
     private func applyBridgeAttention(_ entries: [AttentionEntry]) {
-        withAnimation(Motion.animation(.state)) {
-            bridgeAttention = entries
-        }
+        bridgeAttention = entries
         notifyAttentionTransitions()
     }
 
@@ -970,9 +966,7 @@ final class ProjectStore: ObservableObject {
         switch appearanceMode {
         case .system:
             app.appearance = nil
-        case .light, .parchment:
-            app.appearance = NSAppearance(named: .aqua)
-        case .dark:
+        case .light, .parchment, .dark:
             app.appearance = NSAppearance(named: .darkAqua)
         }
     }

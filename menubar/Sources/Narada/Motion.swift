@@ -7,7 +7,7 @@ enum MotionToken: String, CaseIterable, Equatable {
     case micro
     /// 180 ms ease-in-out (badge/status change, tab switch)
     case state
-    /// 240 ms spring (response: 0.28, dampingFraction: 0.85) (insert/remove/reorder, sheet, Hub open)
+    /// 240 ms critically damped spring (sheets, Hub open). No bounce.
     case panel
     /// 750 ms opacity fade only ("new event" highlight)
     case ambient
@@ -81,10 +81,18 @@ enum Motion {
         case .state:
             return .easeInOut(duration: token.baseDurationSeconds * s)
         case .panel:
-            return .spring(response: 0.28 * s, dampingFraction: 0.85)
+            return .spring(response: 0.24 * s, dampingFraction: 1.0)
         case .ambient:
             return .easeOut(duration: token.baseDurationSeconds * s)
         }
+    }
+
+    /// Press-on-down. Critically damped, 120ms. Never bounce.
+    static var press: Animation {
+        if reduce {
+            return .linear(duration: reducedBaseDuration * scale)
+        }
+        return .easeOut(duration: 0.12 * scale)
     }
 
     static func transition(_ token: MotionToken) -> AnyTransition {
@@ -95,7 +103,7 @@ enum Motion {
         case .micro, .state, .ambient:
             return .opacity
         case .panel:
-            return .opacity.combined(with: .move(edge: .top))
+            return .opacity
         }
     }
 }

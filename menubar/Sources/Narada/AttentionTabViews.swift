@@ -24,9 +24,9 @@ struct DiffPreviewView: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(NaradaType.iconChrome)
                     Text(isExpanded ? "Hide Diff" : "Show Diff Preview (\(totalCount) lines)")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(NaradaType.chrome)
                         .monospacedDigit()
                     Spacer()
                 }
@@ -52,7 +52,7 @@ struct DiffPreviewView: View {
                                 return (Color.secondary, Color.clear)
                             }()
                             Text(line.isEmpty ? " " : line)
-                                .font(.system(size: 10, design: .monospaced))
+                                .font(NaradaType.mono)
                                 .foregroundStyle(lineColor)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 4)
@@ -61,7 +61,7 @@ struct DiffPreviewView: View {
 
                         if totalCount > 100 {
                             Text("… \(totalCount - 100) more lines collapsed")
-                                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                .font(NaradaType.mono)
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 4)
                                 .padding(.top, 4)
@@ -93,17 +93,17 @@ struct ApprovalCard: View {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(approval.summary)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(NaradaType.body)
                         .foregroundStyle(Color.primary)
                     HStack(spacing: 6) {
                         Text(approval.agent)
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(NaradaType.meta)
                             .foregroundStyle(colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk)
                         if let expires = approval.expiresAt {
                             TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
                                 let countdown = LeaseFormatter.countdown(claimUntil: expires, now: timeline.date)
                                 Text("· expires in \(countdown)")
-                                    .font(.system(size: 10))
+                                    .font(NaradaType.meta)
                                     .monospacedDigit()
                                     .foregroundStyle(.secondary)
                             }
@@ -162,29 +162,25 @@ struct IssueRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(issue.title)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(NaradaType.body)
+                    .foregroundStyle(NaradaTheme.ink)
                     .lineLimit(2)
                 HStack(spacing: 6) {
                     Text(issue.severity.capitalized)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(color(for: issue.severity))
+                        .font(NaradaType.meta)
+                        .foregroundStyle(NaradaTheme.muted)
                     Text("·")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(NaradaTheme.muted)
                     Text(issue.status.capitalized)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                    if let ev = issue.evidence, !ev.isEmpty {
-                        Text("· \(ev)")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
+                        .font(NaradaType.meta)
+                        .foregroundStyle(NaradaTheme.muted)
                 }
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 6)
+        .padding(.vertical, 8)
+        .help(issue.evidence ?? "")
     }
 
     private func color(for severity: String) -> Color {
@@ -215,7 +211,7 @@ struct AttentionTab: View {
 
         if pending.isEmpty && open.isEmpty {
             StateView(state: .allClear(lastActivity: lastActivityText), onPrimaryAction: {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                withAnimation(Motion.animation(.state)) {
                     hubStore.selectedTab = .activity
                 }
             })
@@ -225,16 +221,10 @@ struct AttentionTab: View {
                     // 1. Pending Human Approvals
                     if !pending.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Image(systemName: "checkmark.seal.fill")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(NaradaTheme.accent)
-                                Text("Pending Approvals (\(pending.count))")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .monospacedDigit()
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
+                            Text("Approvals")
+                                .font(NaradaType.section)
+                                .foregroundStyle(NaradaTheme.muted)
+                                .padding(.horizontal, 16)
 
                             ForEach(pending) { approval in
                                 ApprovalCard(approval: approval, hubStore: hubStore)
@@ -250,16 +240,10 @@ struct AttentionTab: View {
                     // 2. Open Issues
                     if !open.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(NaradaTheme.planning)
-                                Text("Open Issues (\(open.count))")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .monospacedDigit()
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
+                            Text("Issues")
+                                .font(NaradaType.section)
+                                .foregroundStyle(NaradaTheme.muted)
+                                .padding(.horizontal, 16)
 
                             ForEach(open) { issue in
                                 IssueRow(issue: issue)
@@ -291,10 +275,10 @@ struct IssuesTab: View {
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(issue.title)
-                                    .font(.system(size: 12, weight: .medium))
+                                    .font(NaradaType.body)
                                     .lineLimit(2)
                                 Text("\(issue.severity.capitalized) · \(issue.status.capitalized)")
-                                    .font(.system(size: 10))
+                                    .font(NaradaType.meta)
                                     .foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 0)
@@ -332,7 +316,7 @@ struct ApprovalsTab: View {
     var body: some View {
         if hubStore.approvals.isEmpty {
             StateView(state: .allClear(lastActivity: lastActivityText), onPrimaryAction: {
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                withAnimation(Motion.animation(.state)) {
                     hubStore.selectedTab = .activity
                 }
             })
@@ -343,15 +327,15 @@ struct ApprovalsTab: View {
                         HStack(alignment: .center, spacing: 12) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(approval.summary)
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(NaradaType.body)
                                 HStack(spacing: 6) {
                                     Text(approval.agent)
-                                        .font(.system(size: 10, weight: .medium))
+                                        .font(NaradaType.meta)
                                         .foregroundStyle(.secondary)
                                     if let expires = approval.expiresAt {
                                         TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
                                             Text("· expires \(LeaseFormatter.countdown(claimUntil: expires, now: timeline.date))")
-                                                .font(.system(size: 10))
+                                                .font(NaradaType.meta)
                                                 .monospacedDigit()
                                                 .foregroundStyle(.secondary)
                                         }

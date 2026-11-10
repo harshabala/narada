@@ -1118,6 +1118,8 @@ public enum StateRenderer {
         let emptyStates: [(String, NaradaEmptyState)] = [
             ("01-first-run-checklist", .firstRunNoProjects(bridgeUp: false, agentConnected: false, firstProject: false, firstEvent: false)),
             ("02-no-projects-filter", .noProjectsMatchFilter),
+            ("02b-no-active-projects", .noActiveProjects),
+            ("02c-no-completed-projects", .noCompletedProjects),
             ("03-all-clear", .allClear(lastActivity: "2m ago")),
             ("04-project-no-events", .projectNoEvents),
             ("05-no-tasks", .noTasks(hasGoal: true)),

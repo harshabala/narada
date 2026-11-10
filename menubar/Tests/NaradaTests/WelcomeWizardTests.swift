@@ -58,17 +58,17 @@ final class WelcomeWizardTests {
         #expect(steps.count == 3)
 
         #expect(WelcomeWizardStep.bridge.stepNumber == 1)
-        #expect(WelcomeWizardStep.bridge.title == "Daemon & Bridge")
+        #expect(WelcomeWizardStep.bridge.title == "Bridge")
         #expect(WelcomeWizardStep.bridge.shortTitle == "Bridge")
         #expect(WelcomeWizardStep.bridge.iconName == "network")
 
         #expect(WelcomeWizardStep.agents.stepNumber == 2)
-        #expect(WelcomeWizardStep.agents.title == "Agent Discovery")
+        #expect(WelcomeWizardStep.agents.title == "Agents")
         #expect(WelcomeWizardStep.agents.shortTitle == "Agents")
         #expect(WelcomeWizardStep.agents.iconName == "cpu")
 
         #expect(WelcomeWizardStep.project.stepNumber == 3)
-        #expect(WelcomeWizardStep.project.title == "First Project")
+        #expect(WelcomeWizardStep.project.title == "First project")
         #expect(WelcomeWizardStep.project.shortTitle == "Project")
         #expect(WelcomeWizardStep.project.iconName == "folder.badge.gearshape")
     }

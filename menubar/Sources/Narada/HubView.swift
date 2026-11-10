@@ -35,7 +35,7 @@ struct HubView: View {
                         }
                         .padding(.vertical, 8)
                         .padding(.horizontal, 12)
-                        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: store.visibleProjects.map(\.id))
+                        .animation(Motion.animation(.state), value: store.visibleProjects.map(\.id))
                     }
                 }
                 .frame(maxHeight: 460)
@@ -47,7 +47,7 @@ struct HubView: View {
                 FooterBar(store: store)
             }
         }
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: store.activeSheet)
+        .animation(Motion.animation(.panel), value: store.activeSheet)
         .frame(width: NaradaTheme.popoverWidth, height: NaradaTheme.popoverHeight)
         .background(NaradaTheme.canvas)
         .overlay(
@@ -99,7 +99,7 @@ struct HeaderBar: View {
                     .frame(height: 24)
                     .background(Capsule().fill(NaradaTheme.canvasSoft))
                     .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
-                    .animation(.spring(response: 0.32, dampingFraction: 0.86), value: store.isBridgeRunning)
+                    .animation(Motion.animation(.state), value: store.isBridgeRunning)
                 }
                 .buttonStyle(.plain)
                 .help(
@@ -137,7 +137,7 @@ struct HeaderBar: View {
                         .offset(y: 1.5)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("SYSTEM NOTICE")
+                        Text("Notice")
                             .font(.system(size: 9, weight: .bold, design: .monospaced))
                             .tracking(1.0)
                             .foregroundStyle(NaradaTheme.accentSunset)
@@ -194,9 +194,7 @@ struct FilterBar: View {
                     isSelected: selected,
                     count: filter == .attention ? store.attentionCount : nil
                 ) {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                        store.selectFilter(filter)
-                    }
+                    store.selectFilter(filter)
                 }
                 .focused($focusedFilter, equals: filter)
                 .accessibilityAddTraits(selected ? [.isSelected] : [])
@@ -209,8 +207,7 @@ struct FilterBar: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(NaradaTheme.hairline).frame(height: 1)
         }
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: focusedFilter)
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: store.filter)
+        .animation(Motion.animation(.state), value: store.filter)
     }
 }
 
@@ -256,6 +253,14 @@ struct EmptyFilter: View {
             StateView(state: .allClear(lastActivity: lastActivity), onPrimaryAction: {
                 store?.selectFilter(.all)
             })
+        } else if filter == .done {
+            StateView(state: .noCompletedProjects) {
+                store?.selectFilter(.all)
+            }
+        } else if filter == .active {
+            StateView(state: .noActiveProjects) {
+                store?.selectFilter(.all)
+            }
         } else {
             StateView(state: .noProjectsMatchFilter) {
                 store?.selectFilter(.all)
@@ -295,7 +300,7 @@ struct FooterBar: View {
                     HStack(spacing: 5) {
                         ObsidianShard()
                             .offset(y: -0.5)
-                        Text("Open vault")
+                        Text("Open notes")
                             .font(.system(size: 11, weight: .medium))
                     }
                     .foregroundStyle(vaultHovered ? NaradaTheme.ink : NaradaTheme.body)
@@ -305,7 +310,7 @@ struct FooterBar: View {
                     .overlay(Capsule().stroke(vaultHovered ? Color.white.opacity(0.35) : NaradaTheme.hairline, lineWidth: 1))
                 }
                 .buttonStyle(FilterPillStyle())
-                .help("Open storage in vault viewer")
+                .help("Open notes in Obsidian")
                 .onHover { vaultHovered = $0 }
                 .animation(.easeOut(duration: 0.1), value: vaultHovered)
             }

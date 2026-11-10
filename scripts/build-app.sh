@@ -66,9 +66,8 @@ fi
 
 mkdir -p "$MACOS" "$RESOURCES"
 
-if [[ -f "$ROOT/menubar/Resources/AppIcon.icns" ]]; then
-  cp "$ROOT/menubar/Resources/AppIcon.icns" "$RESOURCES/AppIcon.icns"
-fi
+bash "$ROOT/scripts/make-app-icon.sh"
+cp "$ROOT/menubar/Resources/AppIcon.icns" "$RESOURCES/AppIcon.icns"
 
 cat > "$CONTENTS/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -80,6 +79,8 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key>
   <string>Narada</string>
   <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
+  <key>CFBundleIconName</key>
   <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
   <string>com.harshabalakrishnan.Narada</string>
@@ -94,7 +95,7 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
   <key>CFBundleShortVersionString</key>
   <string>1.1.0</string>
   <key>CFBundleVersion</key>
-  <string>2</string>
+  <string>4</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
   <key>LSUIElement</key>
@@ -128,6 +129,19 @@ chmod +x "$MACOS/Narada"
 
 if command -v codesign >/dev/null 2>&1; then
   codesign --force --deep --sign - "$APP_DIR" >/dev/null 2>&1 || true
+fi
+
+# Finder/Dock cache the icon by bundle version + path. Touch and re-register.
+touch "$APP_DIR"
+if [[ -d /Applications/Narada.app && "$APP_DIR" != "/Applications/Narada.app" ]]; then
+  rm -rf /Applications/Narada.app
+  ditto "$APP_DIR" /Applications/Narada.app
+  touch /Applications/Narada.app
+fi
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+if [[ -x "$LSREGISTER" ]]; then
+  "$LSREGISTER" -f "$APP_DIR" >/dev/null 2>&1 || true
+  [[ -d /Applications/Narada.app ]] && "$LSREGISTER" -f /Applications/Narada.app >/dev/null 2>&1 || true
 fi
 
 echo "Installed $APP_DIR"

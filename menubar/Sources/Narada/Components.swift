@@ -177,8 +177,8 @@ struct StatusBadge: View {
                 )
         )
         .fixedSize()
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: status)
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: attention)
+        .animation(Motion.animation(.state), value: status)
+        .animation(Motion.animation(.state), value: attention)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(attention ? "Status: \(status.label), requires attention" : "Status: \(status.label)")
     }
@@ -198,7 +198,7 @@ struct AttentionBadge: View {
                 .padding(.vertical, 1.5)
                 .background(NaradaChromeShape(hubChrome: hubChrome).fill(NaradaTheme.accentSunset))
                 .contentTransition(.numericText())
-                .animation(.spring(response: 0.32, dampingFraction: 0.86), value: count)
+                .animation(Motion.animation(.state), value: count)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(count == 1 ? "1 item requiring attention" : "\(count) items requiring attention")
         }
@@ -233,7 +233,7 @@ struct FilterPillStyle: ButtonStyle {
         let pressed = configuration.isPressed
         configuration.label
             .scaleEffect(pressed ? 0.97 : 1.0)
-            .animation(.spring(response: 0.18, dampingFraction: 0.7), value: pressed)
+            .animation(Motion.press, value: pressed)
     }
 }
 
@@ -243,7 +243,7 @@ struct TactileButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? scale : 1.0)
-            .animation(.spring(response: 0.18, dampingFraction: 0.7), value: configuration.isPressed)
+            .animation(Motion.press, value: configuration.isPressed)
     }
 }
 
@@ -287,8 +287,8 @@ struct FilterPill: View {
         .focused($isFocused)
         .naradaFocusRing(isFocused: isFocused, cornerRadius: NaradaChrome.shapeRadius(hubChrome: hubChrome))
         .onHover { isHovered = $0 }
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isSelected)
-        .animation(.easeOut(duration: 0.1), value: isHovered)
+        .animation(Motion.animation(.state), value: isSelected)
+        .animation(Motion.animation(.micro), value: isHovered)
     }
 }
 
@@ -302,7 +302,7 @@ struct NaradaFocusRing: ViewModifier {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .stroke(isFocused ? Color.white.opacity(0.6) : Color.clear, lineWidth: 1.5)
             )
-            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isFocused)
+            .animation(Motion.animation(.micro), value: isFocused)
     }
 }
 
@@ -339,7 +339,7 @@ struct ActionButton: View {
                                 .font(.system(size: 11, weight: .semibold))
                                 .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
                                 .offset(y: -0.5)
-                                .contentTransition(.symbolEffect(.replace.downUp))
+                                .contentTransition(.symbolEffect(.replace))
                                 .animation(Motion.animation(.micro), value: systemName)
                         } else {
                             Image(systemName: systemName)
@@ -382,9 +382,9 @@ struct NaradaActionStyle: ButtonStyle {
             )
             .scaleEffect((pressed && isEnabled) ? 0.97 : 1.0)
             .opacity(!isEnabled ? 0.45 : 1.0)
-            .animation(.spring(response: 0.18, dampingFraction: 0.7), value: pressed)
-            .animation(.easeOut(duration: 0.1), value: isFocused)
-            .animation(.easeOut(duration: 0.1), value: isEnabled)
+            .animation(Motion.press, value: pressed)
+            .animation(Motion.animation(.micro), value: isFocused)
+            .animation(Motion.animation(.micro), value: isEnabled)
     }
 
     private func foregroundColor(pressed: Bool) -> Color {
@@ -436,8 +436,8 @@ struct IconButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
         configuration.label
-            .scaleEffect((pressed && isEnabled) ? 0.95 : 1.0)
-            .animation(.spring(response: 0.18, dampingFraction: 0.7), value: pressed)
+            .scaleEffect((pressed && isEnabled) ? 0.97 : 1.0)
+            .animation(Motion.press, value: pressed)
     }
 }
 
@@ -459,7 +459,7 @@ struct IconButton: View {
             Image(systemName: systemName)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(isHovered ? NaradaTheme.ink : NaradaTheme.body)
-                .frame(width: 26, height: 26)
+                .frame(width: 28, height: 28)
                 .background(
                     Circle()
                         .fill(isHovered ? NaradaTheme.canvasSoft : Color.white.opacity(0.04))
@@ -479,8 +479,8 @@ struct IconButton: View {
         .accessibilityLabel(help ?? systemName)
         .accessibilityAddTraits(.isButton)
         .onHover { isHovered = $0 }
-        .animation(.easeOut(duration: 0.1), value: isFocused)
-        .animation(.easeOut(duration: 0.1), value: isHovered)
+        .animation(Motion.animation(.micro), value: isFocused)
+        .animation(Motion.animation(.micro), value: isHovered)
     }
 }
 
@@ -489,67 +489,67 @@ struct IconButton: View {
 struct BreathingStatusDot: View {
     let color: Color
     let isLive: Bool
-    @State private var phase: CGFloat = 0
+    @State private var dimmed = false
 
     var body: some View {
-        ZStack {
-            if isLive && !Motion.reduce {
-                Circle()
-                    .fill(color.opacity(0.25 - phase * 0.22))
-                    .frame(width: 6 + phase * 10, height: 6 + phase * 10)
-            }
-            Circle()
-                .fill(color)
-                .frame(width: 6, height: 6)
-        }
-        .onAppear {
-            guard isLive && !Motion.reduce else { return }
-            withAnimation(.easeOut(duration: 2.0).repeatForever(autoreverses: true)) {
-                phase = 1
-            }
-        }
-        .onChange(of: isLive) { _, newValue in
-            if !newValue {
-                phase = 0
-            } else if !Motion.reduce {
-                withAnimation(.easeOut(duration: 2.0).repeatForever(autoreverses: true)) {
-                    phase = 1
+        Circle()
+            .fill(color)
+            .frame(width: 6, height: 6)
+            .opacity(isLive && !Motion.reduce && dimmed ? 0.45 : 1.0)
+            .onAppear { startIfNeeded(isLive) }
+            .onChange(of: isLive) { _, newValue in
+                if newValue {
+                    startIfNeeded(true)
+                } else {
+                    dimmed = false
                 }
             }
+    }
+
+    private func startIfNeeded(_ live: Bool) {
+        guard live, !Motion.reduce else {
+            dimmed = false
+            return
+        }
+        withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) {
+            dimmed = true
         }
     }
 }
 
 // MARK: - Spell 3: Shimmer Skeleton
 
-struct Shimmer: ViewModifier {
-    @State private var phase: CGFloat = -1
+enum ShimmerClock {
+    static let startedAt = Date()
+    static let period: TimeInterval = 1.4
+}
 
+struct Shimmer: ViewModifier {
     func body(content: Content) -> some View {
         if Motion.reduce {
             content
                 .redacted(reason: .placeholder)
         } else {
-            content
-                .overlay(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: Color.white.opacity(0.07), location: 0.5),
-                            .init(color: .clear, location: 1)
-                        ],
-                        startPoint: .leading,
-                        endPoint: .trailing
+            TimelineView(.periodic(from: ShimmerClock.startedAt, by: 1.0 / 30.0)) { timeline in
+                let elapsed = timeline.date.timeIntervalSince(ShimmerClock.startedAt)
+                let unit = elapsed.truncatingRemainder(dividingBy: ShimmerClock.period) / ShimmerClock.period
+                let phase = CGFloat(unit) * 3 - 1
+                content
+                    .overlay(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0),
+                                .init(color: Color.white.opacity(0.07), location: 0.5),
+                                .init(color: .clear, location: 1)
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                        .rotationEffect(.degrees(15))
+                        .offset(x: phase * 420)
                     )
-                    .rotationEffect(.degrees(15))
-                    .offset(x: phase * 420)
-                    .onAppear {
-                        withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) {
-                            phase = 2
-                        }
-                    }
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+            }
         }
     }
 }
@@ -570,6 +570,8 @@ struct TypewriterText: View {
 
     @State private var revealed: Int = 0
     @State private var timer: Timer?
+
+    private static var completedTexts: Set<String> = []
 
     init(
         fullText: String,
@@ -592,17 +594,18 @@ struct TypewriterText: View {
             .font(font)
             .foregroundStyle(color)
             .onAppear {
-                revealed = 0
-                guard !Motion.reduce else {
+                if Motion.reduce || Self.completedTexts.contains(fullText) {
                     revealed = fullText.count
                     return
                 }
+                revealed = 0
                 timer?.invalidate()
                 timer = Timer.scheduledTimer(withTimeInterval: charDelay, repeats: true) { t in
                     DispatchQueue.main.async {
                         if revealed < fullText.count {
                             revealed += 1
                         } else {
+                            Self.completedTexts.insert(fullText)
                             t.invalidate()
                         }
                     }
