@@ -17,7 +17,7 @@ struct LeaseCountdownText: View {
         TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
             let formatted = LeaseCountdownFormatter.format(claimUntil: claimUntil, now: timeline.date)
             Text("\(prefix)\(formatted.text)")
-                .font(.system(size: 10))
+                .font(NaradaType.meta)
                 .monospacedDigit()
                 .contentTransition(.numericText())
                 .foregroundStyle(urgencyColor(formatted.urgency))
@@ -32,7 +32,7 @@ struct DispatchElapsedText: View {
         TimelineView(.periodic(from: .now, by: 0.1)) { timeline in
             let elapsed: Double = startTime.map { timeline.date.timeIntervalSince($0) } ?? 0.0
             Text(String(format: "%.1fs", max(0.0, elapsed)))
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .font(NaradaType.mono)
                 .foregroundStyle(.secondary)
         }
     }
@@ -90,23 +90,23 @@ struct ActivityTab: View {
 
                             HStack(spacing: 6) {
                                 Image(systemName: lastGoal == nil ? "target" : (passed ? "checkmark.circle.fill" : "xmark.circle.fill"))
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(NaradaType.iconChrome)
                                     .foregroundStyle(lastGoal == nil ? Color.secondary : (passed ? NaradaTheme.success : NaradaTheme.blocked))
 
                                 Text(lastGoal == nil ? "Goal Check: Not configured" : (passed ? "Goal Check: Passing" : "Goal Check: Failing"))
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(NaradaType.section)
                                     .foregroundStyle(Color.primary)
 
                                 if let exitCode = lastGoal?.payload?["exitCode"]?.intValue ?? lastGoal?.payload?["exit_code"]?.intValue {
                                     Text("(exit \(exitCode))")
-                                        .font(.system(size: 10, design: .monospaced))
+                                        .font(NaradaType.mono)
                                         .foregroundStyle(.secondary)
                                 }
 
                                 if let ts = lastGoal?.ts, let stamp = LeaseFormatter.parse(ts) {
                                     TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
                                         Text("· \(Int(timeline.date.timeIntervalSince(stamp).rounded()))s ago")
-                                            .font(.system(size: 10))
+                                            .font(NaradaType.meta)
                                             .foregroundStyle(.secondary)
                                             .monospacedDigit()
                                     }
@@ -128,9 +128,9 @@ struct ActivityTab: View {
                             } label: {
                                 HStack(spacing: 4) {
                                     Image(systemName: "pencil")
-                                        .font(.system(size: 10))
+                                        .font(NaradaType.iconChrome)
                                     Text(isEditingGoal ? "Close" : "Edit Goal Check")
-                                        .font(.system(size: 10, weight: .medium))
+                                        .font(NaradaType.meta)
                                 }
                             }
                             .buttonStyle(NaradaActionStyle(kind: .secondary))
@@ -139,13 +139,13 @@ struct ActivityTab: View {
                         if isEditingGoal {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("Goal verification command (run by supervisor to verify project completeness):")
-                                    .font(.system(size: 10))
+                                    .font(NaradaType.meta)
                                     .foregroundStyle(.secondary)
 
                                 HStack(spacing: 8) {
                                     TextField("Command e.g. bun test or ./scripts/check.sh", text: $goalCommand)
                                         .textFieldStyle(.roundedBorder)
-                                        .font(.system(size: 11, design: .monospaced))
+                                        .font(NaradaType.mono)
                                         .onSubmit { submitGoalCommand() }
 
                                     Button("Save & Run") {
@@ -158,7 +158,7 @@ struct ActivityTab: View {
                                 if let tail = hubStore.lastGoalCheck?.payload?["tail"]?.stringValue {
                                     ScrollView {
                                         Text(tail)
-                                            .font(.system(size: 10, design: .monospaced))
+                                            .font(NaradaType.mono)
                                             .textSelection(.enabled)
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                     }
@@ -186,7 +186,7 @@ struct ActivityTab: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("Active Claims (\(activeClaims.count))")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(NaradaType.chrome)
                                 .monospacedDigit()
                                 .foregroundStyle(activeClaims.isEmpty ? Color.secondary : Color.primary)
 
@@ -201,7 +201,7 @@ struct ActivityTab: View {
                                     Image(systemName: isAddingTask ? "xmark" : "plus")
                                     Text(isAddingTask ? "Cancel" : "Add Task")
                                 }
-                                .font(.system(size: 10, weight: .medium))
+                                .font(NaradaType.meta)
                             }
                             .buttonStyle(NaradaActionStyle(kind: .secondary))
                         }
@@ -221,10 +221,10 @@ struct ActivityTab: View {
                         if activeClaims.isEmpty {
                             HStack(spacing: 6) {
                                 Image(systemName: "checkmark.circle")
-                                    .font(.system(size: 11))
+                                    .font(NaradaType.iconChrome)
                                     .foregroundStyle(.secondary)
                                 Text("No active claims — coding agents will acquire leases on next dispatch.")
-                                    .font(.system(size: 11))
+                                    .font(NaradaType.meta)
                                     .foregroundStyle(.secondary)
                             }
                             .padding(.vertical, 2)
@@ -236,7 +236,7 @@ struct ActivityTab: View {
                                             hubStore.completeTask(taskId: task.id)
                                         } label: {
                                             Image(systemName: task.status == "done" ? "checkmark.circle.fill" : "circle")
-                                                .font(.system(size: 13))
+                                                .font(NaradaType.iconChrome)
                                                 .foregroundStyle(task.status == "done" ? NaradaTheme.success : .secondary)
                                         }
                                         .buttonStyle(.plain)
@@ -244,13 +244,13 @@ struct ActivityTab: View {
 
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(task.title)
-                                                .font(.system(size: 12, weight: .medium))
+                                                .font(NaradaType.chrome)
                                                 .lineLimit(1)
 
                                             HStack(spacing: 6) {
                                                 if let owner = task.claimOwner {
                                                     Text(owner)
-                                                        .font(.system(size: 10, weight: .semibold))
+                                                        .font(NaradaType.meta)
                                                         .foregroundStyle(colorScheme == .dark ? NaradaTheme.reviewInkDark : NaradaTheme.reviewInk)
                                                 }
                                                 if let until = task.claimUntil {
@@ -284,10 +284,10 @@ struct ActivityTab: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text("Event Stream")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(NaradaType.chrome)
                             Spacer()
                             Text("\(hubStore.events.count) events")
-                                .font(.system(size: 10))
+                                .font(NaradaType.meta)
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
                         }
@@ -348,7 +348,7 @@ struct GoalTab: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Project Goal")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(NaradaType.body)
                 Spacer()
                 Button {
                     withAnimation(Motion.animation(.state)) {
@@ -359,7 +359,7 @@ struct GoalTab: View {
                         Image(systemName: "pencil")
                         Text(isEditingGoal ? "Close Editor" : "Edit Goal Check")
                     }
-                    .font(.system(size: 11, weight: .medium))
+                    .font(NaradaType.meta)
                 }
                 .buttonStyle(NaradaActionStyle(kind: .secondary))
             }
@@ -369,7 +369,7 @@ struct GoalTab: View {
             if isEditingGoal {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Goal verification command (run by supervisor to verify project completeness):")
-                        .font(.system(size: 11))
+                        .font(NaradaType.meta)
                         .foregroundStyle(.secondary)
                     HStack(spacing: 8) {
                         TextField("Command e.g. bun test or ./scripts/check.sh", text: $goalCommand)
@@ -397,17 +397,17 @@ struct GoalTab: View {
                         Image(systemName: passed ? "checkmark.circle.fill" : "xmark.circle.fill")
                             .foregroundStyle(passed ? NaradaTheme.success : NaradaTheme.blocked)
                         Text(passed ? "Passed" : "Failed")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(NaradaType.body)
                     }
                     if let exitCode = event.payload?["exitCode"]?.intValue ?? event.payload?["exit_code"]?.intValue {
                         Text("Exit code \(exitCode)")
-                            .font(.system(size: 12))
+                            .font(NaradaType.chrome)
                             .foregroundStyle(.secondary)
                     }
                     if let until = LeaseFormatter.parse(event.ts) {
                         TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
                             Text("\(Int(timeline.date.timeIntervalSince(until).rounded()))s ago")
-                                .font(.system(size: 11))
+                                .font(NaradaType.meta)
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }
@@ -415,7 +415,7 @@ struct GoalTab: View {
                     if let tail = event.payload?["tail"]?.stringValue {
                         ScrollView {
                             Text(tail)
-                                .font(.system(size: 11, design: .monospaced))
+                                .font(NaradaType.mono)
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -424,7 +424,7 @@ struct GoalTab: View {
                         .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusMd).fill(Color.primary.opacity(0.04)))
                     } else {
                         Text(event.summary)
-                            .font(.system(size: 12))
+                            .font(NaradaType.chrome)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -452,7 +452,7 @@ struct ClaimsTab: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Tasks (\(hubStore.tasks.count))")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(NaradaType.body)
                     .monospacedDigit()
                 Spacer()
                 Button {
@@ -464,7 +464,7 @@ struct ClaimsTab: View {
                         Image(systemName: isAddingTask ? "xmark" : "plus")
                         Text(isAddingTask ? "Cancel" : "Add Task")
                     }
-                    .font(.system(size: 11, weight: .medium))
+                    .font(NaradaType.meta)
                 }
                 .buttonStyle(NaradaActionStyle(kind: .secondary))
             }
@@ -505,7 +505,7 @@ struct ClaimsTab: View {
                                     }
                                 } label: {
                                     Image(systemName: task.status == "done" ? "checkmark.circle.fill" : "circle")
-                                        .font(.system(size: 14))
+                                        .font(NaradaType.iconChrome)
                                         .foregroundStyle(task.status == "done" ? NaradaTheme.success : .secondary)
                                 }
                                 .buttonStyle(.plain)
@@ -513,17 +513,17 @@ struct ClaimsTab: View {
 
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(task.title)
-                                        .font(.system(size: 12, weight: .medium))
+                                        .font(NaradaType.chrome)
                                         .strikethrough(task.status == "done", color: .secondary)
                                         .foregroundStyle(task.status == "done" ? .secondary : Color.primary)
                                         .lineLimit(2)
                                     HStack(spacing: 6) {
                                         Text(task.status.capitalized)
-                                            .font(.system(size: 10, weight: .semibold))
+                                            .font(NaradaType.meta)
                                             .foregroundStyle(.secondary)
                                         if let owner = task.claimOwner {
                                             Text("· \(owner)")
-                                                .font(.system(size: 10))
+                                                .font(NaradaType.meta)
                                                 .foregroundStyle(.secondary)
                                         }
                                         if let until = task.claimUntil {
@@ -580,16 +580,16 @@ struct TimelineTab: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(event.summary)
-                            .font(.system(size: 12))
+                            .font(NaradaType.chrome)
                             .lineLimit(3)
                         HStack(spacing: 6) {
                             Text(event.actor)
-                                .font(.system(size: 10, weight: .medium))
+                                .font(NaradaType.meta)
                                 .foregroundStyle(.secondary)
                             Text("·")
                                 .foregroundStyle(.secondary)
                             Text(relativeStamp(event.ts))
-                                .font(.system(size: 10))
+                                .font(NaradaType.meta)
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }
@@ -651,7 +651,7 @@ struct DispatchHistorySection: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("RECENT DISPATCHES (LAST \(hubStore.dispatchHistory.count))")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(NaradaType.meta)
                     .monospacedDigit()
                     .tracking(0.5)
                     .foregroundStyle(.secondary)
@@ -661,7 +661,7 @@ struct DispatchHistorySection: View {
                         hubStore.clearHistory()
                     }
                 }
-                .font(.system(size: 10))
+                .font(NaradaType.meta)
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
             }
@@ -673,19 +673,19 @@ struct DispatchHistorySection: View {
                         .frame(width: 6, height: 6)
                         .accessibilityHidden(true)
                     Text(item.executor)
-                        .font(.system(size: 10, weight: .medium))
+                        .font(NaradaType.meta)
                     Text(String(format: "%.1fs", item.durationSeconds))
-                        .font(.system(size: 9, design: .monospaced))
+                        .font(NaradaType.mono)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                     Text(item.summary)
-                        .font(.system(size: 10))
+                        .font(NaradaType.meta)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer()
                     Text(relativeStamp(item.startedAt))
-                        .font(.system(size: 9))
+                        .font(NaradaType.meta)
                         .monospacedDigit()
                         .foregroundStyle(.tertiary)
                 }
@@ -773,7 +773,7 @@ struct DispatchSection: View {
                             .frame(width: 6, height: 6)
                             .accessibilityHidden(true)
                         Text(status.authStatus == .yes ? "Auth Ready" : (status.authStatus == .no ? "Not logged in" : "Auth Unknown"))
-                            .font(.system(size: 10, weight: .medium))
+                            .font(NaradaType.meta)
                             .foregroundStyle(status.authStatus == .no ? (colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk) : Color.secondary)
                     }
                     .padding(.horizontal, 6)
@@ -782,7 +782,7 @@ struct DispatchSection: View {
                 }
 
                 Text(nextTaskTitle)
-                    .font(.system(size: 11))
+                    .font(NaradaType.meta)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -806,10 +806,10 @@ struct DispatchSection: View {
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "play.fill")
-                                .font(.system(size: 8))
+                                .font(NaradaType.iconChrome)
                             Text("Dispatch")
                         }
-                        .font(.system(size: 12, weight: .medium))
+                        .font(NaradaType.chrome)
                         .padding(.horizontal, 12)
                         .frame(height: NaradaTheme.buttonHeight)
                     }
@@ -825,7 +825,7 @@ struct DispatchSection: View {
                         }
                     } label: {
                         Image(systemName: isShowingHistory ? "chevron.down" : "clock.arrow.circlepath")
-                            .font(.system(size: 11))
+                            .font(NaradaType.iconChrome)
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
@@ -839,10 +839,10 @@ struct DispatchSection: View {
                 case .notReady(let reason, let fixCmd):
                     HStack(spacing: 6) {
                         Image(systemName: "exclamationmark.circle.fill")
-                            .font(.system(size: 10))
+                            .font(NaradaType.iconChrome)
                             .foregroundStyle(NaradaTheme.blocked)
                         Text(reason)
-                            .font(.system(size: 11))
+                            .font(NaradaType.meta)
                             .foregroundStyle(colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk)
                         if let cmd = fixCmd {
                             Button {
@@ -850,9 +850,9 @@ struct DispatchSection: View {
                             } label: {
                                 HStack(spacing: 3) {
                                     Image(systemName: "doc.on.doc")
-                                        .font(.system(size: 8))
+                                        .font(NaradaType.iconChrome)
                                     Text(cmd)
-                                        .font(.system(size: 9, design: .monospaced))
+                                        .font(NaradaType.mono)
                                 }
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
@@ -865,10 +865,10 @@ struct DispatchSection: View {
                 case .unknown(let note):
                     HStack(spacing: 6) {
                         Image(systemName: "info.circle")
-                            .font(.system(size: 10))
+                            .font(NaradaType.iconChrome)
                             .foregroundStyle(.secondary)
                         Text(note)
-                            .font(.system(size: 11))
+                            .font(NaradaType.meta)
                             .foregroundStyle(.secondary)
                     }
                 case .ready:
@@ -880,10 +880,10 @@ struct DispatchSection: View {
             if hubStore.isDispatching, let act = hubStore.dispatchCurrentActivity, !act.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "waveform")
-                        .font(.system(size: 10))
+                        .font(NaradaType.iconChrome)
                         .foregroundStyle(NaradaTheme.accent)
                     Text(act)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(NaradaType.mono)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -895,19 +895,19 @@ struct DispatchSection: View {
             if let outcome = hubStore.dispatchOutcome, !hubStore.isDispatching {
                 HStack(alignment: .center, spacing: 8) {
                     Image(systemName: outcome.ok ? "checkmark.circle.fill" : (outcome.needsApproval ? "shield.fill" : "exclamationmark.triangle.fill"))
-                        .font(.system(size: 13))
+                        .font(NaradaType.iconChrome)
                         .foregroundStyle(outcome.ok ? NaradaTheme.success : (outcome.needsApproval ? NaradaTheme.planning : NaradaTheme.blocked))
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(outcome.summary)
-                            .font(.system(size: 11, weight: .medium))
+                            .font(NaradaType.meta)
                             .foregroundStyle(Color.primary)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
 
                         if let fix = outcome.fixAction {
                             Text(fix)
-                                .font(.system(size: 10))
+                                .font(NaradaType.meta)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -920,9 +920,9 @@ struct DispatchSection: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "doc.on.doc")
-                                    .font(.system(size: 8))
+                                    .font(NaradaType.iconChrome)
                                 Text(cmd)
-                                    .font(.system(size: 9, design: .monospaced))
+                                    .font(NaradaType.mono)
                             }
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)
@@ -959,7 +959,7 @@ struct DispatchSection: View {
                         }
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 10))
+                            .font(NaradaType.iconChrome)
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)

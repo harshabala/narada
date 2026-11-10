@@ -688,4 +688,17 @@ final class NaradaLogicTests {
         #expect(abs(NaradaType.trackingEm - (-1.0 / 75.0)) < 0.0001)
         #expect(abs(NaradaType.windowTitleTracking - NaradaType.windowTitleSize * NaradaType.trackingEm) < 0.0001)
     }
+
+    @Test func testActivityTabViewsHasNoOffScalePointSizes() throws {
+        let source = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/Narada/ActivityTabViews.swift")
+        let contents = try String(contentsOf: source, encoding: .utf8)
+        #expect(!contents.contains(".system(size: 8"))
+        #expect(!contents.contains(".system(size: 9"))
+        #expect(!contents.contains(".system(size: 10"))
+        #expect(!contents.contains(".system(size: 14"))
+    }
 }
