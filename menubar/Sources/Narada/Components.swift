@@ -285,7 +285,7 @@ struct FilterPill: View {
         .buttonStyle(FilterPillStyle())
         .focusable()
         .focused($isFocused)
-        .naradaFocusRing(isFocused: isFocused, cornerRadius: 14)
+        .naradaFocusRing(isFocused: isFocused, cornerRadius: NaradaChrome.shapeRadius(hubChrome: hubChrome))
         .onHover { isHovered = $0 }
         .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isSelected)
         .animation(.easeOut(duration: 0.1), value: isHovered)
@@ -319,6 +319,7 @@ struct ActionButton: View {
     var systemName: String? = nil
     let kind: ActionKind
     let action: () -> Void
+    @Environment(\.naradaHubChrome) private var hubChrome
     @FocusState private var isFocused: Bool
 
     init(title: String, systemName: String? = nil, kind: ActionKind, action: @escaping () -> Void) {
@@ -357,7 +358,7 @@ struct ActionButton: View {
         .buttonStyle(NaradaActionStyle(kind: kind))
         .focusable()
         .focused($isFocused)
-        .naradaFocusRing(isFocused: isFocused, cornerRadius: 14)
+        .naradaFocusRing(isFocused: isFocused, cornerRadius: NaradaChrome.shapeRadius(hubChrome: hubChrome))
     }
 }
 

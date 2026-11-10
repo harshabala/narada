@@ -697,6 +697,19 @@ final class NaradaLogicTests {
         #expect(NaradaChrome.shapeRadius(hubChrome: true) == 6)
     }
 
+    @Test func testActionChromeFocusRingsUseShapeRadius() throws {
+        let source = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/Narada/Components.swift")
+        let contents = try String(contentsOf: source, encoding: .utf8)
+        #expect(!contents.contains("naradaFocusRing(isFocused: isFocused, cornerRadius: 14)"))
+        #expect(contents.contains("naradaFocusRing(isFocused: isFocused, cornerRadius: NaradaChrome.shapeRadius(hubChrome: hubChrome))"))
+        #expect(NaradaChrome.shapeRadius(hubChrome: true) == NaradaTheme.radiusChrome)
+        #expect(NaradaChrome.shapeRadius(hubChrome: false) == NaradaTheme.radiusPill)
+    }
+
     @Test func testActivityTabViewsHasNoOffScalePointSizes() throws {
         let source = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
