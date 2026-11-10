@@ -638,4 +638,48 @@ final class NaradaLogicTests {
         store.stopExecutor(for: project)
         XCTAssertFalse(store.isExecutorRunning(for: project))
     }
+
+    @MainActor
+    @Test func testStoreDispatchFallsBackToHandoffTargetWhenExecutorIsNil() {
+        let store = ProjectStore()
+        let project = ProjectItem(
+            id: "fallback-test-proj",
+            name: "FallbackTestProj",
+            status: .inProgress,
+            lastAgent: "PM",
+            lastUpdated: "Just now",
+            activeFocus: "Dispatch testing",
+            handoffTarget: "codex",
+            staleHandoff: false
+        )
+        XCTAssertFalse(store.isExecutorRunning(for: project))
+        store.dispatch(project: project)
+        XCTAssertTrue(store.isExecutorRunning(for: project))
+        let proc = store.executorProcesses[project.name]
+        XCTAssertNotNil(proc)
+        XCTAssertEqual(proc?.arguments, ["supervise", "FallbackTestProj", "--executor", "codex", "--once"])
+        store.stopExecutor(for: project)
+        XCTAssertFalse(store.isExecutorRunning(for: project))
+    }
+
+    @MainActor
+    @Test func testStoreDispatchWithoutExecutorOrHandoffTarget() {
+        let store = ProjectStore()
+        let project = ProjectItem(
+            id: "no-target-test-proj",
+            name: "NoTargetProj",
+            status: .inProgress,
+            lastAgent: "PM",
+            lastUpdated: "Just now",
+            activeFocus: "Dispatch testing",
+            handoffTarget: nil,
+            staleHandoff: false
+        )
+        store.dispatch(project: project)
+        let proc = store.executorProcesses[project.name]
+        XCTAssertNotNil(proc)
+        XCTAssertEqual(proc?.arguments, ["supervise", "NoTargetProj", "--once"])
+        store.stopExecutor(for: project)
+        XCTAssertFalse(store.isExecutorRunning(for: project))
+    }
 }

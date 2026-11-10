@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { normalizeTargetAgent } from "../cli.ts";
 import { Store } from "./store.ts";
 
 const CLI = path.join(import.meta.dir, "..", "cli.ts");
@@ -119,4 +120,46 @@ test("narada supervisor alias runs supervisor cycle identically to supervise", a
   const r = await run(["supervisor", "chainproj", "--once", "--executor", "fake", "--root", root]);
   expect(r.code).toBe(0);
   expect(r.out).toMatch(/chainproj: cycle task=t_\w+ ok: fake executor completed: test supervisor alias/);
+});
+
+test("normalizeTargetAgent handles case-insensitivity, aliases, valid targets, and rejections", () => {
+  // Case-insensitivity
+  expect(normalizeTargetAgent("CODEX")).toBe("codex");
+  expect(normalizeTargetAgent("Claude")).toBe("claude");
+  expect(normalizeTargetAgent("GrOk")).toBe("grok");
+  expect(normalizeTargetAgent("AGY")).toBe("agy");
+
+  // Aliases
+  expect(normalizeTargetAgent("openai-codex")).toBe("codex");
+  expect(normalizeTargetAgent("OpenAI-Codex")).toBe("codex");
+  expect(normalizeTargetAgent("claude code")).toBe("claude");
+  expect(normalizeTargetAgent("Claude Code")).toBe("claude");
+  expect(normalizeTargetAgent("claude-code")).toBe("claude");
+  expect(normalizeTargetAgent("xai-grok")).toBe("grok");
+  expect(normalizeTargetAgent("antigravity")).toBe("agy");
+  expect(normalizeTargetAgent("Antigravity")).toBe("agy");
+
+  // Valid canonical targets
+  expect(normalizeTargetAgent("codex")).toBe("codex");
+  expect(normalizeTargetAgent("claude")).toBe("claude");
+  expect(normalizeTargetAgent("grok")).toBe("grok");
+  expect(normalizeTargetAgent("agy")).toBe("agy");
+  expect(normalizeTargetAgent("fake")).toBe("fake");
+
+  // Rejection of invalid targets
+  expect(normalizeTargetAgent("unknown-robot")).toBeNull();
+  expect(normalizeTargetAgent("gpt-4")).toBeNull();
+  expect(normalizeTargetAgent("")).toBeNull();
+  expect(normalizeTargetAgent("   ")).toBeNull();
+  expect(normalizeTargetAgent("custom-agent")).toBeNull();
+});
+
+test("narada handoff logs pre-dispatch message before supervisor runs", async () => {
+  await run(["init", "chainproj", "chaining test goal"]);
+  await run(["task", "add", "chainproj", "pre-dispatch log test"]);
+
+  const r = await run(["handoff", "chainproj", "fake", "--root", root]);
+  expect(r.code).toBe(0);
+  expect(r.out).toContain("Handoff recorded. Dispatching fake...");
+  expect(r.out).toContain('✓ Handoff recorded. Dispatched fake on project "chainproj".');
 });

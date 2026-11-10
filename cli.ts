@@ -235,7 +235,7 @@ export async function handleHandoff(rawArgs: string[]): Promise<void> {
     });
 
     if (shouldDispatch) {
-      console.log(`✓ Handoff recorded. Dispatched ${targetAgent} on project "${projectName}".`);
+      console.log(`Handoff recorded. Dispatching ${targetAgent}...`);
       const { superviseMain } = await import("./cli-commands/supervise.ts");
       const code = await superviseMain([
         projectName,
@@ -244,7 +244,11 @@ export async function handleHandoff(rawArgs: string[]): Promise<void> {
         "--once",
         ...(flags["root"] ? ["--root", flags["root"]] : []),
       ]);
-      if (code) process.exit(code);
+      if (code !== 0) {
+        console.error(`✗ Dispatching ${targetAgent} failed for "${projectName}" (exit code ${code}).`);
+        process.exit(code);
+      }
+      console.log(`✓ Handoff recorded. Dispatched ${targetAgent} on project "${projectName}".`);
     } else {
       console.log(`Handoff recorded for "${projectName}".`);
       console.log(`To: ${targetAgent}`);

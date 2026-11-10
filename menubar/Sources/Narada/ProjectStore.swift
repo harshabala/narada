@@ -39,7 +39,7 @@ final class ProjectStore: ObservableObject {
     @Published private(set) var hasAnyStoreEvent = false
 
     private var bridgeProcess: Process?
-    private var executorProcesses: [String: Process] = [:]
+    private(set) var executorProcesses: [String: Process] = [:]
     private var notifiedAttention: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "narada.notifiedAttention") ?? [])
     private var attentionSeeded = false
     private var adoptedBridgePid: Int32?
@@ -190,7 +190,15 @@ final class ProjectStore: ObservableObject {
 
     func recordHandoff(for project: ProjectItem, toAgent: String, summary: String? = nil) {
         let sum = summary ?? "Handoff to \(toAgent)"
-        _ = runCLI(["handoff", project.name, "--to", toAgent, "--summary", sum])
+        let projectName = project.name
+        Task.detached { [weak self] in
+            let result = Self.runCLIProcess(["handoff", projectName, "--to", toAgent, "--summary", sum])
+            if result.status != 0 {
+                await MainActor.run {
+                    self?.lastError = result.error ?? "Could not record handoff for \(projectName) (exit code \(result.status))."
+                }
+            }
+        }
     }
 
     func recordHandoff(project: ProjectItem, toAgent: String, summary: String? = nil) {
@@ -206,9 +214,10 @@ final class ProjectStore: ObservableObject {
         let binary = NaradaPaths.naradaCLIBinary
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: binary)
+        let targetExecutor = executor ?? project.handoffTarget
         var args = ["supervise", project.name, "--once"]
-        if let executor, !executor.isEmpty {
-            args = ["supervise", project.name, "--executor", executor, "--once"]
+        if let targetExecutor, !targetExecutor.isEmpty {
+            args = ["supervise", project.name, "--executor", targetExecutor, "--once"]
         }
         proc.arguments = args
         proc.standardInput = FileHandle.nullDevice
@@ -245,6 +254,9 @@ final class ProjectStore: ObservableObject {
                 self.executorProcesses.removeValue(forKey: projectName)
                 self.executorActivities.removeValue(forKey: projectName)
                 self.executorStartTimes.removeValue(forKey: projectName)
+                if finished.terminationStatus != 0 {
+                    self.lastError = "Supervisor cycle failed for \(projectName) (exit code \(finished.terminationStatus))."
+                }
                 self.refresh()
             }
         }
@@ -863,7 +875,7 @@ final class ProjectStore: ObservableObject {
     }
 
     @discardableResult
-    func runCLI(_ args: [String]) -> Int32 {
+    nonisolated static func runCLIProcess(_ args: [String]) -> (status: Int32, error: String?) {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: NaradaPaths.bun)
         proc.arguments = ["run", NaradaPaths.cli] + args
@@ -873,11 +885,19 @@ final class ProjectStore: ObservableObject {
         do {
             try proc.run()
             proc.waitUntilExit()
-            return proc.terminationStatus
+            return (proc.terminationStatus, nil)
         } catch {
-            lastError = error.localizedDescription
-            return 1
+            return (1, error.localizedDescription)
         }
+    }
+
+    @discardableResult
+    func runCLI(_ args: [String]) -> Int32 {
+        let result = Self.runCLIProcess(args)
+        if let err = result.error {
+            lastError = err
+        }
+        return result.status
     }
 
     func runCLIOutput(_ args: [String]) -> (status: Int32, output: String) {

@@ -317,7 +317,7 @@ struct ActionButtonGroup: View {
                 systemName: "play.fill",
                 kind: .primary
             ) {
-                store.dispatch(project: project)
+                store.dispatch(project: project, executor: project.handoffTarget)
             }
             .help("Dispatch the next supervisor cycle for \(project.name)")
 

@@ -51,6 +51,14 @@ func XCTAssertNil<T>(
     #expect(v == nil, Comment(rawValue: message()), sourceLocation: sourceLocation)
 }
 
+func XCTAssertNotNil<T>(
+    _ value: @autoclosure () throws -> T?,
+    _ message: @autoclosure () -> String = "", sourceLocation: SourceLocation = #_sourceLocation
+) rethrows {
+    let v = try value()
+    #expect(v != nil, Comment(rawValue: message()), sourceLocation: sourceLocation)
+}
+
 func XCTFail(_ message: String = "", sourceLocation: SourceLocation = #_sourceLocation) {
     Issue.record(Comment(rawValue: message), sourceLocation: sourceLocation)
 }
