@@ -89,4 +89,55 @@ import Testing
         let eventProject = "myproject"
         #expect(selected.caseInsensitiveCompare(eventProject) == .orderedSame)
     }
+
+    @Test @MainActor func hubSheetModalPresentation() {
+        let store = ProjectStore()
+        #expect(store.activeSheet == nil)
+        #expect(store.isShowingNewProject == false)
+        #expect(store.isShowingSettings == false)
+        #expect(store.isShowingWelcomeWizard == false)
+        #expect(store.pendingArchive == nil)
+
+        // Setting activeSheet directly
+        store.activeSheet = HubSheet.newProject
+        #expect(store.isShowingNewProject == true)
+        #expect(store.activeSheet?.id == "newProject")
+
+        store.activeSheet = HubSheet.settings
+        #expect(store.isShowingSettings == true)
+        #expect(store.isShowingNewProject == false)
+        #expect(store.activeSheet?.id == "settings")
+
+        store.activeSheet = HubSheet.welcomeWizard
+        #expect(store.isShowingWelcomeWizard == true)
+        #expect(store.isShowingSettings == false)
+
+        let item = ProjectItem(
+            id: "proj-1",
+            name: "Alpha",
+            status: .inProgress,
+            lastAgent: "codex",
+            lastUpdated: "now",
+            activeFocus: "refactor",
+            handoffTarget: nil,
+            staleHandoff: false
+        )
+        store.activeSheet = HubSheet.archiveConfirm(item)
+        #expect(store.pendingArchive == item)
+        #expect(store.activeSheet?.id == "archive-proj-1")
+
+        // Backwards compatible setters
+        store.isShowingNewProject = true
+        #expect(store.activeSheet == HubSheet.newProject)
+
+        store.isShowingNewProject = false
+        #expect(store.activeSheet == nil)
+
+        store.pendingArchive = item
+        #expect(store.activeSheet == HubSheet.archiveConfirm(item))
+
+        #expect(store.dismissLayer() == true)
+        #expect(store.activeSheet == nil)
+        #expect(store.dismissLayer() == false)
+    }
 }

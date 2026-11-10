@@ -9,8 +9,29 @@ final class ProjectStore: ObservableObject {
     @Published var isBridgeRunning = false
     @Published var copiedFeedbackId: String?
     @Published var filter: ProjectFilter = .active
-    @Published var isShowingNewProject = false
-    @Published var isShowingWelcomeWizard = false
+    @Published var activeSheet: HubSheet? = nil
+
+    var isShowingNewProject: Bool {
+        get { activeSheet == .newProject }
+        set { activeSheet = newValue ? .newProject : (activeSheet == .newProject ? nil : activeSheet) }
+    }
+    var isShowingSettings: Bool {
+        get { activeSheet == .settings }
+        set { activeSheet = newValue ? .settings : (activeSheet == .settings ? nil : activeSheet) }
+    }
+    var isShowingWelcomeWizard: Bool {
+        get { activeSheet == .welcomeWizard }
+        set { activeSheet = newValue ? .welcomeWizard : (activeSheet == .welcomeWizard ? nil : activeSheet) }
+    }
+    var pendingArchive: ProjectItem? {
+        get {
+            if case .archiveConfirm(let item) = activeSheet { return item }
+            return nil
+        }
+        set {
+            activeSheet = newValue.map { .archiveConfirm($0) }
+        }
+    }
     @Published var newProjectName = ""
     @Published var newProjectGoal = ""
     @Published var hoveredProjectId: String?
@@ -18,8 +39,6 @@ final class ProjectStore: ObservableObject {
     @Published var loginItemError: String?
     @Published var lastError: String?
     @Published var notifyOnAttention: Bool = UserDefaults.standard.object(forKey: "narada.notifyOnAttention") as? Bool ?? true
-    @Published var isShowingSettings = false
-    @Published var pendingArchive: ProjectItem?
     @Published var appearanceMode: NaradaAppearance = {
         if let raw = UserDefaults.standard.string(forKey: "narada.appearance"),
            let mode = NaradaAppearance(rawValue: raw) {
@@ -793,20 +812,8 @@ final class ProjectStore: ObservableObject {
     }
 
     func dismissLayer() -> Bool {
-        if isShowingWelcomeWizard {
-            isShowingWelcomeWizard = false
-            return true
-        }
-        if pendingArchive != nil {
-            pendingArchive = nil
-            return true
-        }
-        if isShowingNewProject {
-            isShowingNewProject = false
-            return true
-        }
-        if isShowingSettings {
-            isShowingSettings = false
+        if activeSheet != nil {
+            activeSheet = nil
             return true
         }
         return false

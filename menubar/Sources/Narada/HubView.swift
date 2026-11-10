@@ -7,16 +7,17 @@ struct HubView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let pending = store.pendingArchive {
+            switch store.activeSheet {
+            case .archiveConfirm(let pending):
                 ArchiveConfirmLayer(project: pending, store: store)
                     .transition(Motion.transition(.panel))
-            } else if store.isShowingSettings {
+            case .settings:
                 SettingsLayer(store: store)
                     .transition(Motion.transition(.panel))
-            } else if store.isShowingNewProject {
+            case .newProject:
                 NewProjectSheet(store: store)
                     .transition(Motion.transition(.panel))
-            } else {
+            case .welcomeWizard, .none:
                 HeaderBar(store: store)
                 FilterBar(store: store)
                 ScrollView(.vertical, showsIndicators: false) {
@@ -49,9 +50,7 @@ struct HubView: View {
                 FooterBar(store: store)
             }
         }
-        .animation(Motion.animation(.panel), value: store.isShowingSettings)
-        .animation(Motion.animation(.panel), value: store.isShowingNewProject)
-        .animation(Motion.animation(.panel), value: store.pendingArchive?.id)
+        .animation(Motion.animation(.panel), value: store.activeSheet)
         .frame(width: NaradaTheme.popoverWidth, height: NaradaTheme.popoverHeight)
         .background(
             ZStack {

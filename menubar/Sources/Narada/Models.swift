@@ -309,6 +309,22 @@ struct ProjectItem: Identifiable, Equatable {
     }
 }
 
+enum HubSheet: Identifiable, Equatable {
+    case newProject
+    case settings
+    case welcomeWizard
+    case archiveConfirm(ProjectItem)
+
+    var id: String {
+        switch self {
+        case .newProject: return "newProject"
+        case .settings: return "settings"
+        case .welcomeWizard: return "welcomeWizard"
+        case .archiveConfirm(let item): return "archive-\(item.id)"
+        }
+    }
+}
+
 typealias Project = ProjectItem
 
 enum ProjectFilter: String, CaseIterable, Identifiable {

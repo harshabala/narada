@@ -84,6 +84,8 @@ const ALLOWLIST = new Set([
   "brand.md",
   "menubar/Sources/Narada/AppDelegate.swift",
   "menubar/Sources/Narada/Components.swift",
+  "menubar/Sources/Narada/HubDetailView.swift",
+  "menubar/Sources/Narada/HubSidebarView.swift",
   "menubar/Sources/Narada/HubView.swift",
   "menubar/Sources/Narada/Models.swift",
   "menubar/Sources/Narada/ProjectCard.swift",
