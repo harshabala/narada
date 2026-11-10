@@ -84,11 +84,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             store.isShowingWelcomeWizard = true
         } else {
             let hasLaunched = UserDefaults.standard.bool(forKey: "narada.hasLaunchedBefore")
-            if !hasLaunched || store.projects.isEmpty {
+            if !hasLaunched || store.projects.isEmpty || CommandLine.arguments.contains("--open-hub") {
                 UserDefaults.standard.set(true, forKey: "narada.hasLaunchedBefore")
                 openHubAction()
             }
         }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openHubAction()
+        return true
     }
 
     func updateActivationPolicy(hubWindowOpen: Bool? = nil) {
@@ -434,6 +439,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         }
 
         let host = url.host?.lowercased()
+        if host == "hub" || host == "open" {
+            openHubAction()
+            return
+        }
         let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let name = path.removingPercentEncoding ?? path
         guard !name.isEmpty else { return }
