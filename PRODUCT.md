@@ -57,4 +57,4 @@ Runs locally alongside the user's IDE, terminal, and git workspaces. Operates vi
 ## Accessibility & Inclusion
 - Native macOS accessibility support (VoiceOver, high contrast modes, dynamic type where applicable).
 - WCAG AA compliant semantic color contrast on both light parchment and dark surfaces.
-- Full keyboard navigability (Escape to step back/close, Cmd+1..8 tab navigation in Hub window).
+- Full keyboard navigability (Escape to step back/close, Cmd+1..3 tab navigation in Hub window).
