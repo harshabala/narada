@@ -162,11 +162,10 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
       background: var(--bg-elevated);
       border: 1px solid var(--border);
       border-radius: var(--radius-md);
-      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
     }
 
     .brand-title {
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 700;
       letter-spacing: -0.2px;
       display: flex;
@@ -356,7 +355,7 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
 
     .project-tab.active {
       background: var(--primary-accent);
-      color: #FFFFFF;
+      color: var(--primary-fg);
       font-weight: 600;
       border-color: var(--primary-pressed);
     }
@@ -364,7 +363,7 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
     .project-badge-warn {
       background: #C08A4A;
       color: #1C1814;
-      font-size: 9px;
+      font-size: 10px;
       font-weight: 700;
       padding: 1px 5px;
       border-radius: var(--radius-pill);
@@ -373,8 +372,8 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
 
     .project-badge-err {
       background: #C23B3B;
-      color: #FFFFFF;
-      font-size: 9px;
+      color: var(--primary-fg);
+      font-size: 10px;
       font-weight: 700;
       padding: 1px 5px;
       border-radius: var(--radius-pill);
@@ -402,7 +401,6 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
       padding: 18px;
       display: flex;
       flex-direction: column;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
     }
 
     .card-header {
@@ -414,7 +412,7 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
     }
 
     .card-title {
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 600;
       letter-spacing: -0.1px;
       display: flex;
@@ -468,7 +466,7 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
     }
 
     .claim-task-title {
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 600;
       color: var(--fg-base);
       margin-bottom: 4px;
@@ -528,7 +526,7 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
     }
 
     .approval-summary {
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 600;
       color: var(--fg-base);
       margin-bottom: 6px;
@@ -579,7 +577,7 @@ export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
 
     .btn-approve {
       background: var(--primary-accent);
-      color: #FFFFFF;
+      color: var(--primary-fg);
       border-color: var(--primary-pressed);
     }
 
