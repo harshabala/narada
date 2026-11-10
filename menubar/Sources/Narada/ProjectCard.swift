@@ -363,11 +363,20 @@ struct ActionButtonGroup: View {
 
     private var moreActionsMenu: some View {
         Menu {
-            Button(copiedContext ? "Copied context" : "Copy context (manual fallback)") {
-                store.copyContext(for: project)
+            Menu("Handoff to...") {
+                ForEach(DispatchExecutor.allCases) { choice in
+                    Button(choice.label) {
+                        store.recordHandoff(for: project, toAgent: choice.rawValue)
+                        store.dispatch(project: project, executor: choice.rawValue)
+                    }
+                }
             }
+            Divider()
             Button(copiedHandoff ? "Copied handoff" : "Copy handoff") {
                 store.copyHandoff(for: project)
+            }
+            Button(copiedContext ? "Copied context" : "Copy context") {
+                store.copyContext(for: project)
             }
             Divider()
             Button("Open project folder") {

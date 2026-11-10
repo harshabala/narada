@@ -86,7 +86,7 @@ export async function superviseMain(args: string[]): Promise<number> {
   return code;
 }
 
-export const command = {
+export const superviseCommand = {
   name: "supervise",
   help: "narada supervise <project> [--root <repo>] [--executor fake|<name>] [--once] [--interval 30]   Drive a project to its goal check",
   async run(args: string[]) {
@@ -94,3 +94,15 @@ export const command = {
     if (code) process.exit(code);
   },
 };
+
+export const supervisorCommand = {
+  name: "supervisor",
+  help: "narada supervisor <project> [--root <repo>] [--executor fake|<name>] [--once] [--interval 30]   Alias for narada supervise",
+  async run(args: string[]) {
+    const code = await superviseMain(args);
+    if (code) process.exit(code);
+  },
+};
+
+export const commands = [superviseCommand, supervisorCommand];
+export const command = superviseCommand;

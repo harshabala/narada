@@ -188,7 +188,16 @@ final class ProjectStore: ObservableObject {
         }
     }
 
-    func dispatch(project: ProjectItem) {
+    func recordHandoff(for project: ProjectItem, toAgent: String, summary: String? = nil) {
+        let sum = summary ?? "Handoff to \(toAgent)"
+        _ = runCLI(["handoff", project.name, "--to", toAgent, "--summary", sum])
+    }
+
+    func recordHandoff(project: ProjectItem, toAgent: String, summary: String? = nil) {
+        recordHandoff(for: project, toAgent: toAgent, summary: summary)
+    }
+
+    func dispatch(project: ProjectItem, executor: String? = nil) {
         guard !isExecutorRunning(for: project) else { return }
         runningExecutors.insert(project.name)
         executorStartTimes[project.name] = Date()
@@ -197,7 +206,11 @@ final class ProjectStore: ObservableObject {
         let binary = NaradaPaths.naradaCLIBinary
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: binary)
-        proc.arguments = ["supervise", project.name, "--once"]
+        var args = ["supervise", project.name, "--once"]
+        if let executor, !executor.isEmpty {
+            args = ["supervise", project.name, "--executor", executor, "--once"]
+        }
+        proc.arguments = args
         proc.standardInput = FileHandle.nullDevice
 
         let pipe = Pipe()

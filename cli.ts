@@ -87,7 +87,8 @@ Commands:
   narada latest-handoff <name>                              Print active handoff note
   narada progress <name> --status <status> --agent <name> --summary <text> [--focus <text>]
                                                             Log milestone and update dashboard
-  narada handoff <name> --to <targetAgent> --from <agent> --summary <text> --next-steps <steps>
+  narada handoff <name> [targetAgent] [--dispatch]
+  narada handoff <name> --to <targetAgent> [--from <agent>] [--summary <text>] [--next-steps <steps>] [--dispatch]
                                                             Archive and issue structured handoff
   narada archive <name>                                     Move a project to My Projects/.archive
   narada adopt <repo-path> <project-name>                   Install git and session hooks for a repo
@@ -181,24 +182,85 @@ function handleProgress(rawArgs: string[]): void {
   console.log(`Updated: ${result.path}`);
 }
 
-function handleHandoff(rawArgs: string[]): void {
+export const VALID_TARGET_AGENTS = ["codex", "claude", "grok", "agy"] as const;
+
+export function normalizeTargetAgent(raw: string): string | null {
+  const norm = raw.trim().toLowerCase();
+  if (norm === "codex" || norm === "openai-codex") return "codex";
+  if (norm === "claude" || norm === "claude code" || norm === "claude-code") return "claude";
+  if (norm === "grok" || norm === "xai-grok") return "grok";
+  if (norm === "agy" || norm === "antigravity") return "agy";
+  const isTest = process.env.NODE_ENV === "test" || process.env.NARADA_TEST === "1" || !!process.env.NARADA_FAKE_EXECUTOR_MODE || process.env.NARADA_ALLOW_FAKE === "1";
+  if (isTest && norm === "fake") return "fake";
+  return null;
+}
+
+export async function handleHandoff(rawArgs: string[]): Promise<void> {
   const { positional, flags } = parseFlags(rawArgs.slice(1));
   const projectName = positional[0];
-  const toAgent = flags["to"] || flags["to-agent"] || flags["target"];
-  if (!projectName || !toAgent) {
-    console.error("Usage: narada handoff <project-name> --to <targetAgent> --from <agent> --summary <text> --next-steps <steps>");
+  const positionalTarget = positional[1];
+  const flagTarget = flags["to"] || flags["to-agent"] || flags["target"];
+  const rawTarget = positionalTarget || flagTarget;
+
+  if (!projectName || !rawTarget) {
+    console.error("Usage: narada handoff <project-name> [targetAgent] [--dispatch] or --to <targetAgent>");
     process.exit(1);
   }
-  createHandoff({
-    projectName,
-    toAgent,
-    fromAgent: flags["from"] || flags["from-agent"] || "PM",
-    summary: flags["summary"] || positional.slice(1).join(" ") || "Completed phase handoff",
-    nextSteps: flags["next-steps"] || flags["next"],
-    notes: flags["notes"] || flags["technical-notes"],
-  });
-  console.log(`Handoff recorded for "${projectName}".`);
-  console.log(`To: ${toAgent}`);
+
+  const hasPositionalTarget = !!positionalTarget;
+  const hasDispatchFlag = flags["dispatch"] !== undefined && flags["dispatch"] !== "false";
+  const isDirectOrDispatch = hasPositionalTarget || hasDispatchFlag;
+
+  if (isDirectOrDispatch) {
+    const targetAgent = normalizeTargetAgent(rawTarget);
+    if (!targetAgent) {
+      console.error(`Invalid target agent "${rawTarget}". Valid target agents: codex, claude, grok, agy`);
+      process.exit(1);
+    }
+
+    const shouldDispatch = hasDispatchFlag || (hasPositionalTarget && flags["dispatch"] !== "false" && !flags["no-dispatch"]);
+
+    const summary = flags["summary"] || (positional.length > 2 ? positional.slice(2).join(" ") : `Handoff to ${targetAgent}`);
+    const fromAgent = flags["from"] || flags["from-agent"] || "PM";
+    const nextSteps = flags["next-steps"] || flags["next"];
+    const notes = flags["notes"] || flags["technical-notes"];
+
+    createHandoff({
+      projectName,
+      toAgent: targetAgent,
+      fromAgent,
+      summary,
+      nextSteps,
+      notes,
+    });
+
+    if (shouldDispatch) {
+      console.log(`✓ Handoff recorded. Dispatched ${targetAgent} on project "${projectName}".`);
+      const { superviseMain } = await import("./cli-commands/supervise.ts");
+      const code = await superviseMain([
+        projectName,
+        "--executor",
+        targetAgent,
+        "--once",
+        ...(flags["root"] ? ["--root", flags["root"]] : []),
+      ]);
+      if (code) process.exit(code);
+    } else {
+      console.log(`Handoff recorded for "${projectName}".`);
+      console.log(`To: ${targetAgent}`);
+    }
+  } else {
+    createHandoff({
+      projectName,
+      toAgent: rawTarget,
+      fromAgent: flags["from"] || flags["from-agent"] || "PM",
+      summary: flags["summary"] || positional.slice(1).join(" ") || "Completed phase handoff",
+      nextSteps: flags["next-steps"] || flags["next"],
+      notes: flags["notes"] || flags["technical-notes"],
+    });
+    console.log(`Handoff recorded for "${projectName}".`);
+    console.log(`To: ${rawTarget}`);
+  }
 }
 
 function handleArchive(rawArgs: string[]): void {
@@ -482,7 +544,7 @@ async function main() {
     } else if (command === "progress") {
       handleProgress(rawArgs);
     } else if (command === "handoff") {
-      handleHandoff(rawArgs);
+      await handleHandoff(rawArgs);
     } else if (command === "archive") {
       handleArchive(rawArgs);
     } else if (command === "adopt") {

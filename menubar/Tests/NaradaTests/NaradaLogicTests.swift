@@ -611,4 +611,31 @@ final class NaradaLogicTests {
         let cleanNoTimestamp = rawNoTimestamp.replacingOccurrences(of: "^\\[.*?\\]\\s*\(project):\\s*", with: "", options: .regularExpression)
         XCTAssertEqual(cleanNoTimestamp, "Supervisor running…")
     }
+
+    @Test func testDispatchExecutorChoicesAndLabels() {
+        let cases = DispatchExecutor.allCases
+        XCTAssertEqual(cases.map(\.rawValue), ["claude", "codex", "grok", "agy"])
+        XCTAssertEqual(cases.map(\.label), ["Claude Code", "Codex", "Grok", "Antigravity"])
+    }
+
+    @MainActor
+    @Test func testStoreDispatchWithExecutor() {
+        let store = ProjectStore()
+        let project = ProjectItem(
+            id: "handoff-test-proj",
+            name: "HandoffTestProj",
+            status: .inProgress,
+            lastAgent: "PM",
+            lastUpdated: "Just now",
+            activeFocus: "Dispatch testing",
+            handoffTarget: "codex",
+            staleHandoff: false
+        )
+        XCTAssertFalse(store.isExecutorRunning(for: project))
+        store.dispatch(project: project, executor: "codex")
+        XCTAssertTrue(store.isExecutorRunning(for: project))
+        XCTAssertEqual(store.executorActivities[project.name], "Initializing supervisor cycle…")
+        store.stopExecutor(for: project)
+        XCTAssertFalse(store.isExecutorRunning(for: project))
+    }
 }
