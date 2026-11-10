@@ -5,8 +5,9 @@ struct ProjectCard: View {
     let project: ProjectItem
     @ObservedObject var store: ProjectStore
     @FocusState private var isFocused: Bool
+    @State private var isHovered = false
 
-    private var hovered: Bool { store.hoveredProjectId == project.id }
+    private var hovered: Bool { isHovered }
     private var needsAttention: Bool { store.needsAttentionEffective(project) }
 
     private var primaryAction: CardPrimaryAction {
@@ -94,11 +95,7 @@ struct ProjectCard: View {
             return .handled
         }
         .onHover { hovering in
-            if hovering {
-                store.hoveredProjectId = project.id
-            } else if store.hoveredProjectId == project.id {
-                store.hoveredProjectId = nil
-            }
+            isHovered = hovering
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(cardAccessibilityLabel)

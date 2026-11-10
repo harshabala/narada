@@ -431,11 +431,7 @@ struct RenderableClaimsTab: View {
                                             .foregroundStyle(.secondary)
                                     }
                                     if let until = task.claimUntil {
-                                        let formatted = LeaseCountdownFormatter.format(claimUntil: until, now: hubStore.tick)
-                                        Text("· \(formatted.text)")
-                                            .font(.system(size: 10))
-                                            .monospacedDigit()
-                                            .foregroundStyle(urgencyColor(formatted.urgency))
+                                        LeaseCountdownText(claimUntil: until, prefix: "· ")
                                     }
                                 }
                             }
@@ -517,10 +513,12 @@ struct RenderableApprovalsTab: View {
                                     .font(.system(size: 10, weight: .medium))
                                     .foregroundStyle(.secondary)
                                 if let expires = approval.expiresAt {
-                                    Text("· expires \(LeaseFormatter.countdown(claimUntil: expires, now: hubStore.tick))")
-                                        .font(.system(size: 10))
-                                        .monospacedDigit()
-                                        .foregroundStyle(.secondary)
+                                    TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
+                                        Text("· expires \(LeaseFormatter.countdown(claimUntil: expires, now: timeline.date))")
+                                            .font(.system(size: 10))
+                                            .monospacedDigit()
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
                             }
                         }
@@ -632,7 +630,7 @@ struct RenderableActivityTab: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    GoalTab(hubStore: hubStore, event: hubStore.lastGoalCheck, now: hubStore.tick)
+                    GoalTab(hubStore: hubStore, event: hubStore.lastGoalCheck)
                     RenderableClaimsTab(hubStore: hubStore)
                     RenderableTimelineTab(
                         events: hubStore.events,
@@ -650,26 +648,21 @@ struct RenderableActivityTab: View {
 struct RenderableAttentionTab: View {
     @ObservedObject var hubStore: HubStore
 
-    private var pendingApprovals: [ApprovalDTO] {
-        hubStore.approvals.filter { $0.status == "pending" || $0.status.isEmpty }
-    }
-
-    private var openIssues: [IssueDTO] {
-        hubStore.issues.filter { $0.status == "open" }
-    }
-
     var body: some View {
-        if pendingApprovals.isEmpty && openIssues.isEmpty {
+        let pending = hubStore.approvals.filter { $0.status == "pending" || $0.status.isEmpty }
+        let open = hubStore.issues.filter { $0.status == "open" }
+
+        if pending.isEmpty && open.isEmpty {
             StateView(state: .allClear)
         } else {
             VStack(alignment: .leading, spacing: 16) {
-                if !pendingApprovals.isEmpty {
+                if !pending.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Image(systemName: "checkmark.seal.fill")
                                 .font(.system(size: 13))
                                 .foregroundStyle(NaradaTheme.accent)
-                            Text("Pending Approvals (\(pendingApprovals.count))")
+                            Text("Pending Approvals (\(pending.count))")
                                 .font(.system(size: 13, weight: .semibold))
                             Spacer()
                         }
@@ -678,13 +671,13 @@ struct RenderableAttentionTab: View {
                         RenderableApprovalsTab(hubStore: hubStore)
                     }
                 }
-                if !openIssues.isEmpty {
+                if !open.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.system(size: 13))
                                 .foregroundStyle(NaradaTheme.planning)
-                            Text("Open Issues (\(openIssues.count))")
+                            Text("Open Issues (\(open.count))")
                                 .font(.system(size: 13, weight: .semibold))
                             Spacer()
                         }

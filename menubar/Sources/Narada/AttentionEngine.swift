@@ -54,20 +54,39 @@ enum AttentionEngine {
 /// ISO-ish "YYYY-MM-DD HH:MM:SS" (the store's timestamp format) parsing +
 /// lease countdown formatting, kept pure/testable.
 enum LeaseFormatter {
-    static func parse(_ stamp: String) -> Date? {
+    private static let isoFractional: ISO8601DateFormatter = {
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = iso.date(from: stamp) { return date }
-        iso.formatOptions = [.withInternetDateTime]
-        if let date = iso.date(from: stamp) { return date }
+        return iso
+    }()
 
+    private static let isoStandard: ISO8601DateFormatter = {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime]
+        return iso
+    }()
+
+    private static let standardDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "UTC")
-        for format in ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss"] {
-            formatter.dateFormat = format
-            if let date = formatter.date(from: stamp) { return date }
-        }
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter
+    }()
+
+    private static let isoDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        return formatter
+    }()
+
+    static func parse(_ stamp: String) -> Date? {
+        if let date = isoFractional.date(from: stamp) { return date }
+        if let date = isoStandard.date(from: stamp) { return date }
+        if let date = standardDateFormatter.date(from: stamp) { return date }
+        if let date = isoDateFormatter.date(from: stamp) { return date }
         return nil
     }
 

@@ -51,10 +51,12 @@ struct HubDetail: View {
 
                 Spacer()
 
-                ConnectionPill(status: eventStream.status) {
-                    Task {
-                        await projectStore.startBridge()
-                        await hubStore.refreshAll()
+                TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
+                    ConnectionPill(status: eventStream.status(at: timeline.date)) {
+                        Task {
+                            await projectStore.startBridge()
+                            await hubStore.refreshAll()
+                        }
                     }
                 }
             }

@@ -1,0 +1,146 @@
+# Narada: North Star and the road to 10/10
+
+Written 2026-11-10 from a review of the code, `PRODUCT.md`, the live database at
+`~/.narada/narada.db` and a conversation with the owner.
+
+Any coding agent can pick this up. Read "Rules for agents" first, then take the first workstream
+whose "Done when" is not yet true.
+
+## Why Narada exists (the owner's words, tidied)
+
+The owner is a product manager, not a developer, and builds with several coding agents: Claude
+Code on a paid plan, Gemini/Antigravity on a free plan, Grok, and sometimes Codex. Each new
+session re-reads the project from scratch, which burns tokens, most painfully on expensive models
+or when a plan is running low. The owner wants the agents to build on each other's understanding
+so more gets built per token. Second, the owner wants to see, in plain language, what each agent
+thought and did.
+
+Asked to choose one, the owner chose **shared memory for token efficiency**. Visibility is second.
+
+## North Star
+
+**Tokens an agent spends before its first useful edit in a project Narada already knows.**
+Lower is better. The target is a cut of at least half against the same task without Narada,
+with no loss in the quality of the work.
+
+Second measure: **the owner can say what every agent did yesterday, and why, in under a minute,
+without opening a terminal.**
+
+## A plain statement about "sharing caches"
+
+Each vendor's prompt cache lives on that vendor's servers and is tied to that vendor's model. Claude
+cannot reuse Gemini's cache, and no local tool can change that. What Narada can share is the
+**distilled understanding**: what the project is, how it is laid out, what was decided and why,
+what was tried and failed, and what is in flight. An agent that starts from a 2,000-token brief
+instead of 40,000 tokens of exploration is where the saving comes from.
+
+Within one vendor, a brief that is byte-identical across sessions also hits that vendor's own
+cache more often. So the brief must be stable: it changes only when the project changes.
+
+## What 10/10 looks like: three scenarios
+
+1. **Cold start, warm brain.** Grok opens a project Claude Code worked on yesterday. Its first
+   call returns a brief under a fixed token budget. It makes a correct first edit without
+   re-reading the tree. Narada records what the brief cost and what exploration it replaced.
+2. **Leave it better.** When any agent finishes, what it learned (a decision, a dead end, a map of
+   a module it had to read) is written back automatically, so the next agent does not pay for it
+   again.
+3. **The owner's morning view.** The Hub shows, per project: what was asked, what each agent
+   concluded, what it changed, what is blocked, and tokens spent against tokens saved, in plain
+   language with no jargon.
+
+## Where Narada is today (purpose score: 4/10)
+
+True today:
+- Local daemon, SQLite event store, MCP and CLI; Claude Code, Codex, Grok and Antigravity are all
+  configured to reach it.
+- Tasks, claims, leases, handoffs, issues, approvals; an 80-line handoff packet (`lib/packet.ts`).
+- Markdown projection to the local storage vault; a native menu bar app and Hub.
+
+Evidence of the gap, from the live database on 2026-11-10:
+- 365 events in about ten weeks. Roughly half are logged under the owner's own name. Claude Code
+  57, Antigravity 66, Grok 24, Codex 2.
+- The `projects` table is empty and `approvals` is empty.
+- Events are status lines ("Pushed commit…"). They record that work happened, not what was
+  learned. Nothing in them saves the next agent from re-reading the code.
+- Nothing measures tokens. The saving that is the point of the product is invisible.
+- `PRODUCT.md` describes a background runner for developers. A product roast found it is not for
+  most developers. The owner's real need is narrower and clearer than that positioning.
+
+## Workstreams, in order
+
+### 0. Re-point the product
+- Rewrite `PRODUCT.md` purpose and positioning around the North Star above: shared project memory
+  across agents, for someone who directs agents instead of writing code.
+- Keep the background runner, claims and approvals; they become supporting features.
+- **Done when:** `PRODUCT.md`, `README.md` and the Hub's first screen all say the same one sentence.
+
+### 1. Measure first
+- Record token usage per agent session per project. Start with whatever each agent already writes
+  to disk (Claude Code keeps per-session transcripts with usage figures). For each other agent,
+  check what it logs before designing anything; do not assume a format.
+- Define "tokens before first edit" and compute it for past sessions where the data exists.
+- **Done when:** the Hub shows a baseline number per agent for at least two real projects.
+
+### 2. The project brief (the core feature)
+- One brief per project, built and kept by Narada, with a hard token budget and fixed sections:
+  purpose, layout map, how to build and test, decisions with reasons, dead ends, in-flight work,
+  open questions.
+- Stable by design: regenerated only when its inputs change, with identical bytes otherwise.
+- Served by a single call (`narada_get_context`), in the same shape for every agent.
+- Sources: the repo itself, existing `AGENTS.md`/`PRODUCT.md`, handoffs, and learnings from
+  workstream 3.
+- **Done when:** scenario 1 passes on a real project, and the measured tokens before first edit
+  drop by at least half for two different agents.
+
+### 3. Write-back that costs the agent nothing
+- At session end, capture learnings without relying on the agent remembering to call a tool: use
+  each agent's hook or session-end mechanism where one exists, and fall back to reading its
+  transcript.
+- Learnings are typed (decision, dead end, module map, gotcha), short, and tied to the files they
+  describe so they can be expired when those files change.
+- **Done when:** after a session with no explicit Narada calls, the brief still gains the
+  session's key decision.
+
+### 4. Every agent actually uses it
+- Each agent's instruction file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, Grok's equivalent) tells it
+  to fetch the brief first and trust it. Narada installs and checks these lines.
+- A "doctor" check shows, per agent: connected, fetched the brief in its last session, wrote back.
+- **Done when:** the last five sessions of each of the three main agents all began with the brief.
+
+### 5. The owner's view
+- Hub, per project: a plain-language timeline of what was asked, what each agent concluded, what
+  changed, what is blocked; then tokens spent and tokens saved.
+- Written for a product manager. No tool names, no event types, no file paths unless asked.
+- **Done when:** scenario 3 passes with the owner reading it cold.
+
+### 6. Feel
+- Apply the existing brand in `brand.md` and `DESIGN.md`. Motion and empty states on every Hub
+  screen. The first-run wizard ends with one project adopted and one brief built.
+- **Done when:** the owner accepts a screen recording of first run and of scenario 3.
+
+## Rules for agents
+
+- Local only: loopback, bearer token, no telemetry. Nothing in this plan changes that.
+- Do not invent another agent's log format, hook mechanism or config location. Read its
+  documentation or its files on this machine first, and record what you found in `docs/`.
+- The brief has a token budget. A change that makes it bigger must show it makes agents cheaper.
+- Never claim a saving that was not measured. Show the before and after numbers.
+- `bun test` green before every commit. Work on a branch off `main`; record progress in
+  `docs/BACKLOG.md` and tick the workstream here.
+- Use Narada on Narada: fetch the brief first, write learnings back.
+
+## Needs the owner
+
+- Confirm the one-sentence purpose in workstream 0.
+- Pick the two real projects to measure on (suggested: Maya and Hiranyagarbha, which already have
+  the most events).
+- Review the Hub's plain-language view; only the owner can say whether it reads right.
+
+## Scoring
+
+One point per item, ten in all: baseline measured (1); brief built and stable (1); scenario 1 on
+two agents (2); tokens before first edit halved (2); automatic write-back (1); all three agents
+start from the brief (1); scenario 3 (1); owner accepts the feel (1).
+
+Today: 4 on plumbing alone, 0 on the measured outcome.

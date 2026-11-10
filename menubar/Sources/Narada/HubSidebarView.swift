@@ -6,34 +6,41 @@ struct HubSidebar: View {
     @ObservedObject var hubStore: HubStore
     @State private var searchText = ""
 
-    private var filteredProjects: [ProjectItem] {
-        let base = projectStore.projects.sorted { p1, p2 in
-            let a1 = projectStore.needsAttentionEffective(p1)
-            let a2 = projectStore.needsAttentionEffective(p2)
+    private func computeProjectsAndAttention(from projects: [ProjectItem]) -> (projects: [ProjectItem], attentionCount: Int, attentionMap: [String: Bool]) {
+        var map = [String: Bool](minimumCapacity: projects.count)
+        var count = 0
+        for p in projects {
+            let attn = projectStore.needsAttentionEffective(p)
+            map[p.id] = attn
+            if attn { count += 1 }
+        }
+        let sorted = projects.sorted { p1, p2 in
+            let a1 = map[p1.id] ?? false
+            let a2 = map[p2.id] ?? false
             if a1 != a2 { return a1 && !a2 }
             return p1.name.localizedCaseInsensitiveCompare(p2.name) == .orderedAscending
         }
-        if searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-            return base
-        }
-        return base.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+        let trimmed = searchText.trimmingCharacters(in: .whitespaces)
+        let filtered = trimmed.isEmpty ? sorted : sorted.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
+        return (filtered, count, map)
     }
 
-    private var attentionCount: Int {
-        projectStore.projects.filter { projectStore.needsAttentionEffective($0) }.count
-    }
-
-    private func ensureSelection() {
+    private func ensureSelection(filtered: [ProjectItem]) {
         let hasValidSelection = hubStore.selectedProject.map { current in
             projectStore.projects.contains { $0.name.caseInsensitiveCompare(current) == .orderedSame }
         } ?? false
 
-        if !hasValidSelection, let first = filteredProjects.first {
+        if !hasValidSelection, let first = filtered.first {
             hubStore.select(project: first.name)
         }
     }
 
     var body: some View {
+        let computed = computeProjectsAndAttention(from: projectStore.projects)
+        let filteredProjects = computed.projects
+        let attentionCount = computed.attentionCount
+        let attentionMap = computed.attentionMap
+
         VStack(alignment: .leading, spacing: 0) {
             // Header: Title + count + action
             HStack(spacing: 8) {
@@ -98,7 +105,7 @@ struct HubSidebar: View {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(filteredProjects) { project in
                             let isSelected = hubStore.selectedProject.map { $0.caseInsensitiveCompare(project.name) == .orderedSame } ?? false
-                            let needsAttn = projectStore.needsAttentionEffective(project)
+                            let needsAttn = attentionMap[project.id] ?? false
                             Button {
                                 hubStore.select(project: project.name)
                             } label: {
@@ -198,10 +205,10 @@ struct HubSidebar: View {
             .padding(.vertical, 10)
         }
         .onAppear {
-            ensureSelection()
+            ensureSelection(filtered: filteredProjects)
         }
         .onChange(of: projectStore.projects) { _ in
-            ensureSelection()
+            ensureSelection(filtered: filteredProjects)
         }
     }
 }

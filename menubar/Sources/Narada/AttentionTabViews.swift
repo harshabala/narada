@@ -99,11 +99,13 @@ struct ApprovalCard: View {
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk)
                         if let expires = approval.expiresAt {
-                            let countdown = LeaseFormatter.countdown(claimUntil: expires, now: hubStore.tick)
-                            Text("· expires in \(countdown)")
-                                .font(.system(size: 10))
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
+                            TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
+                                let countdown = LeaseFormatter.countdown(claimUntil: expires, now: timeline.date)
+                                Text("· expires in \(countdown)")
+                                    .font(.system(size: 10))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
@@ -196,14 +198,6 @@ struct IssueRow: View {
 struct AttentionTab: View {
     @ObservedObject var hubStore: HubStore
 
-    private var pendingApprovals: [ApprovalDTO] {
-        hubStore.approvals.filter { $0.status == "pending" || $0.status.isEmpty }
-    }
-
-    private var openIssues: [IssueDTO] {
-        hubStore.issues.filter { $0.status == "open" }
-    }
-
     private var lastActivityText: String? {
         if let ts = hubStore.events.first?.ts {
             return relativeStamp(ts)
@@ -215,49 +209,52 @@ struct AttentionTab: View {
     }
 
     var body: some View {
-        if pendingApprovals.isEmpty && openIssues.isEmpty {
+        let pending = hubStore.approvals.filter { $0.status == "pending" || $0.status.isEmpty }
+        let open = hubStore.issues.filter { $0.status == "open" }
+
+        if pending.isEmpty && open.isEmpty {
             StateView(state: .allClear(lastActivity: lastActivityText))
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     // 1. Pending Human Approvals
-                    if !pendingApprovals.isEmpty {
+                    if !pending.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
                                 Image(systemName: "checkmark.seal.fill")
                                     .font(.system(size: 13))
                                     .foregroundStyle(NaradaTheme.accent)
-                                Text("Pending Approvals (\(pendingApprovals.count))")
+                                Text("Pending Approvals (\(pending.count))")
                                     .font(.system(size: 13, weight: .semibold))
                                 Spacer()
                             }
                             .padding(.horizontal, 16)
 
-                            ForEach(pendingApprovals) { approval in
+                            ForEach(pending) { approval in
                                 ApprovalCard(approval: approval, hubStore: hubStore)
                             }
                         }
                     }
 
-                    if !pendingApprovals.isEmpty && !openIssues.isEmpty {
+                    if !pending.isEmpty && !open.isEmpty {
                         Divider()
                             .padding(.horizontal, 16)
                     }
 
                     // 2. Open Issues
-                    if !openIssues.isEmpty {
+                    if !open.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .font(.system(size: 13))
                                     .foregroundStyle(NaradaTheme.planning)
-                                Text("Open Issues (\(openIssues.count))")
+                                Text("Open Issues (\(open.count))")
                                     .font(.system(size: 13, weight: .semibold))
                                 Spacer()
                             }
                             .padding(.horizontal, 16)
 
-                            ForEach(openIssues) { issue in
+                            ForEach(open) { issue in
                                 IssueRow(issue: issue)
                             }
                         }
@@ -341,10 +338,12 @@ struct ApprovalsTab: View {
                                         .font(.system(size: 10, weight: .medium))
                                         .foregroundStyle(.secondary)
                                     if let expires = approval.expiresAt {
-                                        Text("· expires \(LeaseFormatter.countdown(claimUntil: expires, now: hubStore.tick))")
-                                            .font(.system(size: 10))
-                                            .monospacedDigit()
-                                            .foregroundStyle(.secondary)
+                                        TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
+                                            Text("· expires \(LeaseFormatter.countdown(claimUntil: expires, now: timeline.date))")
+                                                .font(.system(size: 10))
+                                                .monospacedDigit()
+                                                .foregroundStyle(.secondary)
+                                        }
                                     }
                                 }
                             }

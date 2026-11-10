@@ -29,6 +29,13 @@ let relativeDateFormatter: DateFormatter = {
     return formatter
 }()
 
+let timeDateFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "HH:mm"
+    return formatter
+}()
+
 func relativeStamp(_ stamp: String) -> String {
     guard let date = parseTimestamp(stamp) else { return stamp }
     return relativeStamp(date)
@@ -41,8 +48,7 @@ func relativeStamp(_ date: Date) -> String {
     } else if diff < 3600 {
         return "\(max(1, Int(diff / 60)))m ago"
     } else if Calendar.current.isDateInToday(date) {
-        let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
-        return String(format: "%02d:%02d", comps.hour ?? 0, comps.minute ?? 0)
+        return timeDateFormatter.string(from: date)
     }
     return relativeDateFormatter.string(from: date)
 }

@@ -362,7 +362,7 @@ final class ProjectStore: ObservableObject {
     func startBridge() async {
         lastError = nil
         if await isHealthy() {
-            adoptedBridgePid = Self.listeningPid(port: bridgePort)
+            adoptedBridgePid = await Self.listeningPid(port: bridgePort)
             isBridgeRunning = true
             return
         }
@@ -449,7 +449,7 @@ final class ProjectStore: ObservableObject {
         if healthy {
             isBridgeRunning = true
             if adoptedBridgePid == nil, bridgeProcess == nil {
-                adoptedBridgePid = Self.listeningPid(port: bridgePort)
+                adoptedBridgePid = await Self.listeningPid(port: bridgePort)
             }
         } else if bridgeProcess?.isRunning != true {
             isBridgeRunning = false
@@ -470,23 +470,25 @@ final class ProjectStore: ObservableObject {
         }
     }
 
-    private static func listeningPid(port: Int) -> Int32? {
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
-        proc.arguments = ["-nP", "-t", "-iTCP:\(port)", "-sTCP:LISTEN"]
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        proc.standardError = FileHandle.nullDevice
-        do {
-            try proc.run()
-            proc.waitUntilExit()
-        } catch {
-            return nil
-        }
-        let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-        return text.split(whereSeparator: \.isNewline)
-            .compactMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-            .first
+    private static func listeningPid(port: Int) async -> Int32? {
+        await Task.detached(priority: .utility) {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
+            proc.arguments = ["-nP", "-t", "-iTCP:\(port)", "-sTCP:LISTEN"]
+            let pipe = Pipe()
+            proc.standardOutput = pipe
+            proc.standardError = FileHandle.nullDevice
+            do {
+                try proc.run()
+                proc.waitUntilExit()
+            } catch {
+                return nil
+            }
+            let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            return text.split(whereSeparator: \.isNewline)
+                .compactMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                .first
+        }.value
     }
 
     private static func bridgeLogHandle() -> FileHandle? {
@@ -500,49 +502,58 @@ final class ProjectStore: ObservableObject {
     }
 
     func refresh() {
-        let fm = FileManager.default
-        guard let items = try? fm.contentsOfDirectory(atPath: NaradaPaths.projects) else {
-            projects = []
-            return
-        }
+        Task.detached(priority: .utility) { [weak self] in
+            let fm = FileManager.default
+            guard let items = try? fm.contentsOfDirectory(atPath: NaradaPaths.projects) else {
+                await MainActor.run { [weak self] in
+                    self?.projects = []
+                }
+                return
+            }
 
-        var loaded: [ProjectItem] = []
-        for item in items where !item.hasPrefix(".") {
-            let itemPath = "\(NaradaPaths.projects)/\(item)"
-            var isDir: ObjCBool = false
-            guard fm.fileExists(atPath: itemPath, isDirectory: &isDir), isDir.boolValue else { continue }
+            var loaded: [ProjectItem] = []
+            for item in items where !item.hasPrefix(".") {
+                let itemPath = "\(NaradaPaths.projects)/\(item)"
+                var isDir: ObjCBool = false
+                guard fm.fileExists(atPath: itemPath, isDirectory: &isDir), isDir.boolValue else { continue }
 
-            let dash = readFile("\(itemPath)/01-Dashboard.md")
-            let handoff = readFile("\(itemPath)/02-Handoff.md")
-            let rawStatus = field(dash, "status") ?? "planning"
-            let lastUpdated = field(dash, "last_updated") ?? "Unknown"
-            let lastAgent = field(dash, "last_agent") ?? "PM"
-            let focus = focusLine(dash)
-            let handoffTarget = field(handoff, "to_agent")
-            let handoffUpdated = field(handoff, "last_updated") ?? lastUpdated
-            let status = ProjectStatus(rawValue: rawStatus.lowercased()) ?? .unknown
+                let dash = readFile("\(itemPath)/01-Dashboard.md")
+                let handoff = readFile("\(itemPath)/02-Handoff.md")
+                let rawStatus = field(dash, "status") ?? "planning"
+                let lastUpdated = field(dash, "last_updated") ?? "Unknown"
+                let lastAgent = field(dash, "last_agent") ?? "PM"
+                let focus = focusLine(dash)
+                let handoffTarget = field(handoff, "to_agent")
+                let handoffUpdated = field(handoff, "last_updated") ?? lastUpdated
+                let status = ProjectStatus(rawValue: rawStatus.lowercased()) ?? .unknown
 
-            loaded.append(
-                ProjectItem(
-                    id: item,
-                    name: item,
-                    status: status,
-                    lastAgent: lastAgent,
-                    lastUpdated: lastUpdated,
-                    activeFocus: focus.isEmpty ? "No active focus yet" : focus,
-                    handoffTarget: handoffTarget,
-                    staleHandoff: isStale(handoffUpdated, status: status)
+                loaded.append(
+                    ProjectItem(
+                        id: item,
+                        name: item,
+                        status: status,
+                        lastAgent: lastAgent,
+                        lastUpdated: lastUpdated,
+                        activeFocus: focus.isEmpty ? "No active focus yet" : focus,
+                        handoffTarget: handoffTarget,
+                        staleHandoff: isStale(handoffUpdated, status: status)
+                    )
                 )
-            )
-        }
+            }
 
-        projects = loaded.sorted { a, b in
-            if a.attentionRank != b.attentionRank { return a.attentionRank < b.attentionRank }
-            return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
-        }
-        notifyAttentionTransitions()
-        if !filterTouched {
-            filter = attentionCount > 0 ? .attention : .active
+            let sorted = loaded.sorted { a, b in
+                if a.attentionRank != b.attentionRank { return a.attentionRank < b.attentionRank }
+                return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+            }
+
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.projects = sorted
+                self.notifyAttentionTransitions()
+                if !self.filterTouched {
+                    self.filter = self.attentionCount > 0 ? .attention : .active
+                }
+            }
         }
     }
 

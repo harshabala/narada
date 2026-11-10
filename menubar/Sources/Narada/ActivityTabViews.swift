@@ -1,6 +1,43 @@
 import AppKit
 import SwiftUI
 
+struct LeaseCountdownText: View {
+    let claimUntil: String
+    var prefix: String = ""
+
+    private func urgencyColor(_ tier: LeaseCountdownFormatter.UrgencyTier) -> Color {
+        switch tier {
+        case .normal: return .secondary
+        case .warning: return NaradaTheme.planning
+        case .expired: return NaradaTheme.blocked
+        }
+    }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
+            let formatted = LeaseCountdownFormatter.format(claimUntil: claimUntil, now: timeline.date)
+            Text("\(prefix)\(formatted.text)")
+                .font(.system(size: 10))
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .foregroundStyle(urgencyColor(formatted.urgency))
+        }
+    }
+}
+
+struct DispatchElapsedText: View {
+    let startTime: Date?
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.1)) { timeline in
+            let elapsed: Double = startTime.map { timeline.date.timeIntervalSince($0) } ?? 0.0
+            Text(String(format: "%.1fs", max(0.0, elapsed)))
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct ActivityTab: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var hubStore: HubStore
@@ -67,10 +104,12 @@ struct ActivityTab: View {
                                 }
 
                                 if let ts = lastGoal?.ts, let stamp = LeaseFormatter.parse(ts) {
-                                    Text("· \(Int(hubStore.tick.timeIntervalSince(stamp).rounded()))s ago")
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(.secondary)
-                                        .monospacedDigit()
+                                    TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
+                                        Text("· \(Int(timeline.date.timeIntervalSince(stamp).rounded()))s ago")
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(.secondary)
+                                            .monospacedDigit()
+                                    }
                                 }
                             }
                             .padding(.horizontal, 8)
@@ -214,11 +253,7 @@ struct ActivityTab: View {
                                                         .foregroundStyle(colorScheme == .dark ? NaradaTheme.reviewInkDark : NaradaTheme.reviewInk)
                                                 }
                                                 if let until = task.claimUntil {
-                                                    let formatted = LeaseCountdownFormatter.format(claimUntil: until, now: hubStore.tick)
-                                                    Text("· Lease: \(formatted.text)")
-                                                        .font(.system(size: 10))
-                                                        .monospacedDigit()
-                                                        .foregroundStyle(urgencyColor(formatted.urgency))
+                                                    LeaseCountdownText(claimUntil: until, prefix: "· Lease: ")
                                                 }
                                             }
                                         }
@@ -303,7 +338,7 @@ struct ActivityTab: View {
 struct GoalTab: View {
     @ObservedObject var hubStore: HubStore
     let event: StoreEvent?
-    let now: Date
+    var now: Date = Date()
     @State private var goalCommand: String = ""
     @State private var isEditingGoal: Bool = false
 
@@ -368,10 +403,12 @@ struct GoalTab: View {
                             .foregroundStyle(.secondary)
                     }
                     if let until = LeaseFormatter.parse(event.ts) {
-                        Text("\(Int(now.timeIntervalSince(until).rounded()))s ago")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
+                        TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
+                            Text("\(Int(timeline.date.timeIntervalSince(until).rounded()))s ago")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
                     }
                     if let tail = event.payload?["tail"]?.stringValue {
                         ScrollView {
@@ -487,12 +524,7 @@ struct ClaimsTab: View {
                                                 .foregroundStyle(.secondary)
                                         }
                                         if let until = task.claimUntil {
-                                            let formatted = LeaseCountdownFormatter.format(claimUntil: until, now: hubStore.tick)
-                                            Text("· \(formatted.text)")
-                                                .font(.system(size: 10))
-                                                .monospacedDigit()
-                                                .contentTransition(.numericText())
-                                                .foregroundStyle(urgencyColor(formatted.urgency))
+                                            LeaseCountdownText(claimUntil: until, prefix: "· ")
                                         }
                                     }
                                 }
@@ -754,9 +786,7 @@ struct DispatchSection: View {
                     HStack(spacing: 8) {
                         ProgressView()
                             .controlSize(.small)
-                        Text(String(format: "%.1fs", hubStore.dispatchElapsedSeconds))
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                            .foregroundStyle(.secondary)
+                        DispatchElapsedText(startTime: hubStore.dispatchStartTime)
 
                         Button("Stop") {
                             hubStore.stopDispatch()

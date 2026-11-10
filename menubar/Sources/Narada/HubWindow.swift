@@ -98,19 +98,20 @@ final class HubStore: ObservableObject {
     @Published var isLoading = false
     @Published var isDispatching = false
     @Published var dispatchStartTime: Date?
-    @Published var dispatchElapsedSeconds: Double = 0.0
+    var dispatchElapsedSeconds: Double {
+        guard let start = dispatchStartTime else { return 0.0 }
+        return Date().timeIntervalSince(start)
+    }
     @Published var dispatchCurrentActivity: String?
     @Published var dispatchOutcome: DispatchOutcome?
     @Published var dispatchHistory: [DispatchHistoryItem] = []
     @Published var selectedExecutor: DispatchExecutor = .claude
     @Published var lastError: String?
     @Published var lastErrorIsAuth = false
-    @Published var tick = Date() // drives the lease countdown
+    var tick: Date { Date() }
 
     let client: BridgeClient
     private var refreshTimer: Timer?
-    private var tickTimer: Timer?
-    private var dispatchTimer: Timer?
     private var dispatchEventPollTask: Task<Void, Never>?
     private var activeDispatchProcess: Process?
     var eventBatcher = EventAnimationBatcher(windowSeconds: 0.25)
@@ -128,12 +129,6 @@ final class HubStore: ObservableObject {
             self.dispatchHistory = history
         }
         if polling {
-            let t = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.tick = Date() }
-            }
-            RunLoop.main.add(t, forMode: .common)
-            tickTimer = t
-
             let r = Timer(timeInterval: 4.0, repeats: true) { [weak self] _ in
                 Task { await self?.refreshAll() }
             }
@@ -146,8 +141,6 @@ final class HubStore: ObservableObject {
 
     deinit {
         refreshTimer?.invalidate()
-        tickTimer?.invalidate()
-        dispatchTimer?.invalidate()
         dispatchEventPollTask?.cancel()
         activeDispatchProcess?.terminate()
     }
@@ -345,7 +338,7 @@ final class HubStore: ObservableObject {
 
     var hasLiveClaim: Bool {
         tasks.contains { task in
-            task.status == "claimed" && task.claimUntil.map { !LeaseFormatter.isExpired(claimUntil: $0, now: tick) } ?? false
+            task.status == "claimed" && task.claimUntil.map { !LeaseFormatter.isExpired(claimUntil: $0, now: Date()) } ?? false
         }
     }
 
@@ -354,22 +347,11 @@ final class HubStore: ObservableObject {
         withAnimation(Motion.animation(.state)) {
             isDispatching = true
             dispatchOutcome = nil
-            dispatchElapsedSeconds = 0.0
             dispatchStartTime = Date()
             dispatchCurrentActivity = "Initializing supervisor cycle…"
         }
         let executor = selectedExecutor.rawValue
         let binary = NaradaPaths.naradaCLIBinary
-
-        dispatchTimer?.invalidate()
-        let dt = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self = self, let start = self.dispatchStartTime else { return }
-                self.dispatchElapsedSeconds = Date().timeIntervalSince(start)
-            }
-        }
-        RunLoop.main.add(dt, forMode: .common)
-        dispatchTimer = dt
 
         // Live stream/polling of store events during the run
         let projName = project
@@ -414,8 +396,6 @@ final class HubStore: ObservableObject {
             )
             guard let self else { return }
             await MainActor.run {
-                self.dispatchTimer?.invalidate()
-                self.dispatchTimer = nil
                 self.dispatchEventPollTask?.cancel()
                 self.dispatchEventPollTask = nil
                 self.activeDispatchProcess = nil
@@ -436,8 +416,6 @@ final class HubStore: ObservableObject {
         guard isDispatching else { return }
         activeDispatchProcess?.terminate()
         activeDispatchProcess = nil
-        dispatchTimer?.invalidate()
-        dispatchTimer = nil
         dispatchEventPollTask?.cancel()
         dispatchEventPollTask = nil
         let duration = max(0.1, dispatchElapsedSeconds)
@@ -889,30 +867,16 @@ enum HubConnectionStatus: Equatable {
 final class HubStreamBridge: ObservableObject {
     @Published var isConnected = false
     @Published var lastHeartbeat: Date?
-    @Published var now = Date()
     var overrideStatus: HubConnectionStatus? = nil
-    private var ticker: Timer?
 
-    init(polling: Bool = true) {
-        if polling {
-            let t = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.now = Date() }
-            }
-            RunLoop.main.add(t, forMode: .common)
-            ticker = t
-        }
-    }
-
-    deinit {
-        ticker?.invalidate()
-    }
+    init(polling: Bool = true) {}
 
     func recordHeartbeat(_ date: Date) {
         lastHeartbeat = date
         isConnected = true
     }
 
-    var status: HubConnectionStatus {
+    func status(at date: Date = Date()) -> HubConnectionStatus {
         if let overrideStatus {
             return overrideStatus
         }
@@ -922,11 +886,15 @@ final class HubStreamBridge: ObservableObject {
         guard let last = lastHeartbeat else {
             return .live(heartbeatAge: 0)
         }
-        let age = max(0, Int(now.timeIntervalSince(last).rounded()))
+        let age = max(0, Int(date.timeIntervalSince(last).rounded()))
         if age > 20 {
             return .down
         }
         return .live(heartbeatAge: age)
+    }
+
+    var status: HubConnectionStatus {
+        status(at: Date())
     }
 }
 
