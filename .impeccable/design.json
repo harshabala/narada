@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-09T04:13:00Z",
+  "generatedAt": "2026-11-10T03:30:00Z",
   "title": "Design System: Narada",
   "extensions": {
     "colorMeta": {
@@ -16,17 +16,47 @@
         "canonical": "#A63D31",
         "tonalRamp": ["#33120E", "#591E18", "#7F2B23", "#A63D31", "#BC5F53", "#D2857C", "#E7B0AA", "#F7DFDC"]
       },
+      "cinnabar": {
+        "role": "primary",
+        "displayName": "Cinnabar Mineral",
+        "canonical": "#C24A3A",
+        "tonalRamp": ["#3D140F", "#6B241B", "#993427", "#C24A3A", "#D46F61", "#E5968C", "#F2C0B9", "#FBEBE8"]
+      },
+      "obsidian": {
+        "role": "secondary",
+        "displayName": "Obsidian Mineral",
+        "canonical": "#7C5CDB",
+        "tonalRamp": ["#251947", "#3E2975", "#5B3DA7", "#7C5CDB", "#9A7FE3", "#B9A5ED", "#D8CCF6", "#F2EFFF"]
+      },
       "parchment": {
         "role": "neutral",
-        "displayName": "Parchment Light",
+        "displayName": "Parchment Light (Paper)",
         "canonical": "#F7F1EA",
         "tonalRamp": ["#1C1814", "#403831", "#6E6257", "#A6988B", "#D1C7BD", "#EAE2DA", "#F7F1EA", "#FCFAF7"]
       },
       "parchment-dark": {
         "role": "neutral",
-        "displayName": "Parchment Dark",
+        "displayName": "Parchment Dark (Carbon)",
         "canonical": "#1C1814",
         "tonalRamp": ["#0E0C0A", "#1C1814", "#2E2822", "#453D35", "#61574C", "#827668", "#A69B8D", "#D4CBC0"]
+      },
+      "slate": {
+        "role": "semantic",
+        "displayName": "Slate Lavender",
+        "canonical": "#6B6FA8",
+        "tonalRamp": ["#1F2136", "#353859", "#4F537E", "#6B6FA8", "#8B8EBF", "#AEB0D4", "#D2D4EA", "#F0F0F8"]
+      },
+      "jade": {
+        "role": "semantic",
+        "displayName": "Forest Jade",
+        "canonical": "#3F7A64",
+        "tonalRamp": ["#12241E", "#1F3D32", "#2E5C4B", "#3F7A64", "#5CA086", "#82C1AA", "#B0DDD0", "#E4F4EF"]
+      },
+      "amber": {
+        "role": "semantic",
+        "displayName": "Raw Ochre Amber",
+        "canonical": "#C08A4A",
+        "tonalRamp": ["#382713", "#5C401F", "#8B622F", "#C08A4A", "#D3A66F", "#E3C298", "#F1DEC5", "#FAF4EB"]
       },
       "status-success": {
         "role": "semantic",
@@ -36,7 +66,7 @@
       },
       "status-blocked": {
         "role": "semantic",
-        "displayName": "Crimson Alizarin",
+        "displayName": "Cinnabar Alizarin",
         "canonical": "#C23B3B",
         "tonalRamp": ["#3B1010", "#631C1C", "#912A2A", "#C23B3B", "#D46666", "#E39494", "#F2C4C4", "#FAECEC"]
       },
@@ -48,40 +78,96 @@
       },
       "status-planning": {
         "role": "semantic",
-        "displayName": "Raw Ochre",
+        "displayName": "Raw Ochre Amber",
         "canonical": "#C08A4A",
         "tonalRamp": ["#382713", "#5C401F", "#8B622F", "#C08A4A", "#D3A66F", "#E3C298", "#F1DEC5", "#FAF4EB"]
       },
       "shard": {
         "role": "secondary",
-        "displayName": "Vault Shard",
+        "displayName": "Obsidian Shard",
         "canonical": "#7C5CDB",
         "tonalRamp": ["#251947", "#3E2975", "#5B3DA7", "#7C5CDB", "#9A7FE3", "#B9A5ED", "#D8CCF6", "#F2EFFF"]
       }
     },
     "typographyMeta": {
-      "title": { "displayName": "Window / Sheet Title", "purpose": "Modal headers and top bar labels (15px semibold, -0.2px tracking)." },
-      "headline": { "displayName": "Card Headline", "purpose": "Project and entity titles on primary cards (14px semibold, -0.2px tracking)." },
-      "body": { "displayName": "Body Copy", "purpose": "Active focus lines, explanations, and secondary copy (12px regular)." },
-      "label": { "displayName": "Chrome & Badges", "purpose": "Status pills, action button labels, and metadata chips (11px medium)." },
-      "caption": { "displayName": "Micro Labels", "purpose": "Metric chips and subcategory headers (10px medium)." },
-      "mono": { "displayName": "Monospace Data", "purpose": "Live execution banners, countdown timers, and terminal output (11px medium)." }
+      "display": {
+        "displayName": "Display Hero",
+        "purpose": "Modal hero titles and major countdown numbers in SF Pro Display (28px bold, -0.5px tracking)."
+      },
+      "title": {
+        "displayName": "Window / Sheet Title",
+        "purpose": "Window header bars and sheet headers in SF Pro Display (15px semibold, -0.2px tracking)."
+      },
+      "headline": {
+        "displayName": "Card Headline",
+        "purpose": "Project and entity titles on primary cards in SF Pro Text (14px semibold, -0.2px tracking)."
+      },
+      "body": {
+        "displayName": "Body Copy",
+        "purpose": "Active focus lines, explanations, and secondary copy in SF Pro Text (12px regular)."
+      },
+      "label": {
+        "displayName": "Chrome & Badges",
+        "purpose": "Status pills, action button labels, and metadata chips in SF Pro Text (11px medium, +0.2px tracking)."
+      },
+      "caption": {
+        "displayName": "Micro Labels",
+        "purpose": "Metric chips and subcategory headers in SF Pro Text (10px medium, +0.4px tracking)."
+      },
+      "mono": {
+        "displayName": "Monospace Data & Tabular Metrics",
+        "purpose": "Live execution banners, countdown timers, and terminal output in SF Mono (11px medium, font-variant-numeric: tabular-nums)."
+      }
     },
     "shadows": [
-      { "name": "flat-tonal", "value": "none", "purpose": "Surfaces are flat at rest, resting on native NSVisualEffectView materials." },
-      { "name": "focus-ring", "value": "0 0 0 2px #C24A3A", "purpose": "Focus indication for keyboard navigation." }
+      {
+        "name": "flat-tonal",
+        "value": "none",
+        "purpose": "Surfaces are flat at rest, resting on native NSVisualEffectView materials or flat parchment."
+      },
+      {
+        "name": "focus-ring",
+        "value": "0 0 0 2px #C24A3A",
+        "purpose": "High-visibility focus indication for keyboard-driven navigation."
+      }
     ],
     "motion": [
-      { "name": "micro", "value": "100ms cubic-bezier(0, 0, 0.2, 1)", "purpose": "Hover, focus, press transitions" },
-      { "name": "state", "value": "180ms cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Badge changes, tab switches, and status updates" },
-      { "name": "panel", "value": "240ms cubic-bezier(0.28, 0, 0.15, 1)", "purpose": "Sheet, modal, and drawer presentations" },
-      { "name": "ambient", "value": "750ms ease-out", "purpose": "New event ingestion highlight fade" },
-      { "name": "reduced", "value": "50ms linear", "purpose": "Reduce Motion accessibility override" }
+      {
+        "name": "micro",
+        "value": "100ms cubic-bezier(0, 0, 0.2, 1)",
+        "purpose": "Hover, focus, button press scale feedback (0.97)"
+      },
+      {
+        "name": "state",
+        "value": "180ms cubic-bezier(0, 0, 0.2, 1)",
+        "purpose": "180ms easeOut for badge changes, tab switches, and status updates"
+      },
+      {
+        "name": "panel",
+        "value": "240ms cubic-bezier(0.28, 0, 0.15, 1)",
+        "purpose": "Pulse spring (response: 0.28, damping: 0.85) for sheet, modal, and Hub open transitions"
+      },
+      {
+        "name": "pulse",
+        "value": "900ms ease-in-out infinite alternate",
+        "purpose": "Concentric spring pulse for StreamPulse live executor indicators"
+      },
+      {
+        "name": "ambient",
+        "value": "750ms ease-out",
+        "purpose": "New event ingestion highlight fade"
+      },
+      {
+        "name": "reduced",
+        "value": "50ms linear",
+        "purpose": "Reduce Motion accessibility override"
+      }
     ],
     "breakpoints": [
       { "name": "menubar-popover", "value": "420px" },
       { "name": "hub-min", "value": "840px" },
-      { "name": "hub-ideal", "value": "1080px" }
+      { "name": "hub-ideal", "value": "1080px" },
+      { "name": "web-console-max", "value": "1280px" }
     ]
   },
   "components": [
@@ -91,7 +177,7 @@
       "refersTo": "button-primary",
       "description": "28px tactile Cinnabar button for dispatching tasks and approving requests.",
       "html": "<button class=\"ds-btn-primary\"><svg class=\"ds-icon\" viewBox=\"0 0 16 16\" fill=\"currentColor\"><path d=\"M3 2.5l10 5.5-10 5.5z\"/></svg><span>Dispatch</span></button>",
-      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 28px; padding: 0 10px; background: #C24A3A; color: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro', system-ui, sans-serif; font-size: 12px; font-weight: 500; border: none; border-radius: 8px; cursor: pointer; transition: background 100ms ease-out, transform 100ms ease-out; outline: none; } .ds-btn-primary:hover { background: #A63D31; } .ds-btn-primary:active { transform: scale(0.97); } .ds-btn-primary:focus-visible { box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px #C24A3A; } .ds-icon { width: 11px; height: 11px; }"
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 28px; padding: 0 10px; background: #C24A3A; color: #FFFFFF; font-family: 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'SF Pro', system-ui, sans-serif; font-size: 12px; font-weight: 500; border: none; border-radius: 8px; cursor: pointer; transition: background 100ms ease-out, transform 100ms ease-out; outline: none; } .ds-btn-primary:hover { background: #A63D31; } .ds-btn-primary:active { transform: scale(0.97); } .ds-btn-primary:focus-visible { box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px #C24A3A; } .ds-icon { width: 11px; height: 11px; }"
     },
     {
       "name": "Secondary Action Button",
@@ -99,23 +185,63 @@
       "refersTo": "button-secondary",
       "description": "28px subdued tonal button for context copying and secondary inspections.",
       "html": "<button class=\"ds-btn-secondary\"><span>Copy context</span></button>",
-      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 10px; background: rgba(28, 24, 20, 0.07); color: #1C1814; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro', system-ui, sans-serif; font-size: 12px; font-weight: 500; border: 1px solid rgba(28, 24, 20, 0.12); border-radius: 8px; cursor: pointer; transition: background 100ms ease-out; outline: none; } .ds-btn-secondary:hover { background: rgba(28, 24, 20, 0.12); } .ds-btn-secondary:focus-visible { border-color: #C24A3A; box-shadow: 0 0 0 2px #C24A3A; }"
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 10px; background: rgba(28, 24, 20, 0.07); color: #1C1814; font-family: 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'SF Pro', system-ui, sans-serif; font-size: 12px; font-weight: 500; border: 1px solid rgba(28, 24, 20, 0.12); border-radius: 8px; cursor: pointer; transition: background 100ms ease-out; outline: none; } .ds-btn-secondary:hover { background: rgba(28, 24, 20, 0.12); } .ds-btn-secondary:focus-visible { border-color: #C24A3A; box-shadow: 0 0 0 2px #C24A3A; }"
     },
     {
       "name": "Status Badge",
       "kind": "chip",
       "refersTo": "status-badge",
-      "description": "Accessible capsule pill with circular status indicator and calibrated ink text.",
+      "description": "Accessible capsule pill with circular status indicator and calibrated dual-mode accessible ink.",
       "html": "<div class=\"ds-badge-success\"><span class=\"ds-dot-success\"></span><span>Completed</span></div>",
-      "css": ".ds-badge-success { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; background: rgba(63, 122, 100, 0.12); border-radius: 999px; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro', system-ui, sans-serif; font-size: 11px; font-weight: 600; color: #2F5C4C; } .ds-dot-success { width: 6px; height: 6px; border-radius: 50%; background: #3F7A64; }"
+      "css": ".ds-badge-success { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; background: rgba(63, 122, 100, 0.12); border-radius: 999px; font-family: 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'SF Pro', system-ui, sans-serif; font-size: 11px; font-weight: 600; color: #2F5C4C; } .ds-dot-success { width: 6px; height: 6px; border-radius: 50%; background: #3F7A64; }"
     },
     {
       "name": "Attention Badge",
       "kind": "chip",
       "refersTo": "status-badge",
-      "description": "High-urgency counter badge rendered in solid Cinnabar.",
+      "description": "High-urgency counter badge rendered in solid Cinnabar with numeric tabular transitions.",
       "html": "<div class=\"ds-badge-attention\"><span>3</span></div>",
-      "css": ".ds-badge-attention { display: inline-flex; align-items: center; justify-content: center; padding: 1px 5px; background: #C24A3A; border-radius: 999px; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro', system-ui, sans-serif; font-size: 10px; font-weight: 600; color: #FFFFFF; min-width: 16px; }"
+      "css": ".ds-badge-attention { display: inline-flex; align-items: center; justify-content: center; padding: 1px 5px; background: #C24A3A; border-radius: 999px; font-family: 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'SF Pro', system-ui, sans-serif; font-size: 10px; font-weight: 600; color: #FFFFFF; min-width: 16px; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "StreamPulse",
+      "kind": "custom",
+      "refersTo": "stream-pulse",
+      "description": "Concentric pulsing indicator (6px central dot, 14px outer halo) signaling active supervisor streaming execution.",
+      "html": "<div class=\"ds-stream-pulse\"><div class=\"ds-pulse-halo\"></div><div class=\"ds-pulse-core\"></div></div>",
+      "css": ".ds-stream-pulse { position: relative; width: 14px; height: 14px; display: inline-flex; align-items: center; justify-content: center; } .ds-pulse-halo { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: #C24A3A; opacity: 0.25; animation: ds-pulse-spring 0.9s ease-in-out infinite alternate; } .ds-pulse-core { width: 6px; height: 6px; border-radius: 50%; background: #C24A3A; z-index: 1; } @keyframes ds-pulse-spring { 0% { transform: scale(0.8); opacity: 0.15; filter: blur(0px); } 100% { transform: scale(1.4); opacity: 0.35; filter: blur(1.5px); } }"
+    },
+    {
+      "name": "ProjectCard",
+      "kind": "card",
+      "refersTo": "project-card",
+      "description": "Primary project supervision card with 3px status rail, streaming activity row, and action toolbar.",
+      "html": "<div class=\"ds-project-card\"><div class=\"ds-card-rail\"></div><div class=\"ds-card-content\"><div class=\"ds-card-header\"><div><h4 class=\"ds-card-title\">narada</h4><p class=\"ds-card-focus\">Supervising background agent task claims</p></div><div class=\"ds-badge-success\"><span class=\"ds-dot-success\"></span><span>Active</span></div></div><div class=\"ds-card-meta\"><span>claude-code</span><span> · </span><span class=\"ds-mono\">2m ago</span></div></div></div>",
+      "css": ".ds-project-card { display: flex; background: transparent; border-radius: 8px; border: 1px solid rgba(28, 24, 20, 0.08); overflow: hidden; font-family: 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'SF Pro', system-ui, sans-serif; transition: background 100ms ease-out; } .ds-project-card:hover { background: rgba(194, 74, 58, 0.06); } .ds-card-rail { width: 3px; background: #3F7A64; flex-shrink: 0; } .ds-card-content { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 10px; } .ds-card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; } .ds-card-title { font-size: 14px; font-weight: 600; letter-spacing: -0.2px; margin: 0; color: #1C1814; } .ds-card-focus { font-size: 12px; color: #6B6258; margin: 3px 0 0 0; } .ds-card-meta { font-size: 11px; font-weight: 500; color: #6B6258; } .ds-mono { font-family: 'SF Mono', monospace; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "ApprovalCard",
+      "kind": "card",
+      "refersTo": "approval-card",
+      "description": "Human-in-the-loop authorization card with action summary, tabular countdown timer, and shield action buttons.",
+      "html": "<div class=\"ds-approval-card\"><div class=\"ds-approval-header\"><div class=\"ds-approval-info\"><h4 class=\"ds-approval-title\">Apply database migration: add_indexes</h4><div class=\"ds-approval-meta\"><span class=\"ds-agent-chip\">claude-code</span><span class=\"ds-mono\">expires in 04:32</span></div></div><div class=\"ds-approval-actions\"><button class=\"ds-btn-primary\"><svg class=\"ds-icon\" viewBox=\"0 0 16 16\" fill=\"currentColor\"><path d=\"M13.5 2l-7.5 7.5-3.5-3.5-1.5 1.5 5 5 9-9z\"/></svg><span>Approve</span></button><button class=\"ds-btn-secondary\"><span>Deny</span></button></div></div></div>",
+      "css": ".ds-approval-card { background: rgba(28, 24, 20, 0.03); border: 1px solid rgba(194, 74, 58, 0.25); border-radius: 8px; padding: 12px; font-family: 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'SF Pro', system-ui, sans-serif; } .ds-approval-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; } .ds-approval-info { display: flex; flex-direction: column; gap: 3px; } .ds-approval-title { font-size: 12px; font-weight: 600; color: #1C1814; margin: 0; } .ds-approval-meta { display: flex; align-items: center; gap: 6px; font-size: 10px; color: #6B6258; } .ds-agent-chip { color: #C24A3A; font-weight: 600; } .ds-approval-actions { display: flex; gap: 8px; }"
+    },
+    {
+      "name": "HubWindow 3-Tab System",
+      "kind": "nav",
+      "refersTo": "hub-tab-bar",
+      "description": "Three-tab segmented navigation system (Activity, Attention, System) with keyboard shortcuts and live badge counts.",
+      "html": "<div class=\"ds-hub-tabs\"><button class=\"ds-tab-item active\"><span>Activity</span><span class=\"ds-tab-badge\">2</span></button><button class=\"ds-tab-item\"><span>Attention</span><span class=\"ds-tab-badge attention\">1</span></button><button class=\"ds-tab-item\"><span>System</span></button></div>",
+      "css": ".ds-hub-tabs { display: inline-flex; align-items: center; gap: 3px; padding: 3px; background: rgba(28, 24, 20, 0.04); border: 0.5px solid rgba(28, 24, 20, 0.06); border-radius: 9px; font-family: 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'SF Pro', system-ui, sans-serif; } .ds-tab-item { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 6px; border: none; background: transparent; font-size: 11px; font-weight: 500; color: #6B6258; cursor: pointer; transition: background 180ms ease-out; } .ds-tab-item.active { background: #FFFFFF; color: #1C1814; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.06); } .ds-tab-badge { font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 999px; background: rgba(107, 111, 168, 0.15); color: #4A4E7A; } .ds-tab-badge.attention { background: #C24A3A; color: #FFFFFF; }"
+    },
+    {
+      "name": "Web Console Telemetry",
+      "kind": "custom",
+      "refersTo": "web-console-header",
+      "description": "Zero-dependency operator console telemetry block with live SSE StreamPulse and loopback chips.",
+      "html": "<div class=\"ds-web-telemetry\"><div class=\"ds-telemetry-chip\"><span class=\"ds-stream-pulse\"><span class=\"ds-pulse-halo\"></span><span class=\"ds-pulse-core\"></span></span><span>SSE Live</span></div><div class=\"ds-telemetry-chip ds-mono\"><span>:4040</span></div></div>",
+      "css": ".ds-web-telemetry { display: inline-flex; align-items: center; gap: 8px; font-family: 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'SF Pro', system-ui, sans-serif; } .ds-telemetry-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 999px; background: #FFFFFF; border: 1px solid rgba(28, 24, 20, 0.12); font-size: 11px; color: #6B6258; }"
     },
     {
       "name": "Kolam Rule",
@@ -136,11 +262,11 @@
   ],
   "narrative": {
     "northStar": "The Cosmic Operator Console",
-    "overview": "Narada is a privacy-first, local-first control plane and coordination bus for autonomous AI coding agents operating on macOS. The visual system marries an archival warm ink on parchment aesthetic with the quiet geometric discipline of Indian classical motifs—distilled into restrained, native macOS desktop chrome. It functions as an ergonomic instrument panel for operators supervising parallel autonomous agents (Claude Code, OpenAI Codex, xAI Grok, Google Antigravity) with zero cloud reliance and absolute operational clarity.",
+    "overview": "Narada runs CLI coding agents in the background and pings you only when they need approval or break tests. Operating locally on macOS, the visual system marries an archival warm ink on parchment aesthetic with the quiet geometric discipline of Indian classical motifs—distilled into restrained, native macOS desktop chrome. It functions as an ergonomic instrument panel for operators supervising parallel autonomous agents (Claude Code, OpenAI Codex, xAI Grok, Google Antigravity) with zero cloud reliance and absolute operational clarity.",
     "keyCharacteristics": [
       "Warm Parchment & Archival Inks: Organic, unbleached paper tones (#F7F1EA light, #1C1814 dark) paired with deep carbon typography, replacing cold digital grays.",
       "Classical Motif as Native Chrome: Veena strings and Kolam bindu dots abstracted into vector rules, status indicators, and menu bar marks.",
-      "High-Density Operator Ergonomics: Compact 420x600 menubar popover and 840x540 multi-tab Hub window designed for keyboard-driven navigation, rapid glanceability, and monospaced timestamp precision.",
+      "High-Density Operator Ergonomics: Compact 420x600 menubar popover, 840x540 multi-tab Hub window, and zero-dependency Web Console designed for keyboard-driven navigation, rapid glanceability, and monospaced tabular precision.",
       "Quiet Dignity & Zero Vendor Glitz: Completely free of third-party branding, cloud trackers, and decorative noise; designed to feel like a timeless macOS utility."
     ],
     "rules": [
@@ -155,8 +281,13 @@
         "section": "colors"
       },
       {
+        "name": "The Mineral Grounding Rule",
+        "body": "Every semantic color in the interface maps directly to a natural mineral pigment (Cinnabar, Obsidian, Slate, Jade, Amber) rather than synthetic digital neon primaries.",
+        "section": "colors"
+      },
+      {
         "name": "The Monospaced Digit Rule",
-        "body": "Any text presenting timestamps, countdowns, lease durations, or numeric counters must use .monospacedDigit() or SF Mono to eliminate visual layout shifting during ticks.",
+        "body": "Any text presenting timestamps, countdowns, lease durations, or numeric counters must use .monospacedDigit() in SwiftUI or font-variant-numeric: tabular-nums with SF Mono in web surfaces to eliminate visual layout shifting during ticks.",
         "section": "typography"
       },
       {
@@ -165,8 +296,13 @@
         "section": "typography"
       },
       {
+        "name": "The Display vs. Text Optical Boundary Rule",
+        "body": "SF Pro Display is employed exclusively for sizes >= 15px with negative letter-spacing; all interface body, badge, and chrome typography <= 14px must use SF Pro Text for optical readability at high resolution.",
+        "section": "typography"
+      },
+      {
         "name": "The Popover Enclosure Rule",
-        "body": "Content inside the 420x600 menubar popover must never cause horizontal scrolling or frame resizing. Heavy logs, deep terminal output, and full configuration editors belong strictly in the detached Hub window.",
+        "body": "Content inside the 420x600 menubar popover must never cause horizontal scrolling or frame resizing. Heavy logs, deep terminal output, and full configuration editors belong strictly in the detached Hub window or Web Console.",
         "section": "layout"
       },
       {
@@ -191,20 +327,22 @@
       }
     ],
     "dos": [
-      "Do use San Francisco Pro (SF Pro) and SF Mono exclusively for all interface typography.",
-      "Do verify all status text against the Dual-Mode Ink Calibration tokens to ensure ≥ 4.5:1 contrast against #F7F1EA and #1C1814.",
-      "Do respect the four calibrated motion tokens: micro (100ms ease-out), state (180ms ease-in-out), panel (240ms spring), and ambient (750ms fade).",
-      "Do honor the user's reduceMotion system preference by immediately falling back to 50ms linear fades.",
+      "Do use San Francisco Pro (SF Pro Display for >=15px, SF Pro Text for <=14px) and SF Mono exclusively for all interface typography.",
+      "Do verify all status text against the Dual-Mode Ink Calibration tokens to ensure >= 4.5:1 contrast against #F7F1EA and #1C1814.",
+      "Do respect the calibrated motion tokens: micro (100ms ease-out for hover/focus/press), state (180ms ease-out for status/badge/tab switches), panel (240ms pulse spring for modals/sheets), pulse (900ms spring-pulse for StreamPulse), and ambient (750ms fade for event ingestion).",
+      "Do honor the user's reduceMotion system preference by immediately falling back to 50ms linear fades and disabling continuous pulse animations.",
       "Do use EventAnimationBatcher (250ms rate limit) during high-throughput SSE event streams to avoid frame drops.",
-      "Do format all countdowns and timestamps with monospaced digits to eliminate layout jitter."
+      "Do format all countdowns, timestamps, port numbers, and metric counters with tabular numbers (.monospacedDigit() or font-variant-numeric: tabular-nums).",
+      "Do route all human-in-the-loop approval interactions through the dedicated ApprovalCard pattern across Menubar, Hub Attention Tab, and Web Console."
     ],
     "donts": [
       "Don't introduce arbitrary accent colors, custom third-party brand colors, or vibrant neon gradients.",
       "Don't use heavy drop shadows or synthetic elevation blurs; rely strictly on native NSVisualEffectView materials and tonal fills.",
-      "Don't crowd the 420x600 menubar popover with horizontal scrolling tables or unbound log streams.",
+      "Don't crowd the 420x600 menubar popover with horizontal scrolling tables or unbound log streams; reserve deep inspection for Hub Window and Web Console.",
       "Don't place raw base status colors (#3F7A64, #C23B3B, #6B6FA8, #C08A4A) as text directly on light parchment without using their calibrated ink variants.",
       "Don't use decorative skeuomorphic illustrations; preserve the pure geometric abstraction of the Veena and Kolam motifs.",
-      "Don't add off-box analytics, telemetry beacons, or third-party web font dependencies."
+      "Don't add off-box analytics, telemetry beacons, or third-party web font dependencies.",
+      "Don't alter the 3-tab architecture (Activity, Attention, System) in HubWindow; maintain unified cognitive grouping across native and web surfaces."
     ]
   }
 }
