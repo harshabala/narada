@@ -199,12 +199,18 @@ describe("terminal-first CLI approvals", () => {
 
     const bridge = spawn("bun", ["run", "http-server.ts"], { cwd: ROOT, env, stdio: "ignore" });
     try {
+      let healthy = false;
       for (let i = 0; i < 100; i++) {
         try {
-          if ((await fetch(`${base}/health`)).ok) break;
+          const hRes = await fetch(`${base}/health`);
+          if (hRes.ok) {
+            healthy = true;
+            break;
+          }
         } catch {}
         await Bun.sleep(40);
       }
+      expect(healthy).toBe(true);
 
       const app = requestApproval(store, {
         project: "payment-svc",
@@ -223,9 +229,12 @@ describe("terminal-first CLI approvals", () => {
       expect(res.approvalId).toBe(app.approvalId);
       expect(res.status).toBe("approved");
 
-      // Verify in store
+      // Verify in store and verify HTTP transport was executed
       const updated = getApproval(store, app.approvalId);
       expect(updated?.status).toBe("approved");
+
+      const auditEntries = store.listAudit({ project: "payment-svc" });
+      expect(auditEntries.some((a) => a.transport === "rest" && a.ok)).toBe(true);
     } finally {
       bridge.kill("SIGTERM");
     }
@@ -314,13 +323,13 @@ describe("narada status & watch mode", () => {
     }
   });
 
-  test("narada watch runs non-interactively without error", async () => {
+  test("narada watch runs non-interactively without error and accepts interval-ms", async () => {
     const logs: string[] = [];
     const origLog = console.log;
     console.log = (...args: unknown[]) => logs.push(args.join(" "));
 
     try {
-      await watchCommand.run(["--once"]);
+      await watchCommand.run(["--once", "--interval-ms", "2000"]);
       expect(logs.join("\n")).toContain("Narada Live Status");
     } finally {
       console.log = origLog;

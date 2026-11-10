@@ -165,6 +165,15 @@ export function renderDashboard(data: StatusData, isWatch = false): string {
     .join("\n");
 }
 
+function parseIntervalMs(args: string[]): number | undefined {
+  const i = args.findIndex((a) => a === "--interval-ms" || a.startsWith("--interval-ms="));
+  if (i < 0) return undefined;
+  const a = args[i]!;
+  const raw = a.includes("=") ? a.slice(a.indexOf("=") + 1) : args[i + 1];
+  const num = raw ? Number(raw) : NaN;
+  return Number.isFinite(num) && num > 0 ? num : undefined;
+}
+
 export async function runWatchLoop(
   store: Store,
   opts: { intervalMs?: number; once?: boolean; port?: number } = {},
@@ -193,6 +202,13 @@ export async function runWatchLoop(
     }
     process.stdout.write("\x1b[?25h\n");
   };
+
+  process.on("exit", cleanup);
+  process.on("uncaughtException", (err) => {
+    cleanup();
+    console.error(err);
+    process.exit(1);
+  });
 
   if (process.stdin.isTTY) {
     process.stdin.setRawMode(true);
@@ -235,6 +251,7 @@ export const statusCommand = {
     const isWatch = args.includes("--watch") || args.includes("-w") || args.some((a) => a === "--watch=true");
     const isJson = args.includes("--json");
     const isOnce = args.includes("--once");
+    const intervalMs = parseIntervalMs(args);
     const port = Number(process.env.PORT) || 4040;
     const store = openStore();
 
@@ -245,7 +262,7 @@ export const statusCommand = {
     }
 
     if (isWatch) {
-      await runWatchLoop(store, { port, once: isOnce });
+      await runWatchLoop(store, { port, once: isOnce, intervalMs });
       return;
     }
 
@@ -259,9 +276,10 @@ export const watchCommand = {
   help: "narada watch [--interval-ms <n>]   Live watch mode alias for narada status --watch",
   async run(args: string[]): Promise<void> {
     const isOnce = args.includes("--once");
+    const intervalMs = parseIntervalMs(args);
     const port = Number(process.env.PORT) || 4040;
     const store = openStore();
-    await runWatchLoop(store, { port, once: isOnce });
+    await runWatchLoop(store, { port, once: isOnce, intervalMs });
   },
 };
 

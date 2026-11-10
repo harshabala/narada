@@ -701,7 +701,7 @@ export async function route(req: Request, url: URL = new URL(req.url)): Promise<
     if (approvalResolveMatch) {
       const idFromPath = decodeURIComponent(approvalResolveMatch[1]!);
       const body = await readJson(req);
-      const approvalId = String(body?.approvalId ?? body?.approval_id ?? body?.id ?? idFromPath ?? "");
+      const approvalId = idFromPath || String(body?.approvalId ?? body?.approval_id ?? body?.id ?? "");
       const rawDecision = body?.decision ?? (typeof body?.approved === "boolean" ? (body.approved ? "approved" : "denied") : "");
       if (!approvalId || (rawDecision !== "approved" && rawDecision !== "denied")) {
         return json({ error: "Missing or invalid approvalId / decision ('approved' | 'denied')" }, 400);

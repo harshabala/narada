@@ -257,6 +257,7 @@ export class Store {
       );
       CREATE UNIQUE INDEX IF NOT EXISTS tasks_claim_id ON tasks (claim_id) WHERE claim_id IS NOT NULL;
       CREATE INDEX IF NOT EXISTS tasks_project ON tasks (project);
+      CREATE INDEX IF NOT EXISTS tasks_active_claims ON tasks (claim_until) WHERE claim_id IS NOT NULL;
       CREATE TABLE IF NOT EXISTS issues (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         project TEXT NOT NULL,
