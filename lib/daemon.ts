@@ -2,6 +2,8 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { DEFAULT_PORT } from "./config.ts";
+import { probeBridge, resolvePort } from "./paths.ts";
 import { startSchedulerLoop } from "./scheduler.ts";
 import { getBridgeToken } from "./security.ts";
 import { openStore } from "./store.ts";
@@ -12,7 +14,7 @@ const DAEMON_PROJECT = "narada-daemon";
 
 export const LAUNCH_AGENT_LABEL = "com.harshabalakrishnan.narada.daemon";
 export const SYSTEMD_UNIT_NAME = "narada-daemon.service";
-export const DEFAULT_DAEMON_PORT = 4040;
+export const DEFAULT_DAEMON_PORT = DEFAULT_PORT;
 export const DEFAULT_DAEMON_INTERVAL_MS = 30_000;
 
 export interface DaemonPaths {
@@ -257,7 +259,7 @@ export function installDaemon(opts: {
 } = {}): DaemonInstallResult {
   const env = opts.env ?? process.env;
   const paths = resolveDaemonPaths({ env, platform: opts.platform });
-  const port = opts.port ?? (Number(env.PORT) || DEFAULT_DAEMON_PORT);
+  const port = opts.port ?? resolvePort(env);
   const intervalMs = opts.intervalMs ?? DEFAULT_DAEMON_INTERVAL_MS;
   const experimental = paths.platform !== "darwin";
 
@@ -480,7 +482,7 @@ export async function getDaemonStatus(opts: {
   const installed = unitExists || Boolean(state?.installed);
   const pid = readDaemonPid(paths.pidPath);
   const pidAlive = pid !== null && isPidAlive(pid);
-  const port = opts.port ?? state?.port ?? (Number(env.PORT) || DEFAULT_DAEMON_PORT);
+  const port = opts.port ?? state?.port ?? resolvePort(env);
 
   // 1. Check launchctl on macOS
   let launchctlLoaded: boolean | undefined;
@@ -520,26 +522,16 @@ export async function getDaemonStatus(opts: {
   let nonNaradaProcessOnPort = false;
 
   const fetcher = opts.fetchFn ?? fetch;
-  try {
-    const res = await fetcher(`http://127.0.0.1:${port}/health`, {
-      signal: AbortSignal.timeout(800),
-    });
-    let body: any = null;
-    try {
-      body = await res.json();
-    } catch {}
-    if (res.ok && body?.name === "narada-bridge") {
-      healthy = true;
-      if (typeof body?.pid === "number") {
-        bridgePid = body.pid;
-      }
-      if (body?.exportAccess === "blocked" || body?.exportAccess === "ok" || body?.exportAccess === "missing") {
-        exportAccess = body.exportAccess;
-      }
-    } else if (res.ok && body?.name !== "narada-bridge") {
-      nonNaradaProcessOnPort = true;
+  const health = await probeBridge(port, { env, fetch: fetcher });
+  if (health.ok) {
+    healthy = true;
+    if (health.pid !== null) bridgePid = health.pid;
+    if (health.exportAccess === "blocked" || health.exportAccess === "ok" || health.exportAccess === "missing") {
+      exportAccess = health.exportAccess as ExportAccessStatus;
     }
-  } catch {}
+  } else if (health.foreign) {
+    nonNaradaProcessOnPort = true;
+  }
 
   // If bridge responded but didn't supply pid, find listening pid on port
   if ((healthy || nonNaradaProcessOnPort) && bridgePid === null) {
@@ -659,7 +651,7 @@ export async function runDaemonForeground(opts: {
 } = {}): Promise<void> {
   const env = opts.env ?? process.env;
   const paths = resolveDaemonPaths({ env });
-  const port = opts.port ?? (Number(env.PORT) || DEFAULT_DAEMON_PORT);
+  const port = opts.port ?? resolvePort(env);
   const intervalMs = opts.intervalMs ?? DEFAULT_DAEMON_INTERVAL_MS;
 
   fs.mkdirSync(paths.naradaHome, { recursive: true, mode: 0o700 });
@@ -695,21 +687,13 @@ export async function runDaemonForeground(opts: {
   let existingPid: number | null = null;
   let foreignProcessOnPort = false;
   const fetcher = opts.fetchFn ?? fetch;
-  try {
-    const res = await fetcher(`http://127.0.0.1:${port}/health`, {
-      signal: AbortSignal.timeout(800),
-    });
-    let body: any = null;
-    try {
-      body = await res.json();
-    } catch {}
-    if (res.ok && body?.name === "narada-bridge") {
-      existingBridge = true;
-      if (typeof body?.pid === "number") existingPid = body.pid;
-    } else if (res.ok && body?.name !== "narada-bridge") {
-      foreignProcessOnPort = true;
-    }
-  } catch {}
+  const existing = await probeBridge(port, { env, fetch: fetcher });
+  if (existing.ok) {
+    existingBridge = true;
+    existingPid = existing.pid;
+  } else if (existing.foreign) {
+    foreignProcessOnPort = true;
+  }
 
   if (foreignProcessOnPort) {
     const errMsg = `[daemon] Port ${port} is in use by a non-Narada process. Narada bridge is unavailable.`;
@@ -770,16 +754,8 @@ export async function runDaemonForeground(opts: {
   } catch (err: any) {
     const isAddrInUse = err?.code === "EADDRINUSE" || String(err?.message || "").includes("4040");
     if (isAddrInUse) {
-      let isNarada = false;
-      try {
-        const probe = await fetcher(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(800) });
-        if (probe.ok) {
-          const body = (await probe.json()) as any;
-          if (body?.name === "narada-bridge") isNarada = true;
-        }
-      } catch {}
-
-      if (isNarada) {
+      const attached = await probeBridge(port, { env, fetch: fetcher });
+      if (attached.ok) {
         console.warn(`[daemon] Port ${port} was in use; falling back to supervisor scheduler attached to existing bridge.`);
         const scheduler = startSchedulerLoop(intervalMs, { env });
         const cleanup = () => {

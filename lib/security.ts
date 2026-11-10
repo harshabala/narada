@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { resolvePort } from "./paths.ts";
 
 export const PROJECT_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$/;
 
@@ -342,7 +343,10 @@ export function guardHumanRequestDetailed(
       ? { port: portOrOpts, humanToken, token: agentToken }
       : { ...(portOrOpts ?? {}), ...(humanToken ? { humanToken } : {}), ...(agentToken ? { token: agentToken } : {}) };
   const url = new URL(req.url);
-  const port = opts.port ?? (Number(url.port) || Number(opts.env?.PORT ?? process.env.PORT) || 4040);
+  const fromUrl = Number(url.port);
+  const port =
+    opts.port ??
+    (Number.isInteger(fromUrl) && fromUrl >= 1 && fromUrl <= 65535 ? fromUrl : resolvePort(opts.env ?? process.env));
   const blockedWith = (r: Response) => ({ blocked: r, fingerprint: null });
 
   const hostHeader = req.headers.get("host");

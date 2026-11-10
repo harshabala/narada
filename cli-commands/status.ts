@@ -1,3 +1,4 @@
+import { probeBridge, resolvePort } from "../lib/paths.ts";
 import { openStore, type Store, type ActiveClaimRow, type EventRow, type ApprovalRow } from "../lib/store.ts";
 import { formatCountdown } from "./approve.ts";
 
@@ -19,17 +20,12 @@ export async function fetchStatusData(store: Store, port: number): Promise<Statu
   let bridgePid: number | null = null;
   let bridgeStatus = "offline";
 
-  try {
-    const res = await fetch(`http://127.0.0.1:${port}/health`, {
-      signal: AbortSignal.timeout(600),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as any;
-      bridgeHealthy = true;
-      bridgePid = data?.pid ?? null;
-      bridgeStatus = data?.status || "active";
-    }
-  } catch {}
+  const probe = await probeBridge(port, { timeoutMs: 600 });
+  if (probe.ok) {
+    bridgeHealthy = true;
+    bridgePid = probe.pid;
+    bridgeStatus = probe.status || "active";
+  }
 
   const attention = store.attention();
   const activeClaims = store.listActiveClaims();
@@ -179,7 +175,7 @@ export async function runWatchLoop(
   opts: { intervalMs?: number; once?: boolean; port?: number } = {},
 ): Promise<void> {
   const intervalMs = opts.intervalMs ?? 1000;
-  const port = opts.port ?? (Number(process.env.PORT) || 4040);
+  const port = opts.port ?? resolvePort();
 
   if (opts.once || !process.stdout.isTTY) {
     const data = await fetchStatusData(store, port);
@@ -252,7 +248,7 @@ export const statusCommand = {
     const isJson = args.includes("--json");
     const isOnce = args.includes("--once");
     const intervalMs = parseIntervalMs(args);
-    const port = Number(process.env.PORT) || 4040;
+    const port = resolvePort();
     const store = openStore();
 
     if (isJson) {
@@ -277,7 +273,7 @@ export const watchCommand = {
   async run(args: string[]): Promise<void> {
     const isOnce = args.includes("--once");
     const intervalMs = parseIntervalMs(args);
-    const port = Number(process.env.PORT) || 4040;
+    const port = resolvePort();
     const store = openStore();
     await runWatchLoop(store, { port, once: isOnce, intervalMs });
   },

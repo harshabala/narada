@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { configPath } from "./config.ts";
-import { resolvePort, resolveVaultPath } from "./paths.ts";
+import { probeBridge, resolvePort, resolveVaultPath } from "./paths.ts";
 import { knownProjects, projectProject } from "./projection.ts";
 import { naradaHome } from "./security.ts";
 import { SCHEMA_VERSION, closeStore, openStore, storePath } from "./store.ts";
@@ -137,12 +137,7 @@ function openBackup(file: string): { dir: string; manifest: BackupManifest } {
 }
 
 async function bridgeIsRunning(port = resolvePort()): Promise<boolean> {
-  try {
-    const res = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(800) });
-    return res.ok;
-  } catch {
-    return false;
-  }
+  return (await probeBridge(port)).ok;
 }
 
 interface RestoreResult {

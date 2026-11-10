@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { AUDIT_MAX_FILES, auditLogPath, auditMaxBytes } from "./audit.ts";
 import { resolveBunBin, resolveNaradaBin } from "./config.ts";
 import { installRepoSessionHooks, type InstallSessionHooksResult } from "./hooks.ts";
-import { resolveVault, resolveVaultPath } from "./paths.ts";
+import { probeBridge, resolvePort, resolveVault, resolveVaultPath } from "./paths.ts";
 import { knownProjects, projectProject, projectionMode, renderProject, withoutProjectionHook } from "./projection.ts";
 import { PROJECT_NAME_RE, prevTokenPath, rateLimitConfig, readPrevToken, tokenPath } from "./security.ts";
 import { SCHEMA_VERSION, type EventType, type Store, openStore } from "./store.ts";
@@ -1476,7 +1476,7 @@ export async function runDoctor(opts: {
 }): Promise<{ ok: boolean; checks: DoctorCheck[] }> {
   const checks: DoctorCheck[] = [];
   const vaultPath = opts.vaultPath ?? DEFAULT_VAULT_PATH;
-  const port = opts.port ?? (Number(process.env.PORT) || 4040);
+  const port = opts.port ?? resolvePort();
   const bunPath = opts.bunPath ?? resolveBunBin();
 
   const exportCheck = checkExportFolderAccess(vaultPath);
@@ -1538,45 +1538,21 @@ export async function runDoctor(opts: {
     });
   }
 
-  try {
-    const res = await fetch(`http://127.0.0.1:${port}/health`);
-    let body: any = null;
-    try {
-      body = await res.json();
-    } catch {}
-    const isNarada = body?.name === "narada-bridge";
-    const ok = res.ok && isNarada && (body?.status === "active" || body?.status === "ok");
-    const pidDesc = typeof body?.pid === "number" ? ` (pid ${body.pid})` : "";
-    if (res.ok && !isNarada) {
-      checks.push({
-        name: "bridge-local",
-        ok: false,
-        detail: `port ${port} is in use by a non-Narada process; Narada bridge is unavailable`,
-      });
-    } else {
-      checks.push({
-        name: "bridge-local",
-        ok,
-        detail: ok
-          ? `reachable on 127.0.0.1:${port} as ${body?.name ?? "unknown"}${pidDesc}`
-          : `unexpected health response (${res.status})`,
-      });
-    }
-
-    if (body?.exportAccess === "blocked") {
-      checks.push({
-        name: "daemon-export",
-        ok: false,
-        detail: "daemon cannot write iCloud export directory (EPERM/EACCES); grant Full Disk Access to bun or run `narada export link <folder>`",
-      });
-    } else if (body?.exportAccess === "ok") {
-      checks.push({
-        name: "daemon-export",
-        ok: true,
-        detail: "daemon export access ok",
-      });
-    }
-  } catch (err: any) {
+  const probe = await probeBridge(port);
+  const pidDesc = typeof probe.pid === "number" ? ` (pid ${probe.pid})` : "";
+  if (probe.foreign) {
+    checks.push({
+      name: "bridge-local",
+      ok: false,
+      detail: `port ${port} is in use by a non-Narada process; Narada bridge is unavailable`,
+    });
+  } else if (probe.ok) {
+    checks.push({
+      name: "bridge-local",
+      ok: true,
+      detail: `reachable on 127.0.0.1:${port} as ${probe.name ?? "narada-bridge"}${pidDesc}`,
+    });
+  } else {
     let portOccupied = false;
     try {
       const lsof = spawnSync("lsof", ["-ti", `tcp:${port}`], { encoding: "utf-8" });
@@ -1589,7 +1565,21 @@ export async function runDoctor(opts: {
       ok: false,
       detail: portOccupied
         ? `port ${port} is in use by a non-Narada process; Narada bridge is unavailable`
-        : `not reachable on 127.0.0.1:${port} (${err.message || err})`,
+        : `not reachable on 127.0.0.1:${port}`,
+    });
+  }
+
+  if (probe.exportAccess === "blocked") {
+    checks.push({
+      name: "daemon-export",
+      ok: false,
+      detail: "daemon cannot write iCloud export directory (EPERM/EACCES); grant Full Disk Access to bun or run `narada export link <folder>`",
+    });
+  } else if (probe.exportAccess === "ok") {
+    checks.push({
+      name: "daemon-export",
+      ok: true,
+      detail: "daemon export access ok",
     });
   }
 

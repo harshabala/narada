@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { migrateLegacyVaultIfNeeded, writeConfig } from "./config.ts";
 import {
+  probeBridge,
   resolveBunBin,
   resolveNaradaBin,
   resolveObsidianVault,
@@ -87,6 +88,67 @@ describe("resolveVault & paths.ts", () => {
     expect(resolvePort({ PORT: "6060" }, h)).toBe(6060);
     expect(resolvePort({ PORT: "invalid" }, h)).toBe(5150);
     expect(resolvePort({ PORT: "0" }, h)).toBe(5150);
+  });
+
+  test("probeBridge is ok only when JSON name is narada-bridge", async () => {
+    const json = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+    const ok = await probeBridge(4040, {
+      fetch: async () => json({ name: "narada-bridge", status: "active", pid: 12, exportAccess: "ok" }),
+    });
+    expect(ok).toEqual({
+      ok: true,
+      foreign: false,
+      port: 4040,
+      name: "narada-bridge",
+      status: "active",
+      pid: 12,
+      exportAccess: "ok",
+    });
+
+    const foreign = await probeBridge(4040, {
+      fetch: async () => json({ name: "nginx" }),
+    });
+    expect(foreign.ok).toBe(false);
+    expect(foreign.foreign).toBe(true);
+    expect(foreign.name).toBe("nginx");
+
+    const down = await probeBridge(9, {
+      fetch: async () => {
+        throw new Error("ECONNREFUSED");
+      },
+    });
+    expect(down.ok).toBe(false);
+    expect(down.foreign).toBe(false);
+    expect(down.name).toBeNull();
+  });
+
+  test("probeBridge default port follows resolvePort (config.toml, PORT unset)", async () => {
+    const h = home();
+    writeConfig({ port: 5150 }, {}, h);
+    let requested = "";
+    const r = await probeBridge(undefined, {
+      home: h,
+      env: {},
+      fetch: async (url) => {
+        requested = String(url);
+        return new Response(JSON.stringify({ name: "narada-bridge", status: "active" }), {
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    });
+    expect(requested).toBe("http://127.0.0.1:5150/health");
+    expect(r.ok).toBe(true);
+    expect(r.port).toBe(5150);
+  });
+
+  test("probeBridge treats HTTP 200 without narada-bridge name as foreign", async () => {
+    const r = await probeBridge(5150, {
+      fetch: async () => new Response("ok", { status: 200 }),
+    });
+    expect(r.ok).toBe(false);
+    expect(r.foreign).toBe(true);
   });
 
   test("paths.ts re-exports resolveBunBin and resolveNaradaBin", () => {
