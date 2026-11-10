@@ -12,7 +12,7 @@ enum NaradaTheme {
     static let hairline = Color(hex: 0x212327)
     static let ink = Color(hex: 0xFFFFFF)
     static let body = Color(hex: 0xDADBDF)
-    static let muted = Color(hex: 0x7D8187)
+    static let muted = Color(hex: 0x8E9298)
     static let accentSunset = Color(hex: 0xFF7A17)
     static let accentDusk = Color(hex: 0x7C3AED)
     static let success = Color(hex: 0x3FB950)
@@ -70,6 +70,7 @@ enum NaradaTheme {
     static let radiusSm: CGFloat = 4
     static let radiusMd: CGFloat = 8
     static let radiusCard: CGFloat = 8
+    static let radiusChrome: CGFloat = 6
     static let radiusPill: CGFloat = 9999
 
     // NSColor bridges
@@ -91,6 +92,30 @@ enum NaradaTheme {
     }
 }
 
+/// Type roles. Hub chrome uses this scale; do not invent one-off sizes.
+/// Dense product UI, body 13, major-second (~1.125) steps: 11 / 12 / 13 / 15.
+enum NaradaType {
+    /// Sidebar section ("Projects")
+    static let sidebarHeading = Font.system(size: 13, weight: .semibold)
+    static let listTitle = Font.system(size: 13, weight: .regular)
+    static let listTitleActive = Font.system(size: 13, weight: .medium)
+    static let listMeta = Font.system(size: 11)
+    /// In-window project name
+    static let windowTitleSize: CGFloat = 15
+    static let windowTitle = Font.system(size: windowTitleSize, weight: .semibold)
+    /// Tracking as a fraction of em (point size). Equals −0.2pt at 15pt.
+    static let trackingEm: CGFloat = -1.0 / 75.0
+    static let windowTitleTracking: CGFloat = windowTitleSize * trackingEm
+    static let tab = Font.system(size: 12, weight: .medium)
+    static let chrome = Font.system(size: 12, weight: .medium)
+    static let iconChrome = Font.system(size: 12, weight: .medium)
+    static let section = Font.system(size: 11, weight: .semibold)
+    static let body = Font.system(size: 13)
+    static let meta = Font.system(size: 11)
+    /// Paths, ports, timestamps, diffs — 11pt only.
+    static let mono = Font.system(size: 11, design: .monospaced)
+}
+
 enum NaradaAppearance: String, CaseIterable, Identifiable {
     case dark, system, light, parchment
     var id: String { rawValue }
@@ -99,9 +124,11 @@ enum NaradaAppearance: String, CaseIterable, Identifiable {
         case .dark: return "Dark"
         case .system: return "System"
         case .light: return "Light"
-        case .parchment: return "Dark"
+        case .parchment: return "Parchment"
         }
     }
+    /// Parchment is a leftover alias of Dark; hide it from the picker.
+    static var pickerCases: [NaradaAppearance] { [.dark, .system, .light] }
     var colorScheme: ColorScheme? {
         return .dark
     }

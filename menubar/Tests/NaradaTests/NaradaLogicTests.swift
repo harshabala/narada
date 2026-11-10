@@ -112,9 +112,11 @@ final class NaradaLogicTests {
 
     @Test func testAllEmptyStatesHaveSymbolSentenceAndExpectedAction() {
         let states: [(NaradaEmptyState, String?)] = [
-            (.firstRunNoProjects(bridgeUp: false, agentConnected: false, firstProject: false, firstEvent: false), "Start daemon"),
-            (.noProjectsMatchFilter, "Clear filter"),
-            (.allClear(lastActivity: "10:28"), nil),
+            (.firstRunNoProjects(bridgeUp: false, agentConnected: false, firstProject: false, firstEvent: false), "Start bridge"),
+            (.noProjectsMatchFilter, "Show all"),
+            (.noActiveProjects, "Show all"),
+            (.noCompletedProjects, "Show all"),
+            (.allClear(lastActivity: "10:28"), "Show all"),
             (.projectNoEvents, "Log a test event"),
             (.noTasks(hasGoal: false), "Add task"),
             (.noTasks(hasGoal: true), nil),
@@ -130,7 +132,7 @@ final class NaradaLogicTests {
             (.loadingSkeleton, nil),
         ]
 
-        XCTAssertEqual(states.count, 16) // 15 enum cases with both hasGoal=false and hasGoal=true tested
+        XCTAssertEqual(states.count, 18) // enum cases with both hasGoal=false and hasGoal=true tested
         for (state, expectedAction) in states {
             XCTAssertFalse(state.symbol.isEmpty, "Symbol should not be empty for \(state)")
             XCTAssertFalse(state.sentence.isEmpty, "Sentence should not be empty for \(state)")
@@ -140,7 +142,7 @@ final class NaradaLogicTests {
 
     @Test func testFirstRunChecklistProgressesThroughFourSteps() {
         let s1 = NaradaEmptyState.firstRunNoProjects(bridgeUp: false, agentConnected: false, firstProject: false, firstEvent: false)
-        XCTAssertEqual(s1.primaryActionTitle, "Start daemon")
+        XCTAssertEqual(s1.primaryActionTitle, "Start bridge")
         XCTAssertEqual(s1.checklistSteps.count, 4)
         XCTAssertEqual(s1.checklistSteps.filter(\.completed).count, 0)
 
@@ -148,10 +150,10 @@ final class NaradaLogicTests {
         XCTAssertEqual(s2.primaryActionTitle, "Connect agents")
 
         let s3 = NaradaEmptyState.firstRunNoProjects(bridgeUp: true, agentConnected: true, firstProject: false, firstEvent: false)
-        XCTAssertEqual(s3.primaryActionTitle, "Init a folder")
+        XCTAssertEqual(s3.primaryActionTitle, "New project")
 
         let s4 = NaradaEmptyState.firstRunNoProjects(bridgeUp: true, agentConnected: true, firstProject: true, firstEvent: false)
-        XCTAssertEqual(s4.primaryActionTitle, "Send a test event")
+        XCTAssertEqual(s4.primaryActionTitle, "Log a test event")
     }
 
     // MARK: - 3. Motion System (§5.1)
@@ -681,5 +683,11 @@ final class NaradaLogicTests {
         XCTAssertEqual(proc?.arguments, ["supervise", "NoTargetProj", "--once"])
         store.stopExecutor(for: project)
         XCTAssertFalse(store.isExecutorRunning(for: project))
+    }
+
+    @Test func testWindowTitleTrackingIsRelativeToSize() {
+        #expect(NaradaType.windowTitleSize == 15)
+        #expect(abs(NaradaType.trackingEm - (-1.0 / 75.0)) < 0.0001)
+        #expect(abs(NaradaType.windowTitleTracking - NaradaType.windowTitleSize * NaradaType.trackingEm) < 0.0001)
     }
 }
