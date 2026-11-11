@@ -237,6 +237,32 @@ final class NaradaLogicTests {
         return try String(contentsOf: url, encoding: .utf8)
     }
 
+    @Test func testHubViewErrorBannerUsesTopEdgeTransition() throws {
+        let src = try hubViewSwiftSource()
+        #expect(src.contains(".move(edge: .top)"))
+        #expect(src.contains("Motion.animation(.state)"))
+    }
+
+    @Test func testHubDetailProjectionBannerUsesTopEdgeTransition() throws {
+        let src = try hubDetailSwiftSource()
+        #expect(src.contains(".move(edge: .top)"))
+        #expect(src.contains("Motion.animation(.state)"))
+    }
+
+    private func hubViewSwiftSource() throws -> String {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let menubar = testsDir.deletingLastPathComponent().deletingLastPathComponent()
+        let url = menubar.appendingPathComponent("Sources/Narada/HubView.swift")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    private func hubDetailSwiftSource() throws -> String {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let menubar = testsDir.deletingLastPathComponent().deletingLastPathComponent()
+        let url = menubar.appendingPathComponent("Sources/Narada/HubDetailView.swift")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
     @Test func testEventAnimationBatcherEnforces250msWindow() {
         var batcher = EventAnimationBatcher(windowSeconds: 0.25)
         let t0 = Date(timeIntervalSince1970: 1_000_000)

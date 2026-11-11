@@ -12,6 +12,10 @@ struct HubDetail: View {
         return projectStore.projects.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
     }
 
+    private var projectionIssue: IssueDTO? {
+        hubStore.issues.first(where: { $0.status == "open" && ($0.title.contains("Projection") || $0.title.contains("cannot write iCloud")) })
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 10) {
@@ -82,7 +86,7 @@ struct HubDetail: View {
                 Text("Archiving will remove this project from your active sidebar. Its events and handoff history remain intact in the Narada store.")
             }
 
-            if let projectionIssue = hubStore.issues.first(where: { $0.status == "open" && ($0.title.contains("Projection") || $0.title.contains("cannot write iCloud")) }) {
+            if let projectionIssue = projectionIssue {
                 HStack(alignment: .center, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(NaradaType.iconChrome)
@@ -119,6 +123,8 @@ struct HubDetail: View {
                 )
                 .padding(.horizontal, 16)
                 .padding(.bottom, 6)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+                .animation(Motion.animation(.state), value: projectionIssue.id)
             }
 
             HubTabBar(selectedTab: $hubStore.selectedTab, hubStore: hubStore)
@@ -158,6 +164,7 @@ struct HubDetail: View {
             .animation(Motion.animation(.state), value: hubStore.selectedTab)
             .transition(Motion.transition(.state))
         }
+        .animation(Motion.animation(.state), value: projectionIssue != nil)
         .task(id: hubStore.selectedProject) {
             await hubStore.refreshAll()
         }
