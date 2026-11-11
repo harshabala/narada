@@ -131,6 +131,9 @@ struct SettingsRootView: View {
                         BridgeSecuritySettingsSection(projectStore: projectStore)
                     }
                 }
+                .id(tabState.current)
+                .transition(Motion.transition(.state))
+                .animation(Motion.animation(.state), value: tabState.current)
                 .padding(24)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

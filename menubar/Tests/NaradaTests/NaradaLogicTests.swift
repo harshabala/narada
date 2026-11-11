@@ -263,6 +263,21 @@ final class NaradaLogicTests {
         return try String(contentsOf: url, encoding: .utf8)
     }
 
+    @Test func testSettingsPaneUsesStateOpacityTransition() throws {
+        let src = try settingsWindowSwiftSource()
+        #expect(src.contains(".id(tabState.current)"))
+        #expect(src.contains("Motion.transition(.state)"))
+        #expect(src.contains("Motion.animation(.state)"))
+        #expect(!src.contains("Motion.transition(.panel)"))
+    }
+
+    private func settingsWindowSwiftSource() throws -> String {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let menubar = testsDir.deletingLastPathComponent().deletingLastPathComponent()
+        let url = menubar.appendingPathComponent("Sources/Narada/SettingsWindow.swift")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
     @Test func testEventAnimationBatcherEnforces250msWindow() {
         var batcher = EventAnimationBatcher(windowSeconds: 0.25)
         let t0 = Date(timeIntervalSince1970: 1_000_000)
