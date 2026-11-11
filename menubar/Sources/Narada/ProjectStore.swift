@@ -940,10 +940,14 @@ final class ProjectStore: ObservableObject {
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default)
         copyGeneration += 1
         let generation = copyGeneration
-        copiedFeedbackId = id
+        withAnimation(Motion.animation(.state)) {
+            copiedFeedbackId = id
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
             guard let self, self.copyGeneration == generation else { return }
-            self.copiedFeedbackId = nil
+            withAnimation(Motion.animation(.state)) {
+                self.copiedFeedbackId = nil
+            }
         }
     }
 

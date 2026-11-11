@@ -211,6 +211,32 @@ final class NaradaLogicTests {
         return try String(contentsOf: url, encoding: .utf8)
     }
 
+    @Test func testTriggerFeedbackAnimatesCopiedFeedbackId() throws {
+        let src = try projectStoreSwiftSource()
+        #expect(src.contains("withAnimation(Motion.animation(.state))"))
+        #expect(src.contains("copiedFeedbackId = id"))
+    }
+
+    @Test func testActionButtonGroupAnimatesCopiedFeedbackId() throws {
+        let src = try projectCardSwiftSource()
+        #expect(src.contains("value: store.copiedFeedbackId") || src.contains("value: copiedFeedbackId"))
+        #expect(src.contains(".contentTransition(.opacity)"))
+    }
+
+    private func projectStoreSwiftSource() throws -> String {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let menubar = testsDir.deletingLastPathComponent().deletingLastPathComponent()
+        let url = menubar.appendingPathComponent("Sources/Narada/ProjectStore.swift")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    private func projectCardSwiftSource() throws -> String {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let menubar = testsDir.deletingLastPathComponent().deletingLastPathComponent()
+        let url = menubar.appendingPathComponent("Sources/Narada/ProjectCard.swift")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
     @Test func testEventAnimationBatcherEnforces250msWindow() {
         var batcher = EventAnimationBatcher(windowSeconds: 0.25)
         let t0 = Date(timeIntervalSince1970: 1_000_000)
