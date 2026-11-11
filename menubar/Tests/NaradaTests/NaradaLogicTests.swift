@@ -194,6 +194,23 @@ final class NaradaLogicTests {
         XCTAssertEqual(Motion.effectiveDuration(.state), 0.18 * 5.0, accuracy: 0.001)
     }
 
+    @Test func testPanelEntranceScaleIsPointNineSeven() {
+        #expect(abs(Motion.panelEntranceScale - 0.97) < 0.0001)
+    }
+
+    @Test func testPanelTransitionSourceUsesScaleWhenMotionOn() throws {
+        let src = try motionSwiftSource()
+        #expect(src.contains(".opacity.combined(with: .scale("))
+        #expect(src.contains("panelEntranceScale"))
+    }
+
+    private func motionSwiftSource() throws -> String {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let menubar = testsDir.deletingLastPathComponent().deletingLastPathComponent()
+        let url = menubar.appendingPathComponent("Sources/Narada/Motion.swift")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
     @Test func testEventAnimationBatcherEnforces250msWindow() {
         var batcher = EventAnimationBatcher(windowSeconds: 0.25)
         let t0 = Date(timeIntervalSince1970: 1_000_000)
