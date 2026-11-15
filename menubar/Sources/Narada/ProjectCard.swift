@@ -100,14 +100,13 @@ struct ProjectCard: View {
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .stroke(
-                    needsAttention
-                        ? NaradaTheme.accentSunset.opacity(0.65)
-                        : (isFocused ? Color.white.opacity(0.6) : (hovered ? Color.white.opacity(0.35) : NaradaTheme.hairline)),
+                    isFocused ? Color.white.opacity(0.4) : (hovered ? Color.white.opacity(0.2) : NaradaTheme.hairline),
                     lineWidth: 1
                 )
         )
         .focusable()
         .focused($isFocused)
+        .focusEffectDisabled()
         .onKeyPress(.return) {
             guard isFocused else { return .ignored }
             store.openHub(focusOn: project)

@@ -167,12 +167,12 @@ struct StatusBadge: View {
         .padding(.vertical, attention ? 4 : 3)
         .background(
             NaradaChromeShape(hubChrome: hubChrome)
-                .fill(attention ? NaradaTheme.accentSunset.opacity(0.16) : NaradaTheme.canvasSoft)
+                .fill(NaradaTheme.canvasSoft)
         )
         .overlay(
             NaradaChromeShape(hubChrome: hubChrome)
                 .stroke(
-                    attention ? NaradaTheme.accentSunset.opacity(0.6) : NaradaTheme.hairline,
+                    attention ? NaradaTheme.accentSunset.opacity(0.4) : NaradaTheme.hairline,
                     lineWidth: 1
                 )
         )
@@ -193,10 +193,14 @@ struct AttentionBadge: View {
             Text("\(count)")
                 .font(.system(size: 10, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(.white)
+                .foregroundStyle(NaradaTheme.accentSunset)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1.5)
-                .background(NaradaChromeShape(hubChrome: hubChrome).fill(NaradaTheme.accentSunset))
+                .background(NaradaChromeShape(hubChrome: hubChrome).fill(NaradaTheme.accentSunset.opacity(0.16)))
+                .overlay(
+                    NaradaChromeShape(hubChrome: hubChrome)
+                        .stroke(NaradaTheme.accentSunset.opacity(0.35), lineWidth: 1)
+                )
                 .contentTransition(.numericText())
                 .animation(Motion.animation(.state), value: count)
                 .accessibilityElement(children: .ignore)
@@ -285,6 +289,7 @@ struct FilterPill: View {
         .buttonStyle(FilterPillStyle())
         .focusable()
         .focused($isFocused)
+        .focusEffectDisabled()
         .naradaFocusRing(isFocused: isFocused, cornerRadius: NaradaChrome.shapeRadius(hubChrome: hubChrome))
         .onHover { isHovered = $0 }
         .animation(Motion.animation(.state), value: isSelected)
@@ -300,7 +305,7 @@ struct NaradaFocusRing: ViewModifier {
         content
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(isFocused ? Color.white.opacity(0.6) : Color.clear, lineWidth: 1.5)
+                    .stroke(isFocused ? Color.white.opacity(0.35) : Color.clear, lineWidth: 1)
             )
             .animation(Motion.animation(.micro), value: isFocused)
     }
@@ -358,6 +363,7 @@ struct ActionButton: View {
         .buttonStyle(NaradaActionStyle(kind: kind))
         .focusable()
         .focused($isFocused)
+        .focusEffectDisabled()
         .naradaFocusRing(isFocused: isFocused, cornerRadius: NaradaChrome.shapeRadius(hubChrome: hubChrome))
     }
 }
@@ -475,6 +481,7 @@ struct IconButton: View {
         .buttonStyle(IconButtonStyle())
         .focusable()
         .focused($isFocused)
+        .focusEffectDisabled()
         .help(help ?? systemName)
         .accessibilityLabel(help ?? systemName)
         .accessibilityAddTraits(.isButton)

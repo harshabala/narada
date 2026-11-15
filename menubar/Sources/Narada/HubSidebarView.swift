@@ -42,7 +42,7 @@ struct HubSidebar: View {
         let attentionMap = computed.attentionMap
 
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("Projects")
                     .font(NaradaType.sidebarHeading)
                     .foregroundStyle(NaradaTheme.ink)
@@ -306,6 +306,7 @@ struct HubTabBarItem: View {
         .buttonStyle(.plain)
         .focusable()
         .focused($isFocused)
+        .focusEffectDisabled()
         .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
         .help("\(tab.rawValue) (⌘\(index + 1))")
         .onHover { isHovered = $0 }

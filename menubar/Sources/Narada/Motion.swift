@@ -78,22 +78,22 @@ enum Motion {
         }
         switch token {
         case .micro:
-            return .easeOut(duration: token.baseDurationSeconds * s)
+            return .spring(response: 0.18 * s, dampingFraction: 0.88)
         case .state:
-            return .easeInOut(duration: token.baseDurationSeconds * s)
+            return .spring(response: 0.28 * s, dampingFraction: 0.86)
         case .panel:
-            return .spring(response: 0.24 * s, dampingFraction: 1.0)
+            return .spring(response: 0.34 * s, dampingFraction: 0.86)
         case .ambient:
             return .easeOut(duration: token.baseDurationSeconds * s)
         }
     }
 
-    /// Press-on-down. Critically damped, 120ms. Never bounce.
+    /// Press-on-down. Fluid physical response, 0.18s spring.
     static var press: Animation {
         if reduce {
             return .linear(duration: reducedBaseDuration * scale)
         }
-        return .easeOut(duration: 0.12 * scale)
+        return .spring(response: 0.18 * scale, dampingFraction: 0.82)
     }
 
     static func transition(_ token: MotionToken) -> AnyTransition {
