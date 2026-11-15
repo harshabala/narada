@@ -51,14 +51,6 @@ struct HubSidebar: View {
                     .foregroundStyle(NaradaTheme.muted)
                     .monospacedDigit()
                     .accessibilityLabel("\(projectStore.projects.count) projects")
-                if attentionCount > 0 {
-                    Text("\(attentionCount)")
-                        .font(NaradaType.listMeta)
-                        .foregroundStyle(NaradaTheme.accentSunset)
-                        .monospacedDigit()
-                        .help("\(attentionCount) need attention")
-                        .accessibilityLabel("\(attentionCount) need attention")
-                }
                 Spacer(minLength: 0)
                 Button {
                     projectStore.isShowingNewProject = true
