@@ -247,6 +247,7 @@ struct GeneralSettingsSection: View {
 struct AgentRowModel: Identifiable {
     let id: String
     let name: String
+    var isChecking: Bool = true
     var installed: Bool
     var authStatus: String // "Ready", "Not logged in", "Can't verify"
     var authColor: Color
@@ -257,10 +258,10 @@ struct AgentRowModel: Identifiable {
 struct CodingAgentsSettingsSection: View {
     @ObservedObject var projectStore: ProjectStore
     @State private var agents: [AgentRowModel] = [
-        AgentRowModel(id: "claude", name: "Claude Code", installed: false, authStatus: "Can't verify", authColor: NaradaTheme.accentDusk, registered: false, fixCommand: "claude /login"),
-        AgentRowModel(id: "codex", name: "Codex", installed: false, authStatus: "Can't verify", authColor: NaradaTheme.accentDusk, registered: false, fixCommand: nil),
-        AgentRowModel(id: "grok", name: "Grok", installed: false, authStatus: "Can't verify", authColor: NaradaTheme.accentDusk, registered: false, fixCommand: nil),
-        AgentRowModel(id: "agy", name: "Antigravity", installed: false, authStatus: "Can't verify", authColor: NaradaTheme.accentDusk, registered: false, fixCommand: nil)
+        AgentRowModel(id: "claude", name: "Claude Code", isChecking: true, installed: false, authStatus: "Can't verify", authColor: NaradaTheme.accentDusk, registered: false, fixCommand: "claude /login"),
+        AgentRowModel(id: "codex", name: "Codex", isChecking: true, installed: false, authStatus: "Can't verify", authColor: NaradaTheme.accentDusk, registered: false, fixCommand: nil),
+        AgentRowModel(id: "grok", name: "Grok", isChecking: true, installed: false, authStatus: "Can't verify", authColor: NaradaTheme.accentDusk, registered: false, fixCommand: nil),
+        AgentRowModel(id: "agy", name: "Antigravity", isChecking: true, installed: false, authStatus: "Can't verify", authColor: NaradaTheme.accentDusk, registered: false, fixCommand: nil)
     ]
     @State private var isConnecting = false
     @State private var connectionFeedback: String? = nil
@@ -311,26 +312,26 @@ struct CodingAgentsSettingsSection: View {
 
                             MetricChip(
                                 label: "CLI",
-                                value: agent.installed ? "Installed" : "Missing",
-                                tint: agent.installed ? NaradaTheme.success : NaradaTheme.muted
+                                value: agent.isChecking ? "Checking…" : (agent.installed ? "Installed" : "Missing"),
+                                tint: (agent.isChecking || !agent.installed) ? NaradaTheme.muted : NaradaTheme.success
                             )
 
                             MetricChip(
                                 label: "Auth",
-                                value: agent.authStatus,
-                                tint: agent.authColor
+                                value: agent.isChecking ? "Checking…" : agent.authStatus,
+                                tint: agent.isChecking ? NaradaTheme.muted : agent.authColor
                             )
 
                             MetricChip(
                                 label: "MCP",
-                                value: agent.registered ? "Connected" : "Unregistered",
-                                tint: agent.registered ? NaradaTheme.success : NaradaTheme.muted
+                                value: agent.isChecking ? "Checking…" : (agent.registered ? "Connected" : "Unregistered"),
+                                tint: (agent.isChecking || !agent.registered) ? NaradaTheme.muted : NaradaTheme.success
                             )
 
                             Spacer()
                         }
 
-                        if agent.installed && agent.authStatus == "Not logged in", let fix = agent.fixCommand {
+                        if !agent.isChecking && agent.installed && agent.authStatus == "Not logged in", let fix = agent.fixCommand {
                             HStack(spacing: 8) {
                                 Text(fix)
                                     .font(.system(size: 10, design: .monospaced))
@@ -433,41 +434,32 @@ struct CodingAgentsSettingsSection: View {
         }
     }
 
+    /// Same source as the Hub (HubStore.loadAgentStatuses), run off the main
+    /// thread. Rows are updated by id so the display names stay as declared.
     private func loadAgentStatus() {
-        let out = projectStore.runCLIOutput(["connect", "--status", "--json"])
-        if out.status == 0, let data = out.output.data(using: .utf8) {
-            struct CLIStatusDTO: Codable {
-                let id: String
-                let name: String
-                let installed: Bool
-                let authenticated: Bool
-                let auth_status: String?
-                let registered: Bool
-                let fix_command: String?
-            }
-            if let decoded = try? JSONDecoder().decode([CLIStatusDTO].self, from: data) {
-                agents = decoded.map { dto in
-                    let authLabel: String = {
-                        switch dto.auth_status {
-                        case "yes": return "Ready"
-                        case "no": return "Not logged in"
-                        default: return dto.authenticated ? "Ready" : "Can't verify"
-                        }
-                    }()
-                    let authColor: Color = {
-                        if authLabel == "Ready" { return NaradaTheme.success }
-                        if authLabel == "Not logged in" { return NaradaTheme.accentSunset }
-                        return NaradaTheme.accentDusk
-                    }()
-                    return AgentRowModel(
-                        id: dto.id,
-                        name: dto.name,
-                        installed: dto.installed,
-                        authStatus: authLabel,
-                        authColor: authColor,
-                        registered: dto.registered,
-                        fixCommand: dto.fix_command
-                    )
+        Task {
+            let statuses = await Task.detached { HubStore.loadAgentStatuses() }.value
+            await MainActor.run {
+                let byId = Dictionary(statuses.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                agents = agents.map { row in
+                    guard let dto = byId[row.id] else {
+                        var done = row
+                        done.isChecking = false
+                        return done
+                    }
+                    let (label, color): (String, Color) = switch dto.authStatus {
+                    case .yes: ("Ready", NaradaTheme.success)
+                    case .no: ("Not logged in", NaradaTheme.accentSunset)
+                    default: ("Can't verify", NaradaTheme.accentDusk)
+                    }
+                    var updated = row
+                    updated.isChecking = false
+                    updated.installed = dto.installed
+                    updated.authStatus = label
+                    updated.authColor = color
+                    updated.registered = dto.registered
+                    updated.fixCommand = dto.fixCommand ?? row.fixCommand
+                    return updated
                 }
             }
         }
