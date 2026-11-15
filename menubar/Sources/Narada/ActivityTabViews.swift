@@ -736,7 +736,7 @@ struct DispatchSection: View {
         if let openTask = hubStore.tasks.first(where: { $0.status == "open" || $0.status == "claimed" }) {
             return openTask.title
         }
-        return "No open task (supervisor will plan next task)"
+        return "No open task"
     }
 
     var executorStatus: AgentStatusDTO? {
@@ -778,30 +778,84 @@ struct DispatchSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Main Dispatch Bar
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 6) {
+            // Main Dispatch Bar (fits on one line at minimum 840x540 window size)
+            HStack(spacing: 8) {
                 Picker("", selection: $hubStore.selectedExecutor) {
                     ForEach(DispatchExecutor.allCases) { executor in
                         Text(executor.label).tag(executor)
                     }
                 }
                 .labelsHidden()
-                .frame(width: 125)
+                .frame(width: 120)
 
-                if let status = executorStatus {
-                    HStack(spacing: 4) {
-                        Circle()
-                            .fill(status.authStatus == .yes ? NaradaTheme.success : (status.authStatus == .no ? NaradaTheme.blocked : NaradaTheme.planning))
-                            .frame(width: 6, height: 6)
-                            .accessibilityHidden(true)
-                        Text(status.authStatus == .yes ? "Auth Ready" : (status.authStatus == .no ? "Not logged in" : "Auth Unknown"))
-                            .font(NaradaType.meta)
-                            .foregroundStyle(status.authStatus == .no ? (colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk) : Color.secondary)
+                if !hubStore.isDispatching {
+                    switch readiness {
+                    case .ready:
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(NaradaTheme.success)
+                                .frame(width: 6, height: 6)
+                                .accessibilityHidden(true)
+                            Text("Auth Ready")
+                                .font(NaradaType.meta)
+                                .foregroundStyle(Color.secondary)
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.04)))
+
+                    case .notReady(let reason, let fixCmd):
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(NaradaTheme.blocked)
+                                .frame(width: 6, height: 6)
+                                .accessibilityHidden(true)
+                            Text(reason)
+                                .font(NaradaType.meta)
+                                .foregroundStyle(colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(NaradaTheme.blocked.opacity(0.12)))
+
+                        if let cmd = fixCmd {
+                            Button {
+                                NSPasteboard.copyText(cmd)
+                            } label: {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "doc.on.doc")
+                                        .font(NaradaType.iconChrome)
+                                    Text(cmd)
+                                        .font(NaradaType.mono)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                }
+                                .font(NaradaType.meta)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.06)))
+                            }
+                            .buttonStyle(.plain)
+                            .help("Click to copy: \(cmd)")
+                        }
+
+                    case .unknown(let note):
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(NaradaTheme.planning)
+                                .frame(width: 6, height: 6)
+                                .accessibilityHidden(true)
+                            Text(note)
+                                .font(NaradaType.meta)
+                                .foregroundStyle(Color.secondary)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.04)))
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.04)))
                 }
 
                 Text(nextTaskTitle)
@@ -838,7 +892,7 @@ struct DispatchSection: View {
                     }
                     .buttonStyle(NaradaActionStyle(kind: .primary))
                     .disabled(!readiness.isAllowed || hubStore.isDispatching)
-                    .help(readiness.isAllowed ? "Run narada supervise --once" : (readiness.isAllowed ? "" : "Cannot dispatch"))
+                    .help(readiness.isAllowed ? "Run narada supervise --once" : "Cannot dispatch")
                 }
 
                 if !hubStore.dispatchHistory.isEmpty {
@@ -853,49 +907,6 @@ struct DispatchSection: View {
                     }
                     .buttonStyle(.plain)
                     .help("Dispatch history (\(hubStore.dispatchHistory.count))")
-                }
-            }
-
-            // Pre-dispatch Readiness Note or Warning
-            if !hubStore.isDispatching {
-                switch readiness {
-                case .notReady(let reason, let fixCmd):
-                    HStack(spacing: 6) {
-                        Image(systemName: "exclamationmark.circle.fill")
-                            .font(NaradaType.iconChrome)
-                            .foregroundStyle(NaradaTheme.blocked)
-                        Text(reason)
-                            .font(NaradaType.meta)
-                            .foregroundStyle(colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk)
-                        if let cmd = fixCmd {
-                            Button {
-                                NSPasteboard.copyText(cmd)
-                            } label: {
-                                HStack(spacing: 3) {
-                                    Image(systemName: "doc.on.doc")
-                                        .font(NaradaType.iconChrome)
-                                    Text(cmd)
-                                        .font(NaradaType.mono)
-                                }
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.06)))
-                            }
-                            .buttonStyle(.plain)
-                            .help("Click to copy: \(cmd)")
-                        }
-                    }
-                case .unknown(let note):
-                    HStack(spacing: 6) {
-                        Image(systemName: "info.circle")
-                            .font(NaradaType.iconChrome)
-                            .foregroundStyle(.secondary)
-                        Text(note)
-                            .font(NaradaType.meta)
-                            .foregroundStyle(.secondary)
-                    }
-                case .ready:
-                    EmptyView()
                 }
             }
 
