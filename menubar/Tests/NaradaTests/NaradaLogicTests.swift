@@ -820,4 +820,35 @@ final class NaradaLogicTests {
         #expect(contents.contains("NaradaType.windowTitleTracking"))
         #expect(!contents.contains("size: 18"))
     }
+
+    @Test @MainActor func testNeedsAttentionEffectiveCaseInsensitiveMatch() {
+        let store = ProjectStore()
+        let project = ProjectItem(
+            id: "proj-narada",
+            name: "Narada",
+            status: .inProgress,
+            lastAgent: "claude",
+            lastUpdated: "2026-11-15T00:00:00Z",
+            activeFocus: "Core testing",
+            handoffTarget: nil,
+            staleHandoff: false
+        )
+        // Bridge reports lowercase "narada"
+        store.applyBridgeAttentionForTesting([
+            AttentionEntry(project: "narada", reasons: ["1 open error issue"])
+        ])
+        #expect(store.needsAttentionEffective(project) == true)
+
+        let otherProject = ProjectItem(
+            id: "proj-other",
+            name: "OtherProject",
+            status: .inProgress,
+            lastAgent: "claude",
+            lastUpdated: "2026-11-15T00:00:00Z",
+            activeFocus: "Idle",
+            handoffTarget: nil,
+            staleHandoff: false
+        )
+        #expect(store.needsAttentionEffective(otherProject) == false)
+    }
 }

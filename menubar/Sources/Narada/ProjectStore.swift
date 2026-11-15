@@ -96,6 +96,7 @@ final class ProjectStore: ObservableObject {
                 self?.hubWindowController?.setStreamConnected(connected)
                 if connected {
                     self?.stopAttentionPolling()
+                    await self?.refreshBridgeAttention()
                 } else {
                     self?.startAttentionPolling()
                 }
@@ -141,6 +142,7 @@ final class ProjectStore: ObservableObject {
                 self?.refresh()
                 await self?.syncBridgeStatus()
                 await self?.refreshApprovals()
+                await self?.refreshBridgeAttention()
             }
         }
     }
@@ -304,6 +306,10 @@ final class ProjectStore: ObservableObject {
         executorStartTimes.removeValue(forKey: project.name)
     }
 
+    func applyBridgeAttentionForTesting(_ entries: [AttentionEntry]) {
+        bridgeAttention = entries
+    }
+
     private func applyBridgeAttention(_ entries: [AttentionEntry]) {
         bridgeAttention = entries
         notifyAttentionTransitions()
@@ -321,15 +327,15 @@ final class ProjectStore: ObservableObject {
             if !reasons.isEmpty { reasonsByProject[item.name, default: []].formUnion(reasons) }
         }
         for entry in bridgeAttention where !entry.reasons.isEmpty {
-            guard projects.contains(where: { $0.name == entry.project }) else { continue }
-            reasonsByProject[entry.project, default: []].formUnion(entry.reasons)
+            guard let matched = projects.first(where: { $0.name.caseInsensitiveCompare(entry.project) == .orderedSame }) else { continue }
+            reasonsByProject[matched.name, default: []].formUnion(entry.reasons)
         }
         return reasonsByProject.map { AttentionEntry(project: $0.key, reasons: Array($0.value).sorted()) }
     }
 
     func needsAttentionEffective(_ project: ProjectItem) -> Bool {
         if project.needsAttention || pendingApprovalId(for: project) != nil { return true }
-        return bridgeAttention.contains { $0.project == project.name && !$0.reasons.isEmpty }
+        return bridgeAttention.contains { $0.project.caseInsensitiveCompare(project.name) == .orderedSame && !$0.reasons.isEmpty }
     }
 
     func togglePin() {
