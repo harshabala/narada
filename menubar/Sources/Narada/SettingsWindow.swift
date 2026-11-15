@@ -80,36 +80,14 @@ struct SettingsRootView: View {
             // Pill-based Tab Bar at the top
             HStack(spacing: 6) {
                 ForEach(AppSettingsTab.allCases, id: \.self) { tab in
-                    let selected = (tabState.current == tab)
-                    Button {
+                    SettingsTabButton(
+                        tab: tab,
+                        isSelected: tabState.current == tab
+                    ) {
                         withAnimation(Motion.animation(.state)) {
                             tabState.current = tab
                         }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 11, weight: selected ? .semibold : .medium))
-                                .offset(y: -0.5)
-                            Text(tab.rawValue)
-                                .font(.system(size: 11, weight: selected ? .semibold : .medium))
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(
-                            Capsule()
-                                .fill(selected ? NaradaTheme.canvasSoft : Color.clear)
-                        )
-                        .overlay(
-                            Capsule()
-                                .stroke(
-                                    selected ? Color.white.opacity(0.35) : Color.clear,
-                                    lineWidth: 1
-                                )
-                        )
-                        .foregroundStyle(selected ? NaradaTheme.ink : NaradaTheme.muted)
                     }
-                    .buttonStyle(TactileButtonStyle(scale: 0.97))
-                    .accessibilityAddTraits(selected ? [.isSelected] : [])
                 }
             }
             .padding(.horizontal, 16)
@@ -148,6 +126,45 @@ struct SettingsRootView: View {
 }
 
 // MARK: - Reusable Settings Group with Monospace Eyebrow Headers
+
+struct SettingsTabButton: View {
+    let tab: AppSettingsTab
+    let isSelected: Bool
+    let action: () -> Void
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: tab.icon)
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                    .offset(y: -0.5)
+                Text(tab.rawValue)
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(
+                Capsule()
+                    .fill(isSelected ? NaradaTheme.canvasSoft : Color.clear)
+            )
+            .overlay(
+                Capsule()
+                    .stroke(
+                        isSelected ? Color.white.opacity(0.35) : Color.clear,
+                        lineWidth: 1
+                    )
+            )
+            .foregroundStyle(isSelected ? NaradaTheme.ink : NaradaTheme.muted)
+        }
+        .buttonStyle(TactileButtonStyle(scale: 0.97))
+        .focusable()
+        .focused($isFocused)
+        .focusEffectDisabled()
+        .naradaFocusRing(isFocused: isFocused, cornerRadius: NaradaTheme.radiusPill)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+}
 
 struct SettingsGroup<Content: View>: View {
     let title: String
