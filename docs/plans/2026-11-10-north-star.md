@@ -144,3 +144,21 @@ two agents (2); tokens before first edit halved (2); automatic write-back (1); a
 start from the brief (1); scenario 3 (1); owner accepts the feel (1).
 
 Today: 4 on plumbing alone, 0 on the measured outcome.
+
+## Status check, 2026-11-13
+
+Work since this plan was written (10 and 11 November) went into the Hub: type foundations, motion
+gaps, performance of the menu bar app, and port and health handling. That is workstream 6 (feel).
+
+Workstreams 0 to 5 have not started:
+- `PRODUCT.md` still describes a background runner for developers (workstream 0).
+- Nothing measures tokens yet (workstream 1).
+- The project brief, automatic write-back and the per-agent check do not exist (workstreams 2 to 4).
+
+Agent use since 10 November: Claude Code 14 events, Grok 3, the owner 24. Still thin.
+
+Next agent: start at workstream 0, then 1. Do not do more Hub polish until workstream 2 has
+passed its "Done when"; the polish is on screens whose content will change once the brief and the
+token numbers exist.
+
+Score: unchanged at 4.

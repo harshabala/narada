@@ -901,6 +901,8 @@ final class HubWindowController: NSWindowController, NSWindowDelegate {
         window.setFrameAutosaveName("NaradaHubWindow")
         window.isReleasedWhenClosed = false
         window.center()
+        // Enforce x.ai dark theme.
+        window.appearance = NSAppearance(named: .darkAqua)
 
         super.init(window: window)
         window.delegate = self

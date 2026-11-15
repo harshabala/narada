@@ -44,7 +44,7 @@ final class ProjectStore: ObservableObject {
            let mode = NaradaAppearance(rawValue: raw) {
             return mode
         }
-        return .system
+        return .dark
     }()
     @Published var isPopoverPinned: Bool = UserDefaults.standard.bool(forKey: "narada.popoverPinned")
     @Published var isStreamConnected = false
@@ -967,11 +967,7 @@ final class ProjectStore: ObservableObject {
 
     func applyAppearance() {
         guard let app = NSApp else { return }
-        switch appearanceMode {
-        case .system:
-            app.appearance = nil
-        case .light, .parchment, .dark:
-            app.appearance = NSAppearance(named: .darkAqua)
-        }
+        // Always enforce x.ai dark theme — all legacy modes resolve to .darkAqua.
+        app.appearance = NSAppearance(named: .darkAqua)
     }
 }
