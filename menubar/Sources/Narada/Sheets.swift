@@ -165,29 +165,15 @@ struct SettingsLayer: View {
                     }
 
                     settingsSection("Appearance") {
-                        HStack(spacing: 16) {
-                            ForEach(NaradaAppearance.pickerCases) { mode in
-                                let selected = store.appearanceMode == mode
-                                Button {
-                                    withAnimation(Motion.animation(.state)) {
-                                        store.setAppearance(mode)
-                                    }
-                                } label: {
-                                    VStack(spacing: 6) {
-                                        Text(mode.label)
-                                            .font(.system(size: 11, weight: selected ? .semibold : .medium))
-                                            .tracking(0.2)
-                                        Rectangle()
-                                            .fill(selected ? NaradaTheme.accent : Color.clear)
-                                            .frame(height: 2)
-                                    }
-                                    .foregroundStyle(selected ? (colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk) : Color.secondary)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(selected ? [.isSelected] : [])
-                            }
+                        HStack(spacing: 8) {
+                            Text("Dark")
+                                .font(.system(size: 11, weight: .semibold))
+                                .tracking(0.2)
+                                .foregroundStyle(NaradaTheme.accentSunset)
+                            Rectangle()
+                                .fill(NaradaTheme.accent)
+                                .frame(width: 20, height: 2)
                         }
-                        .animation(Motion.animation(.state), value: store.appearanceMode)
                         Text("Sunset accent on a dark canvas.")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.secondary)

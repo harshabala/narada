@@ -44,7 +44,7 @@ final class ProjectStore: ObservableObject {
            let mode = NaradaAppearance(rawValue: raw) {
             return mode
         }
-        return .system
+        return .dark
     }()
     @Published var isPopoverPinned: Bool = UserDefaults.standard.bool(forKey: "narada.popoverPinned")
     @Published var isStreamConnected = false
@@ -940,10 +940,14 @@ final class ProjectStore: ObservableObject {
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default)
         copyGeneration += 1
         let generation = copyGeneration
-        copiedFeedbackId = id
+        withAnimation(Motion.animation(.state)) {
+            copiedFeedbackId = id
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
             guard let self, self.copyGeneration == generation else { return }
-            self.copiedFeedbackId = nil
+            withAnimation(Motion.animation(.state)) {
+                self.copiedFeedbackId = nil
+            }
         }
     }
 
@@ -963,11 +967,7 @@ final class ProjectStore: ObservableObject {
 
     func applyAppearance() {
         guard let app = NSApp else { return }
-        switch appearanceMode {
-        case .system:
-            app.appearance = nil
-        case .light, .parchment, .dark:
-            app.appearance = NSAppearance(named: .darkAqua)
-        }
+        // Always enforce x.ai dark theme — all legacy modes resolve to .darkAqua.
+        app.appearance = NSAppearance(named: .darkAqua)
     }
 }

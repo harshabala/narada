@@ -176,8 +176,11 @@ struct HeaderBar: View {
                 )
                 .padding(.horizontal, 14)
                 .padding(.bottom, 8)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+                .animation(Motion.animation(.state), value: store.lastError)
             }
         }
+        .animation(Motion.animation(.state), value: store.lastError)
     }
 }
 

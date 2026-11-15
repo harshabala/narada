@@ -1,4 +1,5 @@
 import { recordAudit } from "../lib/audit.ts";
+import { resolvePort } from "../lib/paths.ts";
 import { HumanTokenVerifier, loadOrCreateHumanToken } from "../lib/security.ts";
 import { openStore, type ApprovalRow, type ApprovalStatus } from "../lib/store.ts";
 
@@ -83,7 +84,7 @@ export async function resolveApprovalViaHttpOrLocal(opts: {
   const allowForProject = opts.allowForProject ?? false;
   const reason = opts.reason;
   const resolvedBy = opts.resolvedBy || "human";
-  const port = opts.port ?? (Number(process.env.PORT) || 4040);
+  const port = opts.port ?? resolvePort();
   const humanToken = loadOrCreateHumanToken();
 
   // 1. Try loopback HTTP POST /api/approvals/:id/resolve

@@ -33,6 +33,7 @@ enum Motion {
     nonisolated(unsafe) static var forceScale: Double?
 
     static let reducedBaseDuration: TimeInterval = 0.05
+    static let panelEntranceScale: CGFloat = 0.97
 
     static func parseScale(from environment: [String: String] = ProcessInfo.processInfo.environment) -> Double {
         if let raw = environment["NARADA_MOTION_SCALE"],
@@ -103,7 +104,7 @@ enum Motion {
         case .micro, .state, .ambient:
             return .opacity
         case .panel:
-            return .opacity
+            return .opacity.combined(with: .scale(scale: panelEntranceScale))
         }
     }
 }

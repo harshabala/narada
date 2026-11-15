@@ -1,5 +1,6 @@
 import * as net from "node:net";
 import { auditLogPath } from "../lib/audit.ts";
+import { resolvePort } from "../lib/paths.ts";
 import { getBridgeToken, tokenPath } from "../lib/security.ts";
 import { storePath } from "../lib/store.ts";
 
@@ -25,7 +26,7 @@ export const command = {
   help: "narada serve [--port <n>]                              Run the HTTP bridge in the foreground (default port 4040; 127.0.0.1 only)",
   async run(args: string[]): Promise<void> {
     const i = args.findIndex((a) => a === "--port" || a.startsWith("--port="));
-    let port = Number(process.env.PORT) || 4040;
+    let port = resolvePort();
     if (i >= 0) {
       const a = args[i]!;
       port = Number(a.includes("=") ? a.slice(a.indexOf("=") + 1) : args[i + 1]);

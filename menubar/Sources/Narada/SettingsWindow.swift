@@ -45,6 +45,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.setFrameAutosaveName("NaradaSettingsWindow")
         window.backgroundColor = NaradaTheme.nsCanvas
         window.center()
+        // Enforce x.ai dark theme.
+        window.appearance = NSAppearance(named: .darkAqua)
 
         super.init(window: window)
         window.delegate = self
@@ -131,6 +133,9 @@ struct SettingsRootView: View {
                         BridgeSecuritySettingsSection(projectStore: projectStore)
                     }
                 }
+                .id(tabState.current)
+                .transition(Motion.transition(.state))
+                .animation(Motion.animation(.state), value: tabState.current)
                 .padding(24)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

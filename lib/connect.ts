@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { resolvePort } from "./paths.ts";
 import { getBridgeToken, readTokenFile } from "./security.ts";
 import { openStore } from "./store.ts";
 
@@ -147,10 +148,11 @@ function resolveNaradaHome(opts: ConnectOptions, home: string): string {
   return opts.naradaHome ?? env.NARADA_HOME ?? path.join(home, ".narada");
 }
 
-function resolvePort(opts: ConnectOptions): number {
-  const env = opts.env ?? process.env;
-  const raw = opts.port ?? (env.NARADA_PORT ? Number(env.NARADA_PORT) : 4040);
-  return Number.isInteger(raw) && raw > 0 && raw <= 65535 ? raw : 4040;
+function connectPort(opts: ConnectOptions): number {
+  if (typeof opts.port === "number" && Number.isInteger(opts.port) && opts.port >= 1 && opts.port <= 65535) {
+    return opts.port;
+  }
+  return resolvePort(opts.env ?? process.env, resolveHome(opts));
 }
 
 function isLegacyCommand(cmd: unknown, args: unknown): boolean {
@@ -584,7 +586,7 @@ export function connectAgents(opts: ConnectOptions = {}): ConnectResult {
   if (transport !== "stdio" && transport !== "http") {
     throw new Error(`Invalid transport "${transport}". Expected "stdio" or "http".`);
   }
-  const port = resolvePort(opts);
+  const port = connectPort(opts);
   const naradaBin = resolveNaradaBin({ env, home, which });
   const token = transport === "http" ? readOrCreateBridgeToken(naradaHomeDir, yes) : "<unused>";
 
@@ -848,7 +850,7 @@ export function getConnectStatus(opts: ConnectOptions = {}): ConnectStatusResult
   const which = opts.which ?? defaultWhich(env);
   const spawn = opts.spawn ?? defaultSpawn;
   const transport: ConnectTransport = opts.transport ?? "stdio";
-  const port = resolvePort(opts);
+  const port = connectPort(opts);
   const naradaBin = resolveNaradaBin({ env, home, which });
   const audit = readLastMcpCalls(naradaHomeDir);
 

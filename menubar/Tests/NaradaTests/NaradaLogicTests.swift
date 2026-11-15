@@ -194,6 +194,90 @@ final class NaradaLogicTests {
         XCTAssertEqual(Motion.effectiveDuration(.state), 0.18 * 5.0, accuracy: 0.001)
     }
 
+    @Test func testPanelEntranceScaleIsPointNineSeven() {
+        #expect(abs(Motion.panelEntranceScale - 0.97) < 0.0001)
+    }
+
+    @Test func testPanelTransitionSourceUsesScaleWhenMotionOn() throws {
+        let src = try motionSwiftSource()
+        #expect(src.contains(".opacity.combined(with: .scale("))
+        #expect(src.contains("panelEntranceScale"))
+    }
+
+    private func motionSwiftSource() throws -> String {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let menubar = testsDir.deletingLastPathComponent().deletingLastPathComponent()
+        let url = menubar.appendingPathComponent("Sources/Narada/Motion.swift")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    @Test func testTriggerFeedbackAnimatesCopiedFeedbackId() throws {
+        let src = try projectStoreSwiftSource()
+        #expect(src.contains("withAnimation(Motion.animation(.state))"))
+        #expect(src.contains("copiedFeedbackId = id"))
+    }
+
+    @Test func testActionButtonGroupAnimatesCopiedFeedbackId() throws {
+        let src = try projectCardSwiftSource()
+        #expect(src.contains("value: store.copiedFeedbackId") || src.contains("value: copiedFeedbackId"))
+        #expect(src.contains(".contentTransition(.opacity)"))
+    }
+
+    private func projectStoreSwiftSource() throws -> String {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let menubar = testsDir.deletingLastPathComponent().deletingLastPathComponent()
+        let url = menubar.appendingPathComponent("Sources/Narada/ProjectStore.swift")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    private func projectCardSwiftSource() throws -> String {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let menubar = testsDir.deletingLastPathComponent().deletingLastPathComponent()
+        let url = menubar.appendingPathComponent("Sources/Narada/ProjectCard.swift")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    @Test func testHubViewErrorBannerUsesTopEdgeTransition() throws {
+        let src = try hubViewSwiftSource()
+        #expect(src.contains(".move(edge: .top)"))
+        #expect(src.contains("Motion.animation(.state)"))
+    }
+
+    @Test func testHubDetailProjectionBannerUsesTopEdgeTransition() throws {
+        let src = try hubDetailSwiftSource()
+        #expect(src.contains(".move(edge: .top)"))
+        #expect(src.contains("Motion.animation(.state)"))
+    }
+
+    private func hubViewSwiftSource() throws -> String {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let menubar = testsDir.deletingLastPathComponent().deletingLastPathComponent()
+        let url = menubar.appendingPathComponent("Sources/Narada/HubView.swift")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    private func hubDetailSwiftSource() throws -> String {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let menubar = testsDir.deletingLastPathComponent().deletingLastPathComponent()
+        let url = menubar.appendingPathComponent("Sources/Narada/HubDetailView.swift")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    @Test func testSettingsPaneUsesStateOpacityTransition() throws {
+        let src = try settingsWindowSwiftSource()
+        #expect(src.contains(".id(tabState.current)"))
+        #expect(src.contains("Motion.transition(.state)"))
+        #expect(src.contains("Motion.animation(.state)"))
+        #expect(!src.contains("Motion.transition(.panel)"))
+    }
+
+    private func settingsWindowSwiftSource() throws -> String {
+        let testsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let menubar = testsDir.deletingLastPathComponent().deletingLastPathComponent()
+        let url = menubar.appendingPathComponent("Sources/Narada/SettingsWindow.swift")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
     @Test func testEventAnimationBatcherEnforces250msWindow() {
         var batcher = EventAnimationBatcher(windowSeconds: 0.25)
         let t0 = Date(timeIntervalSince1970: 1_000_000)

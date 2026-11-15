@@ -248,6 +248,7 @@ struct ActionButtonGroup: View {
             moreActionsMenu
         }
         .animation(Motion.animation(.state), value: primaryAction)
+        .animation(Motion.animation(.state), value: store.copiedFeedbackId)
     }
 
     @ViewBuilder
@@ -298,6 +299,7 @@ struct ActionButtonGroup: View {
             ) {
                 store.copyContext(for: project)
             }
+            .contentTransition(.opacity)
             .help("Copy context to clipboard (manual fallback)")
 
         case .dispatch:
@@ -317,6 +319,7 @@ struct ActionButtonGroup: View {
             ) {
                 store.copyContext(for: project)
             }
+            .contentTransition(.opacity)
             .help("Copy context to clipboard (manual fallback)")
 
         case .watch:

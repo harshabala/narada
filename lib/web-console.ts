@@ -6,6 +6,8 @@
  * Zero external scripts or fonts: 100% loopback-safe, offline-ready.
  */
 
+import { resolvePort } from "./paths.ts";
+
 export interface WebConsoleOptions {
   port?: number;
   pid?: number;
@@ -17,7 +19,7 @@ export interface WebConsoleOptions {
 }
 
 export function renderWebConsoleHtml(opts: WebConsoleOptions = {}): string {
-  const port = opts.port ?? (Number(process.env.PORT) || 4040);
+  const port = opts.port ?? resolvePort();
   const pid = opts.pid ?? process.pid;
   const exportAccess = opts.exportAccess ?? "ok";
   const bridgeToken = opts.token ?? opts.bridgeToken ?? "";

@@ -20,6 +20,8 @@ enum NaradaMain {
         }
 
         let app = NSApplication.shared
+        // Force x.ai dark theme unconditionally — no light/parchment mode.
+        app.appearance = NSAppearance(named: .darkAqua)
         let delegate = AppDelegate()
         NaradaMain.delegate = delegate
         app.delegate = delegate

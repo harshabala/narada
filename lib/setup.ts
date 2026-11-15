@@ -13,9 +13,9 @@ import {
   connectAgents,
   resolveNaradaBin,
 } from "./connect.ts";
+import { resolvePort } from "./paths.ts";
 import {
   DEFAULT_DAEMON_INTERVAL_MS,
-  DEFAULT_DAEMON_PORT,
   getDaemonStatus,
   installDaemon,
   resolveDaemonPaths,
@@ -318,7 +318,7 @@ export function runSetupChecklist(opts: SetupOptions = {}): SetupChecklistReport
   const home = opts.home ?? env.HOME ?? os.homedir();
   const naradaHomeDir = opts.naradaHome ?? env.NARADA_HOME ?? path.join(home, ".narada");
   const transport: ConnectTransport = opts.transport ?? "stdio";
-  const port = opts.port ?? (Number(env.NARADA_PORT) || 4040);
+  const port = opts.port ?? resolvePort(env, home);
   const now = opts.now ?? Date.now;
   const ts = now();
 

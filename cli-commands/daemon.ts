@@ -8,6 +8,7 @@ import {
   runDaemonForeground,
   uninstallDaemon,
 } from "../lib/daemon.ts";
+import { resolvePort } from "../lib/paths.ts";
 
 function parseArgs(args: string[]): { subcommand?: string; flags: Record<string, string> } {
   const flags: Record<string, string> = {};
@@ -163,7 +164,7 @@ export async function daemonMain(args: string[]): Promise<void> {
 
     case "run": {
       await runDaemonForeground({
-        port: port ?? (Number(process.env.PORT) || DEFAULT_DAEMON_PORT),
+        port: port ?? resolvePort(),
         intervalMs: intervalMs ?? DEFAULT_DAEMON_INTERVAL_MS,
       });
       // Keep the foreground daemon alive until SIGTERM/SIGINT.

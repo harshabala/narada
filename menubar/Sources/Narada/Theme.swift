@@ -134,21 +134,14 @@ enum NaradaType {
 }
 
 enum NaradaAppearance: String, CaseIterable, Identifiable {
+    /// Only dark is supported. Legacy values (system, light, parchment) are
+    /// retained for Codable round-trips only; they all resolve to dark.
     case dark, system, light, parchment
     var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .dark: return "Dark"
-        case .system: return "System"
-        case .light: return "Light"
-        case .parchment: return "Parchment"
-        }
-    }
-    /// Parchment is a leftover alias of Dark; hide it from the picker.
-    static var pickerCases: [NaradaAppearance] { [.dark, .system, .light] }
-    var colorScheme: ColorScheme? {
-        return .dark
-    }
+    var label: String { "Dark" }
+    /// Only expose Dark in any UI picker.
+    static var pickerCases: [NaradaAppearance] { [.dark] }
+    var colorScheme: ColorScheme? { .dark }
 }
 
 extension Color {
