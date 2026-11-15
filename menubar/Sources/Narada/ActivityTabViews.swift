@@ -568,6 +568,29 @@ struct TimelineTab: View {
     var scrollable: Bool = false
     private let cap = 1000
 
+    private func cleanActor(_ actor: String) -> String {
+        actor.replacingOccurrences(of: "**", with: "")
+            .replacingOccurrences(of: "*", with: "")
+            .replacingOccurrences(of: "__", with: "")
+            .replacingOccurrences(of: "_", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func displaySummary(for event: StoreEvent) -> String {
+        let trimmed = event.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        switch event.type {
+        case "progress": return "Progress update"
+        case "artifact": return "Artifact created"
+        case "handoff": return "Handoff recorded"
+        case "claim", "claimed": return "Task claimed"
+        case "goal_check": return "Goal check evaluated"
+        case "issue_opened": return "Issue opened"
+        case "issue_closed": return "Issue closed"
+        default: return event.type.replacingOccurrences(of: "_", with: " ").capitalized
+        }
+    }
+
     @ViewBuilder
     private var eventList: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
@@ -579,11 +602,11 @@ struct TimelineTab: View {
                         .padding(.top, 5)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(event.summary)
+                        Text(displaySummary(for: event))
                             .font(NaradaType.chrome)
                             .lineLimit(3)
                         HStack(spacing: 6) {
-                            Text(event.actor)
+                            Text(cleanActor(event.actor))
                                 .font(NaradaType.meta)
                                 .foregroundStyle(.secondary)
                             Text("·")
