@@ -318,7 +318,6 @@ final class ProjectStore: ObservableObject {
             if pendingApprovalId(for: item) != nil { reasons.insert("approval_pending") }
             if item.status == .blocked { reasons.insert("blocked") }
             if item.status == .needsReview { reasons.insert("needs_review") }
-            if item.staleHandoff { reasons.insert("stale_handoff") }
             if !reasons.isEmpty { reasonsByProject[item.name, default: []].formUnion(reasons) }
         }
         for entry in bridgeAttention where !entry.reasons.isEmpty {

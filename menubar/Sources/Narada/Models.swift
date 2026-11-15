@@ -291,20 +291,19 @@ struct ProjectItem: Identifiable, Equatable {
         if pendingApprovalId != nil { return -1 }
         if status == .blocked { return 0 }
         if status == .needsReview { return 1 }
-        if staleHandoff { return 2 }
-        return status.rank + 3
+        return status.rank + 2
     }
 
     // The canonical attention predicate used for rails, badges, and notifications
+    // A stale handoff alone does NOT set needsAttention (staleness is kept as muted meta text only).
     var needsAttention: Bool {
-        pendingApprovalId != nil || status == .blocked || status == .needsReview || staleHandoff
+        pendingApprovalId != nil || status == .blocked || status == .needsReview
     }
 
     var railColor: Color {
         if pendingApprovalId != nil { return NaradaTheme.accent }
         if status == .blocked { return NaradaTheme.blocked }
         if status == .needsReview { return NaradaTheme.review }
-        if staleHandoff { return NaradaTheme.planning }
         return status.color
     }
 }

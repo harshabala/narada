@@ -75,7 +75,7 @@ struct ProjectCard: View {
                     Text("STALE")
                         .font(.system(size: 9, weight: .bold, design: .monospaced))
                         .tracking(1.0)
-                        .foregroundStyle(NaradaTheme.accentSunset)
+                        .foregroundStyle(NaradaTheme.muted)
                 }
 
                 Spacer(minLength: 0)
