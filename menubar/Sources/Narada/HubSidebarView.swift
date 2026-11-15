@@ -318,7 +318,7 @@ struct HubTabBar: View {
             return hubStore.tasks.filter { $0.status == "claimed" || ($0.claimOwner != nil && $0.status != "done") }.count
         case .attention:
             let pendingApprovals = hubStore.approvals.filter { $0.status == "pending" || $0.status.isEmpty }.count
-            let openIssues = hubStore.issues.filter { $0.status == "open" }.count
+            let openIssues = hubStore.issues.filter { $0.status == "open" && $0.severity != "info" }.count
             return pendingApprovals + openIssues
         }
     }

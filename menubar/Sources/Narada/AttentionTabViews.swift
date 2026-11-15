@@ -194,6 +194,7 @@ struct IssueRow: View {
 
 struct AttentionTab: View {
     @ObservedObject var hubStore: HubStore
+    @State private var showInfoIssues: Bool = false
 
     private var lastActivityText: String? {
         if let ts = hubStore.events.first?.ts {
@@ -207,14 +208,38 @@ struct AttentionTab: View {
 
     var body: some View {
         let pending = hubStore.approvals.filter { $0.status == "pending" || $0.status.isEmpty }
-        let open = hubStore.issues.filter { $0.status == "open" }
+        let actionable = hubStore.issues.filter { $0.status == "open" && $0.severity != "info" }
+        let info = hubStore.issues.filter { $0.status == "open" && $0.severity == "info" }
 
-        if pending.isEmpty && open.isEmpty {
-            StateView(state: .allClear(lastActivity: lastActivityText), onPrimaryAction: {
-                withAnimation(Motion.animation(.state)) {
-                    hubStore.selectedTab = .activity
+        if pending.isEmpty && actionable.isEmpty {
+            VStack(spacing: 0) {
+                StateView(state: .allClear(lastActivity: lastActivityText), onPrimaryAction: {
+                    withAnimation(Motion.animation(.state)) {
+                        hubStore.selectedTab = .activity
+                    }
+                })
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if !info.isEmpty {
+                    DisclosureGroup(isExpanded: $showInfoIssues) {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(info) { issue in
+                                    IssueRow(issue: issue)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        .frame(maxHeight: 120)
+                    } label: {
+                        Text("Info (\(info.count))")
+                            .font(NaradaType.section)
+                            .foregroundStyle(NaradaTheme.muted)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
                 }
-            })
+            }
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -232,23 +257,40 @@ struct AttentionTab: View {
                         }
                     }
 
-                    if !pending.isEmpty && !open.isEmpty {
+                    if !pending.isEmpty && !actionable.isEmpty {
                         Divider()
                             .padding(.horizontal, 16)
                     }
 
-                    // 2. Open Issues
-                    if !open.isEmpty {
+                    // 2. Open Issues (warn/error only)
+                    if !actionable.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("Issues")
                                 .font(NaradaType.section)
                                 .foregroundStyle(NaradaTheme.muted)
                                 .padding(.horizontal, 16)
 
-                            ForEach(open) { issue in
+                            ForEach(actionable) { issue in
                                 IssueRow(issue: issue)
                             }
                         }
+                    }
+
+                    // 3. Info issues (collapsed)
+                    if !info.isEmpty {
+                        DisclosureGroup(isExpanded: $showInfoIssues) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(info) { issue in
+                                    IssueRow(issue: issue)
+                                }
+                            }
+                            .padding(.top, 6)
+                        } label: {
+                            Text("Info (\(info.count))")
+                                .font(NaradaType.section)
+                                .foregroundStyle(NaradaTheme.muted)
+                        }
+                        .padding(.horizontal, 16)
                     }
                 }
                 .padding(.vertical, 12)
