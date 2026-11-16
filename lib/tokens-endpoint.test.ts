@@ -28,10 +28,21 @@ test("GET /api/tokens serves the baseline (isolated home, own port)", async () =
       } catch {}
       await Bun.sleep(100);
     }
-    const res = await fetch(`http://127.0.0.1:${PORT}/api/tokens`, { headers: { Authorization: `Bearer ${token}` } });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as any;
+    let body: any = { ready: false };
+    for (let i = 0; i < 100 && !body.ready; i++) {
+      const res = await fetch(`http://127.0.0.1:${PORT}/api/tokens`, { headers: { Authorization: `Bearer ${token}` } });
+      expect(res.status).toBe(200);
+      body = await res.json();
+      if (!body.ready) await Bun.sleep(100); // first call starts the background scan
+    }
+    expect(body.ready).toBe(true);
     expect(body.rows[0]).toMatchObject({ agent: "claude-code", project: "demo", coldWithEdit: 1, medianTotalBeforeEdit: 10 });
+    const ov = await fetch(`http://127.0.0.1:${PORT}/api/owner-view?project=Demo`, { headers: { Authorization: `Bearer ${token}` } });
+    expect(ov.status).toBe(200);
+    const view = (await ov.json()) as any;
+    expect(view.tokens.rows[0]).toMatchObject({ agent: "Claude Code", fresh: 7, total: 10 });
+    expect(view.assignments).toEqual([]);
+    expect((await fetch(`http://127.0.0.1:${PORT}/api/owner-view?project=..%2Fx`, { headers: { Authorization: `Bearer ${token}` } })).status).toBe(400);
   } finally {
     p.kill();
   }

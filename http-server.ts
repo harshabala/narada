@@ -1,4 +1,5 @@
-import { cachedBaseline } from "./lib/tokens.ts";
+import { tokenRowsNow } from "./lib/tokens.ts";
+import { buildOwnerView } from "./lib/ownerview.ts";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
@@ -354,7 +355,12 @@ type RouteFn = (req: Request, url: URL) => Response | Promise<Response>;
 
 const GET_ROUTES: Record<string, RouteFn> = {
   "/api/attention": () => json({ attention: openStore().attention() }),
-  "/api/tokens": () => json({ rows: cachedBaseline() }),
+  "/api/tokens": () => json(tokenRowsNow()),
+  "/api/owner-view": (_req, url) => {
+    const project = url.searchParams.get("project") || "";
+    if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid or missing 'project' query parameter" }, 400);
+    return json(buildOwnerView(openStore(), project, tokenRowsNow()));
+  },
   "/api/store-events": (_req, url) => {
     const project = url.searchParams.get("project") || undefined;
     const since = Number(url.searchParams.get("since") || 0);

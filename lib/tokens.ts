@@ -337,13 +337,33 @@ export function baseline(sessions: SessionTokens[]): BaselineRow[] {
   return rows.sort((a, b) => a.agent.localeCompare(b.agent) || b.coldWithEdit - a.coldWithEdit || a.project.localeCompare(b.project));
 }
 
-let cache: { at: number; home: string; rows: BaselineRow[] } | null = null;
-/** Cached for a minute: scanning every transcript is slow. */
-export function cachedBaseline(home: string = os.homedir(), now: number = Date.now(), aliases: Aliases = loadAliases()): BaselineRow[] {
-  if (cache && cache.home === home && now - cache.at < 60_000) return cache.rows;
-  const rows = baseline(scanSessions(home, aliases));
-  cache = { at: now, home, rows };
-  return rows;
+let cache: { at: number; rows: BaselineRow[] } | null = null;
+let scanning = false;
+
+/**
+ * For the daemon: never scans on the request thread (a full scan reads every transcript and takes seconds).
+ * The first call starts a worker and reports not ready; later calls return the last result, refreshed after a minute.
+ */
+export function tokenRowsNow(now: number = Date.now()): { ready: boolean; rows: BaselineRow[] } {
+  const stale = !cache || now - cache.at > 60_000;
+  if (stale && !scanning) {
+    scanning = true;
+    try {
+      const w = new Worker(new URL("./tokens.worker.ts", import.meta.url));
+      w.onmessage = (e: MessageEvent) => {
+        cache = { at: Date.now(), rows: e.data as BaselineRow[] };
+        scanning = false;
+        w.terminate();
+      };
+      w.onerror = () => {
+        scanning = false;
+        w.terminate();
+      };
+    } catch {
+      scanning = false;
+    }
+  }
+  return { ready: cache !== null, rows: cache?.rows ?? [] };
 }
 
 export function formatBaseline(rows: BaselineRow[]): string {
