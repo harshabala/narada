@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { baseline, parseClaudeSession, resolveProject, scanSessions, projectFromCwd } from "./tokens.ts";
+import { baseline, formatBaseline, parseClaudeSession, resolveProject, scanSessions, projectFromCwd } from "./tokens.ts";
 
 // Synthetic fixtures that mimic the structure of each agent's files. No real transcript content.
 const jl = (rows: unknown[]) => rows.map((r) => JSON.stringify(r)).join("\n") + "\n";
@@ -86,11 +86,26 @@ test("project identity: worktrees fold into the main repo; missing folders are u
   const wt = path.join(root, "odd-worktree-name");
   git(repo, "worktree", "add", "-q", "-b", "feat", wt);
   fs.mkdirSync(path.join(repo, "sub"));
-  expect(resolveProject(repo)).toEqual({ project: "my-repo", resolved: true });
-  expect(resolveProject(path.join(repo, "sub"))).toEqual({ project: "my-repo", resolved: true });
-  expect(resolveProject(wt)).toEqual({ project: "my-repo", resolved: true });
+  expect(resolveProject(repo)).toEqual({ project: "my-repo", resolved: true, source: "git" });
+  expect(resolveProject(path.join(repo, "sub"))).toEqual({ project: "my-repo", resolved: true, source: "git" });
+  expect(resolveProject(wt)).toEqual({ project: "my-repo", resolved: true, source: "git" });
   const plain = path.join(root, "not-a-repo");
   fs.mkdirSync(plain);
-  expect(resolveProject(plain)).toEqual({ project: "not-a-repo", resolved: false });
-  expect(resolveProject(path.join(root, "gone"))).toEqual({ project: "gone", resolved: false });
+  expect(resolveProject(plain)).toEqual({ project: "not-a-repo", resolved: false, source: "folder" });
+  expect(resolveProject(path.join(root, "gone"))).toEqual({ project: "gone", resolved: false, source: "folder" });
+});
+
+test("alias map applies to gone folders only, never to a real git project, and shows as (alias)", () => {
+  const h = home();
+  const rows0 = baseline(scanSessions(h));
+  expect(rows0.every((r) => r.source === "folder")).toBe(true);
+  const rows = baseline(scanSessions(h, { demo: "Real-Project" }));
+  expect(rows.every((r) => r.project === "real-project" && r.source === "alias")).toBe(true);
+  expect(formatBaseline(rows)).toContain("real-project (alias)");
+  expect(formatBaseline(rows0)).toContain("demo (unresolved)");
+  // a live git repo ignores aliases
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "narada-tokens-alias-")));
+  Bun.spawnSync(["git", "-C", root, "init", "-q"]);
+  const name = path.basename(root).toLowerCase();
+  expect(resolveProject(root, { [name]: "other" })).toEqual({ project: name, resolved: true, source: "git" });
 });

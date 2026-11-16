@@ -13,6 +13,8 @@ export interface NaradaConfig {
   port?: number;
   bun_path?: string;
   narada_path?: string;
+  /** Owner-editable map: folder name (case-insensitive) -> project name. Used by the token report for folders that no longer exist. Empty by default. */
+  project_aliases?: Record<string, string>;
 }
 
 export const DEFAULT_PORT = 4040;
@@ -28,6 +30,7 @@ const CONFIG_KEYS = new Set([
   "port",
   "bun_path",
   "narada_path",
+  "project_aliases",
 ]);
 
 function checkString(v: unknown, key: string, max = 2000): string {
@@ -88,6 +91,15 @@ export function validateConfig(raw: unknown): NaradaConfig {
   if (obj.narada_path !== undefined) {
     out.narada_path = checkString(obj.narada_path, "narada_path");
   }
+  if (obj.project_aliases !== undefined) {
+    const t = obj.project_aliases;
+    if (typeof t !== "object" || t === null || Array.isArray(t)) throw new Error("config.toml: project_aliases must be a table of folder name = project name");
+    const aliases: Record<string, string> = {};
+    for (const [k, v] of Object.entries(t as Record<string, unknown>)) {
+      aliases[checkString(k, "project_aliases key", 64).toLowerCase()] = checkString(v, `project_aliases.${k}`, 64);
+    }
+    if (Object.keys(aliases).length > 0) out.project_aliases = aliases;
+  }
 
   return out;
 }
@@ -103,6 +115,10 @@ export function serializeConfig(cfg: NaradaConfig): string {
   if (valid.port !== undefined) lines.push(`port = ${valid.port}`);
   if (valid.bun_path !== undefined) lines.push(`bun_path = ${q(valid.bun_path)}`);
   if (valid.narada_path !== undefined) lines.push(`narada_path = ${q(valid.narada_path)}`);
+  if (valid.project_aliases) {
+    lines.push("", "[project_aliases]");
+    for (const [k, v] of Object.entries(valid.project_aliases).sort(([a], [b]) => (a < b ? -1 : 1))) lines.push(`${q(k)} = ${q(v)}`);
+  }
   return lines.length > 0 ? `${lines.join("\n")}\n` : "";
 }
 

@@ -1,4 +1,4 @@
-import { baseline, formatBaseline, scanSessions } from "../lib/tokens.ts";
+import { baseline, formatBaseline, loadAliases, scanSessions } from "../lib/tokens.ts";
 
 export const command = {
   name: "tokens",
@@ -10,7 +10,7 @@ export const command = {
     };
     const agent = flag("agent");
     const project = flag("project")?.toLowerCase();
-    const rows = baseline(scanSessions()).filter((r) => (!agent || r.agent === agent) && (!project || r.project === project));
+    const rows = baseline(scanSessions(undefined, loadAliases())).filter((r) => (!agent || r.agent === agent) && (!project || r.project === project));
     if (args.includes("--json")) console.log(JSON.stringify({ rows }, null, 2));
     else console.log(rows.length ? formatBaseline(rows) : "No agent sessions found.");
   },

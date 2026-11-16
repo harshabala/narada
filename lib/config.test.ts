@@ -164,3 +164,15 @@ describe("config.ts", () => {
     );
   });
 });
+
+describe("project_aliases", () => {
+  test("round-trips through config.toml, keys lower-cased, empty by default, bad values rejected", () => {
+    const h = makeTempHome();
+    const env = { NARADA_HOME: h } as NodeJS.ProcessEnv;
+    expect(loadConfig(env, h).project_aliases).toBeUndefined();
+    writeConfig({ port: 4041, project_aliases: { "Path-To-10": "narada", "old-name": "Maya" } }, env, h);
+    expect(loadConfig(env, h)).toEqual({ port: 4041, project_aliases: { "path-to-10": "narada", "old-name": "Maya" } });
+    expect(() => validateConfig({ project_aliases: { a: 3 } })).toThrow();
+    expect(() => validateConfig({ project_aliases: "x" })).toThrow();
+  });
+});

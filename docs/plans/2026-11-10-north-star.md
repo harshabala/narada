@@ -185,3 +185,10 @@ passed its "Done when"; the polish is on screens whose content will change once 
 token numbers exist.
 
 Score: unchanged at 4.
+
+## Coordinator decisions, 2026-11-16 (made on the owner's instruction to settle open product calls)
+
+- The one-sentence purpose stands.
+- The session-start hook also delivers pending assignments (same framing, caps and safety text as `narada_get_context`). Done: `lib/hooks.ts`.
+- Antigravity's binary conversation blobs are not decoded; it stays out of the token baseline.
+- Unresolved worktree rows are folded only through an owner-editable alias map (`[project_aliases]` in config.toml, seeded empty, never guessed). Done: `lib/config.ts`, `lib/tokens.ts`.

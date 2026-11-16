@@ -8,7 +8,7 @@ Checked on this machine on 2026-11-16 by reading the files read-only. Nothing he
 - **First edit** = the first call to a file-editing tool. Edits made through a shell command (`sed -i`, `cat > file`) cannot be recognised and are missed. Claude Code edits to files under `.claude/` (memory, plans) are ignored.
 - **Tokens before first edit** = usage up to and including the model call that made the first edit (for Claude Code also the sub-agents that finished before it).
 - **Cold start** = not a resumed session and not a sub-agent. Only cold starts enter the baseline. The baseline is the median over cold sessions that made an edit.
-- **Project** = if the session's working directory still exists inside a git repository, the main repository's folder name (read-only `git rev-parse --git-common-dir`, so worktrees fold into their repo). Otherwise the last folder name, lower-cased, with `.claude/worktrees/...` and `.worktrees/...` suffixes removed, and the row is marked `(unresolved)`. Deleted, moved or renamed folders therefore still show as separate projects.
+- **Project** = if the session's working directory still exists inside a git repository, the main repository's folder name (read-only `git rev-parse --git-common-dir`, so worktrees fold into their repo). Otherwise the last folder name, lower-cased, with `.claude/worktrees/...` and `.worktrees/...` suffixes removed, and the row is marked `(unresolved)`. Deleted, moved or renamed folders therefore still show as separate projects, unless the owner adds an alias: a `[project_aliases]` table in `~/.narada/config.toml` (`"old-folder-name" = "project"`, empty by default, never guessed). Aliased rows show `(alias)`; aliases never override a live git repository.
 
 ## Claude Code: usable, per model call
 
