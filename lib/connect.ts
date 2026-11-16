@@ -87,13 +87,21 @@ const AGENT_ACTOR_ALIASES: Record<AgentId, readonly string[]> = {
   agy: ["agy", "antigravity", "gemini", "antigravity / gemini", "antigravity/gemini"],
 };
 
-function defaultWhich(env: Record<string, string | undefined>): (name: string) => string | null {
-  return (name: string) => {
-    if (env.PATH !== undefined) {
-      return Bun.which(name, { PATH: env.PATH });
-    }
-    return Bun.which(name);
-  };
+/**
+ * Per-user bin dirs searched after PATH. The menubar app runs this CLI with
+ * launchd's bare PATH, which contains none of them; executors already search
+ * the same dirs (lib/executors/*.ts), so status must too or it reports
+ * installed agents as missing.
+ */
+const AGENT_FALLBACK_DIRS = ["~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "~/.bun/bin"];
+
+export function defaultWhich(env: Record<string, string | undefined>): (name: string) => string | null {
+  const home = env.HOME ?? os.homedir();
+  const fallback = AGENT_FALLBACK_DIRS.map((d) => d.replace(/^~/, home));
+  const searchPath = [...(env.PATH ?? process.env.PATH ?? "").split(path.delimiter), ...fallback]
+    .filter(Boolean)
+    .join(path.delimiter);
+  return (name: string) => Bun.which(name, { PATH: searchPath });
 }
 
 function defaultSpawn(cmd: string[], opts: { env: Record<string, string | undefined>; home: string }): SpawnResult {

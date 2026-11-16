@@ -438,6 +438,47 @@ struct SSELineParser {
     }
 }
 
+extension AgentStatusDTO {
+    /// Decodes `narada connect --status --json`, which emits
+    /// `{"agents":[…]}`; a bare array is also accepted. Nil when unparseable or empty.
+    static func decodeList(_ data: Data) -> [AgentStatusDTO]? {
+        struct Wrapped: Decodable { let agents: [AgentStatusDTO] }
+        let decoder = JSONDecoder()
+        let list = (try? decoder.decode(Wrapped.self, from: data).agents)
+            ?? (try? decoder.decode([AgentStatusDTO].self, from: data))
+        guard let list, !list.isEmpty else { return nil }
+        return list
+    }
+}
+
+/// Splits a byte stream into SSE lines, keeping blank lines.
+/// `URLSession.AsyncBytes.lines` drops blank lines, but SSE ends every event
+/// with one, so SSELineParser would never dispatch. Accepts LF, CRLF and CR.
+struct SSEByteLineSplitter {
+    private var buffer: [UInt8] = []
+    private var lastWasCR = false
+
+    mutating func feed(_ byte: UInt8) -> String? {
+        switch byte {
+        case 0x0A: // LF
+            if lastWasCR { lastWasCR = false; return nil } // second half of CRLF
+            return flush()
+        case 0x0D: // CR
+            lastWasCR = true
+            return flush()
+        default:
+            lastWasCR = false
+            buffer.append(byte)
+            return nil
+        }
+    }
+
+    private mutating func flush() -> String {
+        defer { buffer.removeAll(keepingCapacity: true) }
+        return String(decoding: buffer, as: UTF8.self)
+    }
+}
+
 // MARK: - Networking
 
 /// Talks to the local Narada bridge over HTTP + SSE. Base URL is
@@ -665,8 +706,12 @@ final class BridgeClient {
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    for try await line in bytes.lines {
-                        continuation.yield(line)
+                    // Not `bytes.lines`: it drops the blank lines SSE events end with.
+                    var splitter = SSEByteLineSplitter()
+                    for try await byte in bytes {
+                        if let line = splitter.feed(byte) {
+                            continuation.yield(line)
+                        }
                     }
                     continuation.finish()
                 } catch {
