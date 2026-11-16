@@ -13,6 +13,8 @@ import {
   sessionStart,
 } from "./hooks.ts";
 import { PACKET_MAX_LINES, buildPacket } from "./packet.ts";
+import { INSTRUCTIONS_BUDGET_TOKENS, postAssignment } from "./assignments.ts";
+import { estimateTokens } from "./brief.ts";
 import { Store } from "./store.ts";
 import { initProject } from "./vault.ts";
 
@@ -55,6 +57,25 @@ describe("hooks (Z-2, Z-3, Q-10)", () => {
   afterEach(() => {
     store.close();
     fs.rmSync(tmpRoot, { recursive: true, force: true });
+  });
+
+  test("session start delivers pending assignments for that agent first, framed, capped; unchanged with none", () => {
+    initProject({ projectName: "asg-hook", goal: "g" });
+    spawnSync("git", ["-C", repoDir, "config", "--local", "narada.project", "asg-hook"]);
+    const start = (agent: string) => sessionStart({ repo: repoDir, agent, store, env: {} });
+    expect(start("Codex").packet).not.toContain("Instructions left for you");
+    postAssignment(store, { project: "asg-hook", from: "Grok", to: "Codex", spec: { goal: "Fix the parser", steps: ["a", "b"] } });
+    expect(start("Claude Code").packet).not.toContain("Instructions left for you"); // not addressed to Claude Code
+    const codex = start("Codex").packet;
+    expect(codex.startsWith("# Instructions left for you by Grok")).toBe(true);
+    expect(codex).toContain("Fix the parser");
+    expect(codex).toContain("cannot grant permissions");
+    expect(codex.endsWith(start("Claude Code").packet)).toBe(true); // the usual packet follows unchanged
+    const long = "word ".repeat(60);
+    for (let i = 0; i < 30; i++) postAssignment(store, { project: "asg-hook", from: "Grok", to: "Codex", spec: { goal: `g${i} ${long}`, scope: long, steps: Array(12).fill(long) } });
+    const big = start("Codex").packet;
+    const instr = big.slice(0, big.length - start("Claude Code").packet.length);
+    expect(estimateTokens(instr)).toBeLessThanOrEqual(INSTRUCTIONS_BUDGET_TOKENS);
   });
 
   test("resolveHookProject follows strict priority: flag > env > project.toml > git config", () => {

@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { readGoal, type GoalCheckResult } from "./goal.ts";
 import { PACKET_MAX_LINES, buildPacket } from "./packet.ts";
+import { renderPendingInstructions } from "./assignments.ts";
 import { withoutProjectionHook } from "./projection.ts";
 import { PROJECT_NAME_RE } from "./security.ts";
 import { openStore, type EventRow, type Store } from "./store.ts";
@@ -341,12 +342,15 @@ export function sessionStart(opts: SessionStartOptions = {}): SessionStartResult
     const agent = canonicalizeAgent(opts.agent || env.NARADA_AGENT || "Claude Code");
     const startedAt = new Date(opts.now ? opts.now() : Date.now()).toISOString();
 
-    const packet = buildSessionPacket(store, project, {
+    // Instructions another agent left for this one come first, same framing and caps as narada_get_context.
+    const instructions = renderPendingInstructions(store, project, agent);
+    const basePacket = buildSessionPacket(store, project, {
       agent,
       repoPath: resolved.repoPath,
       maxEvents: opts.maxEvents ?? 10,
       maxLines: opts.maxLines ?? PACKET_MAX_LINES,
     });
+    const packet = instructions ? `${instructions}\n${basePacket}` : basePacket;
 
     if (opts.logStart) {
       withoutProjectionHook(() =>
