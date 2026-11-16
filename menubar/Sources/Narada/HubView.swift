@@ -83,31 +83,7 @@ struct HeaderBar: View {
 
                 Spacer(minLength: 8)
 
-                Button(action: store.toggleBridge) {
-                    HStack(spacing: 5) {
-                        BreathingStatusDot(
-                            color: store.isBridgeRunning ? NaradaTheme.success : NaradaTheme.accentSunset,
-                            isLive: store.isBridgeRunning
-                        )
-                        .accessibilityHidden(true)
-                        Text(store.isBridgeRunning ? "Live" : "Bridge off")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(NaradaTheme.body)
-                            .contentTransition(.opacity)
-                    }
-                    .padding(.horizontal, 9)
-                    .frame(height: 24)
-                    .background(Capsule().fill(NaradaTheme.canvasSoft))
-                    .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
-                    .animation(Motion.animation(.state), value: store.isBridgeRunning)
-                }
-                .buttonStyle(.plain)
-                .help(
-                    store.lastError
-                        ?? (store.isBridgeRunning ? "Pause the local HTTP bridge" : "Start the local HTTP bridge")
-                )
-                .accessibilityLabel(store.isBridgeRunning ? "Pause bridge" : "Start bridge")
-                .accessibilityAddTraits(store.isBridgeRunning ? [.isSelected] : [])
+                HeaderBridgeStatusButton(store: store)
 
                 IconButton(systemName: "macwindow", help: "Open Hub") {
                     store.openHub()
@@ -160,18 +136,24 @@ struct HeaderBar: View {
                             .foregroundStyle(NaradaTheme.muted)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .background(Capsule().fill(NaradaTheme.canvasSoft))
-                            .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
+                            .background(
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                    .fill(NaradaTheme.canvasSoft)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                    .stroke(NaradaTheme.hairline, lineWidth: 1)
+                            )
                     }
                     .buttonStyle(.plain)
                 }
                 .padding(10)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous)
                         .fill(NaradaTheme.canvasCard)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous)
                         .stroke(NaradaTheme.hairline, lineWidth: 1)
                 )
                 .padding(.horizontal, 14)
@@ -187,30 +169,133 @@ struct HeaderBar: View {
 struct FilterBar: View {
     @ObservedObject var store: ProjectStore
     @FocusState private var focusedFilter: ProjectFilter?
+    @Namespace private var filterNamespace
 
     var body: some View {
-        HStack(spacing: 6) {
-            ForEach(ProjectFilter.allCases) { filter in
-                let selected = store.filter == filter
-                FilterPill(
-                    title: filter.rawValue,
-                    isSelected: selected,
-                    count: filter == .attention ? store.attentionCount : nil
-                ) {
-                    store.selectFilter(filter)
+        HStack(spacing: 0) {
+            HStack(spacing: 2) {
+                ForEach(ProjectFilter.allCases) { (filter: ProjectFilter) in
+                    let isSelected = store.filter == filter
+                    FilterSegmentPill(
+                        filter: filter,
+                        isSelected: isSelected,
+                        count: filter == .attention ? store.attentionCount : nil,
+                        namespace: filterNamespace,
+                        action: {
+                            withAnimation(Motion.animation(.state)) {
+                                store.selectFilter(filter)
+                            }
+                        }
+                    )
+                    .focused($focusedFilter, equals: filter)
+                    .accessibilityAddTraits(isSelected ? [.isSelected] : [])
                 }
-                .focused($focusedFilter, equals: filter)
-                .accessibilityAddTraits(selected ? [.isSelected] : [])
             }
+            .padding(2)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color.black.opacity(0.35))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .stroke(NaradaTheme.hairline, lineWidth: 1)
+            )
+
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
-        .padding(.top, 2)
+        .padding(.top, 4)
         .padding(.bottom, 8)
         .overlay(alignment: .bottom) {
             Rectangle().fill(NaradaTheme.hairline).frame(height: 1)
         }
         .animation(Motion.animation(.state), value: store.filter)
+    }
+}
+
+struct FilterSegmentPill: View {
+    let filter: ProjectFilter
+    let isSelected: Bool
+    var count: Int? = nil
+    var namespace: Namespace.ID
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(filter.rawValue)
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? NaradaTheme.ink : (isHovered ? NaradaTheme.body : NaradaTheme.muted))
+
+                if let count = count, count > 0 {
+                    AttentionBadge(count: count)
+                }
+            }
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(NaradaTheme.canvasSoft)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                        )
+                        .matchedGeometryEffect(id: "activeFilterPill", in: namespace)
+                } else if isHovered {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(Color.white.opacity(0.04))
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .animation(Motion.animation(.state), value: isSelected)
+        .animation(Motion.animation(.micro), value: isHovered)
+    }
+}
+
+struct HeaderBridgeStatusButton: View {
+    @ObservedObject var store: ProjectStore
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: store.toggleBridge) {
+            HStack(spacing: 5) {
+                BreathingStatusDot(
+                    color: store.isBridgeRunning ? NaradaTheme.success : NaradaTheme.muted,
+                    isLive: store.isBridgeRunning
+                )
+                .accessibilityHidden(true)
+                Text(store.isBridgeRunning ? "Live" : "Bridge off")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(store.isBridgeRunning ? NaradaTheme.body : NaradaTheme.muted)
+                    .contentTransition(.opacity)
+            }
+            .padding(.horizontal, 7)
+            .frame(height: 24)
+            .background(
+                RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                    .fill(isHovered ? NaradaTheme.canvasSoft : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                    .stroke(isHovered ? NaradaTheme.hairline : Color.clear, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .help(
+            store.lastError
+                ?? (store.isBridgeRunning ? "Pause the local HTTP bridge" : "Start the local HTTP bridge")
+        )
+        .accessibilityLabel(store.isBridgeRunning ? "Pause bridge" : "Start bridge")
+        .animation(Motion.animation(.micro), value: isHovered)
+        .animation(Motion.animation(.state), value: store.isBridgeRunning)
     }
 }
 
@@ -253,19 +338,19 @@ struct EmptyFilter: View {
     var body: some View {
         if filter == .attention {
             let lastActivity = store?.projects.first.map { relativeStamp($0.lastUpdated) }
-            StateView(state: .allClear(lastActivity: lastActivity), onPrimaryAction: {
+            StateView(state: .allClear(lastActivity: lastActivity), actionTitle: "Clear Filter", onPrimaryAction: {
                 store?.selectFilter(.all)
             })
         } else if filter == .done {
-            StateView(state: .noCompletedProjects) {
+            StateView(state: .noCompletedProjects, actionTitle: "Clear Filter") {
                 store?.selectFilter(.all)
             }
         } else if filter == .active {
-            StateView(state: .noActiveProjects) {
+            StateView(state: .noActiveProjects, actionTitle: "Clear Filter") {
                 store?.selectFilter(.all)
             }
         } else {
-            StateView(state: .noProjectsMatchFilter) {
+            StateView(state: .noProjectsMatchFilter, actionTitle: "Clear Filter") {
                 store?.selectFilter(.all)
             }
         }
@@ -290,8 +375,14 @@ struct FooterBar: View {
                 .foregroundStyle(folderHovered ? NaradaTheme.ink : NaradaTheme.body)
                 .padding(.horizontal, 10)
                 .frame(height: 26)
-                .background(Capsule().fill(folderHovered ? NaradaTheme.canvasSoft : Color.white.opacity(0.04)))
-                .overlay(Capsule().stroke(folderHovered ? Color.white.opacity(0.35) : NaradaTheme.hairline, lineWidth: 1))
+                .background(
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                        .fill(folderHovered ? NaradaTheme.canvasSoft : Color.white.opacity(0.04))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                        .stroke(folderHovered ? Color.white.opacity(0.35) : NaradaTheme.hairline, lineWidth: 1)
+                )
             }
             .buttonStyle(FilterPillStyle())
             .help("Reveal project folder in Finder")
@@ -309,8 +400,14 @@ struct FooterBar: View {
                     .foregroundStyle(vaultHovered ? NaradaTheme.ink : NaradaTheme.body)
                     .padding(.horizontal, 10)
                     .frame(height: 26)
-                    .background(Capsule().fill(vaultHovered ? NaradaTheme.canvasSoft : Color.white.opacity(0.04)))
-                    .overlay(Capsule().stroke(vaultHovered ? Color.white.opacity(0.35) : NaradaTheme.hairline, lineWidth: 1))
+                    .background(
+                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                            .fill(vaultHovered ? NaradaTheme.canvasSoft : Color.white.opacity(0.04))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                            .stroke(vaultHovered ? Color.white.opacity(0.35) : NaradaTheme.hairline, lineWidth: 1)
+                    )
                 }
                 .buttonStyle(FilterPillStyle())
                 .help("Open notes in Obsidian")

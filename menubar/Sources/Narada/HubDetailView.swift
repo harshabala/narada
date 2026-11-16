@@ -18,6 +18,7 @@ struct HubDetail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // Header: Project title cleanly truncated if long, layoutPriority(1) on ConnectionPill
             HStack(alignment: .center, spacing: 10) {
                 Text(hubStore.selectedProject ?? "No project selected")
                     .font(NaradaType.windowTitle)
@@ -25,7 +26,6 @@ struct HubDetail: View {
                     .foregroundStyle(NaradaTheme.ink)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .layoutPriority(1)
 
                 if let project = currentProject {
                     Menu {
@@ -70,10 +70,11 @@ struct HubDetail: View {
                         }
                     }
                 }
+                .layoutPriority(1)
             }
             .padding(.horizontal, 16)
-            .padding(.top, 16)
-            .padding(.bottom, 4)
+            .padding(.top, 14)
+            .padding(.bottom, 6)
             .alert("Archive '\(hubStore.selectedProject ?? "")'?", isPresented: $isShowingArchiveAlert) {
                 Button("Archive Project", role: .destructive) {
                     if let project = currentProject {
@@ -86,6 +87,7 @@ struct HubDetail: View {
                 Text("Archiving will remove this project from your active sidebar. Its events and handoff history remain intact in the Narada store.")
             }
 
+            // Projection issue banner (e.g. iCloud sync issue)
             if let projectionIssue = projectionIssue {
                 HStack(alignment: .center, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -127,20 +129,21 @@ struct HubDetail: View {
                 .animation(Motion.animation(.state), value: projectionIssue.id)
             }
 
-            HubTabBar(selectedTab: $hubStore.selectedTab, hubStore: hubStore)
+            // Inline error banner: Never wipe the entire workspace with "Bridge Down" for a localized error
+            if let error = hubStore.lastError {
+                HStack(alignment: .center, spacing: 8) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(NaradaType.iconChrome)
+                        .foregroundStyle(NaradaTheme.danger)
 
-            Rectangle()
-                .fill(NaradaTheme.hairline)
-                .frame(height: 1)
-                .offset(y: -1)
+                    Text(error)
+                        .font(NaradaType.meta)
+                        .foregroundStyle(NaradaTheme.ink)
+                        .lineLimit(2)
 
-            Group {
-                if hubStore.isLoading {
-                    StateView(state: .loadingSkeleton)
-                } else if hubStore.lastError != nil {
-                    StateView(
-                        state: hubStore.lastErrorIsAuth ? .bridgeAuthFailed : .bridgeDown
-                    ) {
+                    Spacer(minLength: 8)
+
+                    Button("Retry") {
                         if hubStore.lastErrorIsAuth {
                             _ = hubStore.client.currentToken(forceReload: true)
                             Task { await hubStore.refreshAll() }
@@ -151,6 +154,49 @@ struct HubDetail: View {
                             }
                         }
                     }
+                    .buttonStyle(NaradaActionStyle(kind: .secondary))
+
+                    Button {
+                        withAnimation(Motion.animation(.state)) {
+                            hubStore.lastError = nil
+                        }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(NaradaType.iconChrome)
+                            .foregroundStyle(NaradaTheme.muted)
+                            .frame(width: 20, height: 20)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Dismiss error")
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
+                        .fill(NaradaTheme.danger.opacity(0.12))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
+                        .stroke(NaradaTheme.danger.opacity(0.35), lineWidth: 1)
+                )
+                .padding(.horizontal, 16)
+                .padding(.bottom, 6)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+                .animation(Motion.animation(.state), value: hubStore.lastError)
+            }
+
+            // Segmented tab switcher between Activity and Attention
+            HubTabBar(selectedTab: $hubStore.selectedTab, hubStore: hubStore)
+
+            Rectangle()
+                .fill(NaradaTheme.hairline)
+                .frame(height: 1)
+                .offset(y: -1)
+
+            Group {
+                if hubStore.isLoading && hubStore.tasks.isEmpty && hubStore.events.isEmpty {
+                    StateView(state: .loadingSkeleton)
                 } else {
                     switch hubStore.selectedTab {
                     case .activity:
