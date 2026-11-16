@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { baseline, parseClaudeSession, scanSessions, projectFromCwd } from "./tokens.ts";
+import { baseline, parseClaudeSession, resolveProject, scanSessions, projectFromCwd } from "./tokens.ts";
 
 // Synthetic fixtures that mimic the structure of each agent's files. No real transcript content.
 const jl = (rows: unknown[]) => rows.map((r) => JSON.stringify(r)).join("\n") + "\n";
@@ -71,4 +71,26 @@ test("scan and baseline across the three agents", () => {
   expect(by["grok"]!.medianTotalBeforeEdit).toBe(300); // turns 1 and 2
   expect(by["grok"]!.granularity).toBe("turn");
   expect(by["claude-code"]!.coldWithEdit).toBe(1);
+});
+
+test("project identity: worktrees fold into the main repo; missing folders are unresolved", () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "narada-tokens-git-")));
+  const repo = path.join(root, "My-Repo");
+  const git = (cwd: string, ...a: string[]) => {
+    const r = Bun.spawnSync(["git", "-C", cwd, "-c", "user.email=t@t", "-c", "user.name=t", ...a], { stdout: "pipe", stderr: "pipe" });
+    expect(r.exitCode).toBe(0);
+  };
+  fs.mkdirSync(repo);
+  git(repo, "init", "-q");
+  git(repo, "commit", "-q", "--allow-empty", "-m", "init");
+  const wt = path.join(root, "odd-worktree-name");
+  git(repo, "worktree", "add", "-q", "-b", "feat", wt);
+  fs.mkdirSync(path.join(repo, "sub"));
+  expect(resolveProject(repo)).toEqual({ project: "my-repo", resolved: true });
+  expect(resolveProject(path.join(repo, "sub"))).toEqual({ project: "my-repo", resolved: true });
+  expect(resolveProject(wt)).toEqual({ project: "my-repo", resolved: true });
+  const plain = path.join(root, "not-a-repo");
+  fs.mkdirSync(plain);
+  expect(resolveProject(plain)).toEqual({ project: "not-a-repo", resolved: false });
+  expect(resolveProject(path.join(root, "gone"))).toEqual({ project: "gone", resolved: false });
 });

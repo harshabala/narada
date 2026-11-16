@@ -18,6 +18,8 @@ export interface Usage {
 export interface SessionTokens {
   agent: TokenAgent;
   project: string;
+  /** False when the folder is gone or not in a git repo, so the name is only the folder name. */
+  resolved: boolean;
   sessionId: string;
   startedAt: string | null;
   usage: Usage;
@@ -41,6 +43,35 @@ export function projectFromCwd(cwd: string): string {
   const j = p.indexOf("/.worktrees/");
   if (j >= 0) p = p.slice(0, j);
   return (path.basename(p) || "unknown").toLowerCase();
+}
+
+const projectCache = new Map<string, { project: string; resolved: boolean }>();
+
+/**
+ * Project identity. If the working directory still exists inside a git repository, the project is the main
+ * repository's folder name (via the git common dir, so worktrees fold into their repo). Otherwise it falls back
+ * to the folder name and is marked unresolved. Read-only git call.
+ */
+export function resolveProject(cwd: string): { project: string; resolved: boolean } {
+  const hit = projectCache.get(cwd);
+  if (hit) return hit;
+  let out = { project: projectFromCwd(cwd), resolved: false };
+  try {
+    if (fs.statSync(cwd).isDirectory()) {
+      const r = Bun.spawnSync(["git", "-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"], {
+        stdout: "pipe",
+        stderr: "ignore",
+        env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+      });
+      const common = r.exitCode === 0 ? r.stdout.toString().trim() : "";
+      if (common) {
+        const main = path.basename(common) === ".git" ? path.dirname(common) : common.replace(/\.git$/, "");
+        out = { project: (path.basename(main) || out.project).toLowerCase(), resolved: true };
+      }
+    }
+  } catch {}
+  projectCache.set(cwd, out);
+  return out;
 }
 
 function* jsonLines(file: string): Generator<any> {
@@ -121,7 +152,7 @@ export function parseClaudeSession(file: string): SessionTokens | null {
     for (const c of main.calls.slice(0, idx + 1)) before = add(before, c.usage);
     for (const c of subCalls) if (c.ts <= editTs) before = add(before, c.usage); // exploration done by sub-agents counts
   }
-  return { agent: "claude-code", project: projectFromCwd(main.cwd), sessionId, startedAt: main.startedAt, usage, beforeFirstEdit: before, granularity: "call", coldStart: !main.foreign };
+  return { agent: "claude-code", ...resolveProject(main.cwd), sessionId, startedAt: main.startedAt, usage, beforeFirstEdit: before, granularity: "call", coldStart: !main.foreign };
 }
 
 // ---------- Codex ----------
@@ -148,7 +179,7 @@ export function parseCodexSession(file: string): SessionTokens | null {
   if (!meta || !last || typeof meta.cwd !== "string") return null;
   return {
     agent: "codex",
-    project: projectFromCwd(meta.cwd),
+    ...resolveProject(meta.cwd),
     sessionId: String(meta.id ?? path.basename(file, ".jsonl")),
     startedAt: typeof meta.timestamp === "string" ? meta.timestamp : null,
     usage: last,
@@ -198,7 +229,7 @@ export function parseGrokSession(dir: string): SessionTokens | null {
   const kind = typeof summary.session_kind === "string" ? summary.session_kind : "";
   return {
     agent: "grok",
-    project: projectFromCwd(cwd),
+    ...resolveProject(cwd),
     sessionId: String(summary.info?.id ?? path.basename(dir)),
     startedAt: typeof summary.created_at === "string" ? summary.created_at : null,
     usage,
@@ -237,6 +268,7 @@ export function scanSessions(home: string = os.homedir()): SessionTokens[] {
 export interface BaselineRow {
   agent: TokenAgent;
   project: string;
+  resolved: boolean;
   sessions: number;
   coldSessions: number;
   coldWithEdit: number;
@@ -257,7 +289,7 @@ const median = (xs: number[]): number | null => {
 export function baseline(sessions: SessionTokens[]): BaselineRow[] {
   const groups = new Map<string, SessionTokens[]>();
   for (const s of sessions) {
-    const k = `${s.agent}\u0000${s.project}`;
+    const k = `${s.agent}\u0000${s.project}\u0000${s.resolved}`;
     (groups.get(k) ?? groups.set(k, []).get(k)!).push(s);
   }
   const rows: BaselineRow[] = [];
@@ -267,6 +299,7 @@ export function baseline(sessions: SessionTokens[]): BaselineRow[] {
     rows.push({
       agent: g[0]!.agent,
       project: g[0]!.project,
+      resolved: g[0]!.resolved,
       sessions: g.length,
       coldSessions: cold.length,
       coldWithEdit: edited.length,
@@ -291,7 +324,7 @@ export function cachedBaseline(home: string = os.homedir(), now: number = Date.n
 export function formatBaseline(rows: BaselineRow[]): string {
   const n = (v: number | null) => (v === null ? "-" : v.toLocaleString("en-US"));
   const head = ["agent", "project", "cold sessions", "with edit", "median fresh tokens before first edit", "median total tokens before first edit", "precision"];
-  const body = rows.map((r) => [r.agent, r.project, String(r.coldSessions), String(r.coldWithEdit), n(r.medianFreshBeforeEdit), n(r.medianTotalBeforeEdit), r.granularity]);
+  const body = rows.map((r) => [r.agent, r.resolved ? r.project : `${r.project} (unresolved)`, String(r.coldSessions), String(r.coldWithEdit), n(r.medianFreshBeforeEdit), n(r.medianTotalBeforeEdit), r.granularity]);
   const w = head.map((h, i) => Math.max(h.length, ...body.map((b) => b[i]!.length)));
   const line = (c: string[]) => c.map((x, i) => (i < 2 ? x.padEnd(w[i]!) : x.padStart(w[i]!))).join("  ");
   return [line(head), ...body.map(line)].join("\n");
