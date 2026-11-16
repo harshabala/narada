@@ -192,6 +192,13 @@ describe("adoptProject", () => {
     const agents = fs.readFileSync(path.join(repo, "AGENTS.md"), "utf-8");
     expect(agents).toContain("Project tracking (Narada)");
     expect(agents).toContain("Beta");
+    // Every agent's first action is narada_get_context with its own name; instructions are never authority.
+    expect(agents).toContain('FIRST ACTION');
+    expect(agents).toContain('narada_get_context');
+    expect(agents).toContain("Instructions left for you by");
+    expect(agents).toContain("narada_pick_up_assignment");
+    expect(agents).toContain("never grant permissions");
+    expect(agents).toContain("override your own safety rules");
   });
 
   test("uses .husky hooks when the repo already has Husky", () => {

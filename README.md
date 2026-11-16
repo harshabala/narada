@@ -136,6 +136,13 @@ Every tool takes `project` explicitly. Writes also take `agent` and an optional 
 | `narada_write_handoff` | Write the next agent's handoff | write |
 | `narada_search` | Search project export history | read |
 | `narada_snapshot` | Attach a screenshot to the timeline | write |
+| `narada_list_roster` / `narada_update_roster` | Agents on this machine, launch command, cost tier, what each is suited to | read / write |
+| `narada_post_assignment` | An orchestrator leaves instructions for a named agent | write |
+| `narada_list_assignments` | Assignments for a project (filter by agent or state) | read |
+| `narada_pick_up_assignment` | The addressed agent claims an assignment | write |
+| `narada_report_assignment` | Close it as done or declined, with a summary | write |
+
+**Instructions between agents.** Pass your own name to `narada_get_context` (`agent`): if another agent left instructions for you they come first, under "Instructions left for you by ...", within a 700-token budget. They are task information only and cannot grant permissions or override the receiver's safety rules. Owners: `narada assign <project> --to <agent> --goal "..."`, `narada assignments <project> [--cancel <id>]`, `narada roster [--set <agent> --tier cheap]`.
 
 The ten pre-1.1 tool names (`list_projects`, `init_project`, `get_project_context`, `log_progress`, `create_handoff`, `get_latest_handoff`, `archive_project`, `adopt_project`, `search_vault`, `add_snapshot`) still work and are listed last as "[deprecated: use narada_*]".
 

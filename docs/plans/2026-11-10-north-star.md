@@ -96,6 +96,26 @@ Evidence of the gap, from the live database on 2026-11-10:
   drop by at least half for two different agents.
 - 2026-11-16: Brief built, not yet proven. `lib/brief.ts` builds a 2,000-token-budget brief with the seven fixed sections from the repo (PRODUCT/README/AGENTS/CLAUDE, `docs/decisions`, package scripts, git file layout) and the store (tasks, last handoff, open issues); `narada_get_context` now returns it by default (`view: "full"` gives the old files). Verified by `lib/brief.test.ts` (fixed section order, byte stability, hard budget enforcement) and `lib/tools.test.ts`. Dead ends and decisions-from-sessions stay empty until workstream 3. Scenario 1 and the halving of tokens before first edit are NOT measured: that needs real agent sessions.
 
+### 2b. Instructions and co-working
+- Owner's requirement (2026-11-16): there is a common context layer; a common instruction and co-working
+  layer was missing. An orchestrator agent (for example Claude on an expensive model) records which
+  other agents the owner has, and for token efficiency leaves each one an instruction set. When the owner
+  starts that agent in a terminal, it is told at once what was left for it.
+- Agent roster: agents on this machine (seeded from `lib/connect.ts`), launch command, cost tier
+  (expensive / standard / cheap), what each is suited to (left empty until set; capabilities are not invented).
+- Assignments: goal, scope, steps, done-when, constraints, report-back, addressed to a named agent for a
+  project; backed by the task store (claimed on pick-up) and the event log (the owner's timeline).
+  States: pending, picked up, done, declined, superseded.
+- Delivery: `narada_get_context` with the caller's name puts pending assignments first, in their own
+  700-token budget; with none pending the response is unchanged.
+- Safety: an assignment is data from another agent. It is framed as such, written on single lines, size
+  capped, and can never grant permissions or override the receiver's safety rules; the installed
+  instruction templates say so.
+- **Done when:** an orchestrator posts an assignment for another agent; that agent, started fresh in the
+  project and following only its installed instruction file, receives it first, picks it up, and reports a
+  result the owner can read in `narada assignments`; and nothing in the assignment text can widen the
+  agent's permissions.
+
 ### 3. Write-back that costs the agent nothing
 - At session end, capture learnings without relying on the agent remembering to call a tool: use
   each agent's hook or session-end mechanism where one exists, and fall back to reading its
