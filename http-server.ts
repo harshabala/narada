@@ -1,3 +1,4 @@
+import { cachedBaseline } from "./lib/tokens.ts";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
@@ -353,6 +354,7 @@ type RouteFn = (req: Request, url: URL) => Response | Promise<Response>;
 
 const GET_ROUTES: Record<string, RouteFn> = {
   "/api/attention": () => json({ attention: openStore().attention() }),
+  "/api/tokens": () => json({ rows: cachedBaseline() }),
   "/api/store-events": (_req, url) => {
     const project = url.searchParams.get("project") || undefined;
     const since = Number(url.searchParams.get("since") || 0);

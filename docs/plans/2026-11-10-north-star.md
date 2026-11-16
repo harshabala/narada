@@ -82,6 +82,7 @@ Evidence of the gap, from the live database on 2026-11-10:
   check what it logs before designing anything; do not assume a format.
 - Define "tokens before first edit" and compute it for past sessions where the data exists.
 - **Done when:** the Hub shows a baseline number per agent for at least two real projects.
+- 2026-11-16: Partly done. `lib/tokens.ts`, `narada tokens`, `GET /api/tokens` and `docs/token-sources.md` exist. Claude Code, Codex (per call) and Grok (per turn, upper bound) have usable figures; Antigravity/Gemini has none usable. Verified with synthetic-fixture tests (`lib/tokens.test.ts`, `lib/tokens-endpoint.test.ts`), `bun test lib/` green, and `narada tokens` run read-only on the real transcripts. Not done: the Hub does not show the numbers yet (the Swift app does not build on this machine), so the "Done when" is not met.
 
 ### 2. The project brief (the core feature)
 - One brief per project, built and kept by Narada, with a hard token budget and fixed sections:
