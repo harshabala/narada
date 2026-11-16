@@ -25,10 +25,10 @@ export interface BriefInputs {
 
 // Share of the budget each section may use; the rest is headings and footer.
 const SECTIONS: { key: keyof Omit<BriefInputs, "project">; title: string; cap: number; empty: string }[] = [
-  { key: "purpose", title: "Purpose", cap: 300, empty: "No purpose statement found in PRODUCT.md, README.md, AGENTS.md or the project goal." },
+  { key: "purpose", title: "Purpose", cap: 250, empty: "No purpose statement found in PRODUCT.md, README.md, AGENTS.md or the project goal." },
   { key: "layout", title: "Layout map", cap: 450, empty: "No repository registered for this project." },
   { key: "build", title: "How to build and test", cap: 250, empty: "No build or test commands found." },
-  { key: "decisions", title: "Decisions and why", cap: 450, empty: "None recorded (docs/decisions/*.md)." },
+  { key: "decisions", title: "Decisions and why", cap: 400, empty: "None recorded (docs/decisions/*.md)." },
   { key: "deadEnds", title: "Dead ends", cap: 150, empty: "None recorded yet." },
   { key: "inFlight", title: "In flight", cap: 250, empty: "Nothing in flight." },
   { key: "openQuestions", title: "Open questions", cap: 150, empty: "None recorded." },
@@ -124,8 +124,16 @@ const firstParagraph = (lines: string[]): string | null => {
   return para.length ? para.join(" ") : null;
 };
 
-const bullets = (lines: string[]): string[] =>
-  lines.map((l) => l.trim()).filter((l) => /^([-*]|\d+\.)\s/.test(l)).map((l) => l.replace(/^([-*]|\d+\.)\s+/, "").replace(/\*\*/g, ""));
+/** Bullet items, with their indented continuation lines joined. */
+function bullets(lines: string[]): string[] {
+  const out: string[] = [];
+  for (const l of lines) {
+    if (/^\s*([-*]|\d+\.)\s/.test(l)) out.push(l.trim().replace(/^([-*]|\d+\.)\s+/, "").replace(/\*\*/g, ""));
+    else if (out.length && /^\s{2,}\S/.test(l)) out[out.length - 1] += ` ${l.trim()}`;
+    else if (!l.trim() || /^#/.test(l)) continue;
+  }
+  return out;
+}
 
 function trackedFiles(root: string): string[] | null {
   const r = Bun.spawnSync(["git", "-C", root, "ls-files", "-z"], { stdout: "pipe", stderr: "ignore", env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } });
@@ -133,7 +141,47 @@ function trackedFiles(root: string): string[] | null {
   return r.stdout.toString().split("\0").filter(Boolean);
 }
 
-function layoutOf(root: string): string[] {
+/** First sentence of a markdown fragment, formatting stripped, at most 110 characters. */
+const firstSentence = (s: string): string => {
+  const t = s.replace(/\*\*|`|\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\s+/g, " ").trim();
+  const m = /^(.+?[.!?])(\s|$)/.exec(t);
+  const out = m ? m[1]! : t;
+  return out.length > 110 ? `${out.slice(0, 109)}…` : out;
+};
+
+/**
+ * What the repo's own docs say about its paths. Only statements found in the docs are used, never inferred:
+ * bullets like "- `lib/x.ts` — what it does", table rows "| `dir/` | what it is |", and headings that are a path.
+ */
+export function layoutNotes(docs: (string | null)[]): Map<string, string> {
+  const notes = new Map<string, string>();
+  const add = (paths: string[], desc: string) => {
+    const d = firstSentence(desc);
+    if (!d) return;
+    for (const raw of paths) {
+      const key = raw.replace(/^\.\//, "").replace(/\/$/, "");
+      if (/^[\w.@-]+(\/[\w.@-]+)*$/.test(key) && !notes.has(key)) notes.set(key, d);
+    }
+  };
+  for (const doc of docs) {
+    if (!doc) continue;
+    const lines = doc.split("\n");
+    lines.forEach((line, i) => {
+      const bullet = /^\s*[-*]\s+((?:`[^`]+`(?:\s*(?:\/|,|and|&)\s*)?)+)\s*(?:—|–|--|:|-)\s+(.+)$/.exec(line);
+      if (bullet) return add([...bullet[1]!.matchAll(/`([^`]+)`/g)].map((m) => m[1]!), bullet[2]!);
+      const row = /^\|\s*`([^`]+)`\s*\|\s*([^|]+)\|/.exec(line);
+      if (row) return add([row[1]!], row[2]!);
+      const head = /^#{2,4}\s+`?([\w.@/-]+)`?\s*$/.exec(line);
+      if (head) {
+        const para = firstParagraph(lines.slice(i + 1));
+        if (para) add([head[1]!], para);
+      }
+    });
+  }
+  return notes;
+}
+
+function layoutOf(root: string, notes: Map<string, string>): string[] {
   let files = trackedFiles(root);
   if (!files) {
     files = [];
@@ -157,12 +205,27 @@ function layoutOf(root: string): string[] {
     if (i < 0) top.push(f);
     else dirs.set(f.slice(0, i), (dirs.get(f.slice(0, i)) ?? 0) + 1);
   }
-  const lines = [...dirs.entries()]
-    .filter(([d]) => !d.startsWith("."))
-    .sort((a, b) => (a[0] < b[0] ? -1 : 1))
-    .map(([d, n]) => `${d}/ (${n} files)`);
+  const lines: string[] = [];
+  for (const [d, n] of [...dirs.entries()].filter(([d]) => !d.startsWith(".")).sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    // Purpose: the docs' own note for the folder, else the first line of the folder's README.
+    let purpose = notes.get(d);
+    if (!purpose) {
+      const readme = read(path.join(root, d, "README.md"));
+      const first = readme?.split("\n").map((l) => l.replace(/^#+\s*/, "").trim()).find(Boolean);
+      if (first) purpose = firstSentence(first);
+    }
+    // Up to two documented files inside it.
+    const inner = [...notes.entries()].filter(([k]) => k.startsWith(`${d}/`)).sort((a, b) => (a[0] < b[0] ? -1 : 1)).slice(0, 2).map(([k, v]) => `${k.slice(d.length + 1)}: ${v}`);
+    lines.push(`${d}/ (${n} files)${purpose ? `: ${purpose}` : ""}${inner.length ? ` [${inner.join("; ")}]` : ""}`);
+  }
   const keyFiles = top.filter((f) => !f.startsWith(".") && !/lock/i.test(f)).sort();
-  if (keyFiles.length) lines.push(`top level: ${keyFiles.join(", ")}`);
+  const described = keyFiles.filter((f) => notes.has(f));
+  const plain = keyFiles.filter((f) => !notes.has(f));
+  // Files the docs describe in one breath ("the three entry points") are listed together.
+  const byNote = new Map<string, string[]>();
+  for (const f of described) byNote.set(notes.get(f)!, [...(byNote.get(notes.get(f)!) ?? []), f]);
+  for (const [note, fs_] of byNote) lines.push(`${fs_.join(", ")}: ${note}`);
+  if (plain.length) lines.push(`other top-level files: ${plain.join(", ")}`);
   return lines;
 }
 
@@ -233,6 +296,15 @@ export function gatherBriefInputs(project: string, store: Store): BriefInputs {
     deadEnds.push(...bullets(sectionOf(d, /dead ends?|tried and failed/i) ?? []));
     questions.push(...bullets(sectionOf(d, /open questions?|needs the owner/i) ?? []));
   }
+  // Plans (docs/plans/*north-star*.md): the owner's open questions.
+  if (root) {
+    try {
+      for (const n of fs.readdirSync(path.join(root, "docs", "plans")).filter((f) => f.endsWith(".md") && f.includes("north-star")).sort()) {
+        const md = read(path.join(root, "docs", "plans", n));
+        if (md) questions.push(...bullets(sectionOf(md, /open questions?|needs the owner/i) ?? []));
+      }
+    } catch {}
+  }
   for (const i of store.listIssues({ project, status: "open" })) questions.push(`(${i.severity}) ${i.title}`);
 
   const inFlight = store
@@ -246,7 +318,7 @@ export function gatherBriefInputs(project: string, store: Store): BriefInputs {
   return {
     project,
     purpose,
-    layout: root ? layoutOf(root) : [],
+    layout: root ? layoutOf(root, layoutNotes(docs)) : [],
     build: root ? buildOf(root, toml?.goal?.check) : [],
     decisions: root ? decisionsOf(root) : [],
     deadEnds,

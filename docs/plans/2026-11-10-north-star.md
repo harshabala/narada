@@ -95,6 +95,7 @@ Evidence of the gap, from the live database on 2026-11-10:
 - **Done when:** scenario 1 passes on a real project, and the measured tokens before first edit
   drop by at least half for two different agents.
 - 2026-11-16: Brief built, not yet proven. `lib/brief.ts` builds a 2,000-token-budget brief with the seven fixed sections from the repo (PRODUCT/README/AGENTS/CLAUDE, `docs/decisions`, package scripts, git file layout) and the store (tasks, last handoff, open issues); `narada_get_context` now returns it by default (`view: "full"` gives the old files). Verified by `lib/brief.test.ts` (fixed section order, byte stability, hard budget enforcement) and `lib/tools.test.ts`. Dead ends and decisions-from-sessions stay empty until workstream 3. Scenario 1 and the halving of tokens before first edit are NOT measured: that needs real agent sessions.
+- 2026-11-16 (later): layout lines now say what each top-level area is for, only from the repo's own docs (README/AGENTS bullets, tables, path headings, a folder's own README), never inferred; open questions also come from `docs/plans/*north-star*.md`. Verified by `lib/brief.test.ts`; stability and budget tests unchanged and green.
 
 ### 2b. Instructions and co-working
 - Owner's requirement (2026-11-16): there is a common context layer; a common instruction and co-working

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { BRIEF_BUDGET_TOKENS, buildBrief, estimateTokens, gatherBriefInputs, type BriefInputs } from "./brief.ts";
+import { BRIEF_BUDGET_TOKENS, buildBrief, estimateTokens, gatherBriefInputs, layoutNotes, type BriefInputs } from "./brief.ts";
 import { Store } from "./store.ts";
 
 const base: BriefInputs = {
@@ -59,5 +59,29 @@ test("gathered from a real temp repo, stable across calls, changes when the repo
   expect(a).toContain("lib/ (1 files)");
   fs.writeFileSync(path.join(root, "lib/b.ts"), "y");
   expect(buildBrief(gatherBriefInputs("Demo", store))).not.toBe(a);
+  store.close();
+});
+
+test("layout lines say what each area is for, only from the repo's own docs; open questions come from the plan", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "narada-brief-layout-"));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "narada-brief-layout-home-"));
+  for (const d of ["lib", "web", "misc", "docs/plans"]) fs.mkdirSync(path.join(root, d), { recursive: true });
+  for (const f of ["lib/a.ts", "web/i.ts", "misc/x.txt", "cli.ts", "server.ts", "notes.txt"]) fs.writeFileSync(path.join(root, f), "x");
+  fs.writeFileSync(path.join(root, "web/README.md"), "# The web client. Written in React.\n");
+  fs.writeFileSync(path.join(root, "README.md"), "# T\n\n## Layout\n\n- `lib/` - shared logic used by every entry point. More text.\n- `cli.ts` / `server.ts` -- the two entry points\n| `misc/` | Scratch space |\n");
+  fs.writeFileSync(path.join(root, "docs/plans/2026-north-star.md"), "# P\n\n## Needs the owner\n- Pick the real projects\n  to measure on.\n- Confirm the purpose.\n");
+  const store = new Store(path.join(home, "narada.db"));
+  store.registerProject("L", root);
+  const inputs = gatherBriefInputs("L", store);
+  expect(inputs.layout).toContain("lib/ (1 files): shared logic used by every entry point.");
+  expect(inputs.layout).toContain("web/ (2 files): The web client.");
+  expect(inputs.layout).toContain("misc/ (1 files): Scratch space");
+  expect(inputs.layout).toContain("cli.ts, server.ts: the two entry points");
+  expect(inputs.layout.join("\n")).not.toContain("notes.txt:"); // undocumented files are listed, never described
+  expect(inputs.openQuestions).toEqual(["Pick the real projects to measure on.", "Confirm the purpose."]);
+  expect(layoutNotes([null, "random text"]).size).toBe(0);
+  const a = buildBrief(inputs);
+  expect(buildBrief(gatherBriefInputs("L", store))).toBe(a);
+  expect(estimateTokens(a)).toBeLessThanOrEqual(BRIEF_BUDGET_TOKENS);
   store.close();
 });
