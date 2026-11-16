@@ -668,7 +668,7 @@ export function connectAgents(opts: ConnectOptions = {}): ConnectResult {
   };
 }
 
-function matchAgentFromActor(actor: unknown): AgentId | null {
+export function matchAgentFromActor(actor: unknown): AgentId | null {
   if (typeof actor !== "string" || !actor.trim()) return null;
   const norm = actor.trim().toLowerCase().replace(/[_]+/g, " ").replace(/\s+/g, " ");
   for (const agent of AGENTS) {

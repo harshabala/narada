@@ -183,7 +183,7 @@ export interface WaitForApprovalOptions {
   signal?: AbortSignal;
 }
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export function storePath(): string {
   return process.env.NARADA_DB_PATH || path.join(naradaHome(), "narada.db");
@@ -303,6 +303,29 @@ export class Store {
         decision_reason TEXT
       );
       CREATE INDEX IF NOT EXISTS idx_approvals_project_status ON approvals(project, status);
+      CREATE TABLE IF NOT EXISTS agent_roster (
+        name TEXT PRIMARY KEY,
+        agent_key TEXT NOT NULL,
+        launch TEXT NOT NULL DEFAULT '',
+        tier TEXT NOT NULL DEFAULT 'standard',
+        suited_to TEXT NOT NULL DEFAULT '',
+        updated_ts TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS assignments (
+        id TEXT PRIMARY KEY,
+        project TEXT NOT NULL,
+        task_id TEXT NOT NULL,
+        from_agent TEXT NOT NULL,
+        to_agent TEXT NOT NULL,
+        to_key TEXT NOT NULL,
+        spec TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT 'pending',
+        result TEXT NOT NULL DEFAULT '',
+        superseded_by TEXT,
+        created_ts TEXT NOT NULL,
+        updated_ts TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS assignments_lookup ON assignments (project, to_key, state);
       INSERT INTO meta (key, value) VALUES ('schema_version', '${SCHEMA_VERSION}')
         ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE CAST(value AS INTEGER) < ${SCHEMA_VERSION};
     `);

@@ -27,7 +27,7 @@ test("a v1 database migrates in place to v3 and keeps its data", () => {
   old.close();
 
   const store = new Store(file);
-  expect(store.getMeta("schema_version")).toBe("3");
+  expect(store.getMeta("schema_version")).toBe("4");
   expect(store.listEvents({ project: "Old" }).map((e) => e.summary)).toEqual(["kept"]);
   expect(store.listTasks("Old")).toHaveLength(1);
   expect(store.registerProject("Old", "/tmp/old")).toBe(true);
@@ -41,14 +41,14 @@ test("a v1 database migrates in place to v3 and keeps its data", () => {
   store.close();
 
   const again = new Store(file);
-  expect(again.getMeta("schema_version")).toBe("3");
+  expect(again.getMeta("schema_version")).toBe("4");
   again.close();
 });
 
 test("a fresh database starts at v3", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "narada-mig-"));
   const store = new Store(path.join(dir, "n.db"));
-  expect(store.getMeta("schema_version")).toBe("3");
+  expect(store.getMeta("schema_version")).toBe("4");
   expect(
     store.db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'approvals'").get(),
   ).toEqual({ name: "approvals" });

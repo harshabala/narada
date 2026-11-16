@@ -70,10 +70,10 @@ afterEach(() => {
 });
 
 describe("approvals: schema v3 and full lifecycle", () => {
-  test("store starts at schema_version 3 and creates approvals table + index", () => {
+  test("store starts at schema_version 4 and creates approvals table + index", () => {
     const store = openStore();
-    expect(SCHEMA_VERSION).toBe(3);
-    expect(store.getMeta("schema_version")).toBe("3");
+    expect(SCHEMA_VERSION).toBe(4);
+    expect(store.getMeta("schema_version")).toBe("4");
     const idx = store.db
       .query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_approvals_project_status'")
       .get() as { name: string } | null;

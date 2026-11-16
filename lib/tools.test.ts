@@ -44,6 +44,8 @@ describe("tool catalogue", () => {
       "narada_status", "narada_get_context", "narada_get_handoff", "narada_get_events", "narada_list_tasks",
       "narada_create_task", "narada_claim", "narada_heartbeat", "narada_unclaim", "narada_post_event",
       "narada_open_issue", "narada_write_handoff", "narada_search", "narada_snapshot",
+      "narada_list_roster", "narada_update_roster", "narada_post_assignment", "narada_list_assignments",
+      "narada_pick_up_assignment", "narada_report_assignment",
       "list_projects", "init_project", "get_project_context", "log_progress", "create_handoff",
       "get_latest_handoff", "archive_project", "adopt_project", "search_vault", "add_snapshot",
     ]);
