@@ -94,6 +94,7 @@ Evidence of the gap, from the live database on 2026-11-10:
   workstream 3.
 - **Done when:** scenario 1 passes on a real project, and the measured tokens before first edit
   drop by at least half for two different agents.
+- 2026-11-16: Brief built, not yet proven. `lib/brief.ts` builds a 2,000-token-budget brief with the seven fixed sections from the repo (PRODUCT/README/AGENTS/CLAUDE, `docs/decisions`, package scripts, git file layout) and the store (tasks, last handoff, open issues); `narada_get_context` now returns it by default (`view: "full"` gives the old files). Verified by `lib/brief.test.ts` (fixed section order, byte stability, hard budget enforcement) and `lib/tools.test.ts`. Dead ends and decisions-from-sessions stay empty until workstream 3. Scenario 1 and the halving of tokens before first edit are NOT measured: that needs real agent sessions.
 
 ### 3. Write-back that costs the agent nothing
 - At session end, capture learnings without relying on the agent remembering to call a tool: use

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BRIEF_BUDGET_TOKENS, getBrief } from "./brief.ts";
 import { HumanTokenVerifier, PROJECT_NAME_RE } from "./security.ts";
 import {
   ClaimConflictError,
@@ -137,13 +138,25 @@ const narada: ToolDefinition[] = [
   tool({
     name: "narada_get_context",
     title: "Get project context",
-    description: "Full project context: PRD/spec, dashboard, active handoff and timeline. Call when starting work on a project.",
-    input: z.object({ project }),
-    output: z.object({ project: z.string(), prd: z.string(), dashboard: z.string(), handoff: z.string(), timeline: z.string() }),
+    description: `Call this first when starting work on a project. Returns the project brief: a short, fixed-shape summary (purpose, layout map, how to build and test, decisions with reasons, dead ends, in flight, open questions) within a ${BRIEF_BUDGET_TOKENS}-token budget, identical in shape for every agent. Trust it and read code only for what it does not cover. Pass view="full" for the raw PRD, dashboard, handoff and timeline instead.`,
+    input: z.object({ project, view: z.enum(["brief", "full"]).optional().describe('"brief" (default) or "full" for the raw project files.') }),
+    output: z.object({
+      project: z.string(),
+      view: z.enum(["brief", "full"]),
+      brief: z.string().optional(),
+      brief_tokens: z.number().optional(),
+      brief_budget: z.number().optional(),
+      prd: z.string().optional(),
+      dashboard: z.string().optional(),
+      handoff: z.string().optional(),
+      timeline: z.string().optional(),
+    }),
     annotations: RO,
-    run: ({ project }) => {
-      const { prd, dashboard, handoff, timeline } = getContext(project);
-      return { project, prd, dashboard, handoff, timeline };
+    run: ({ project, view }, { store }) => {
+      const full = getContext(project); // also rejects unknown projects
+      if (view === "full") return { project, view: "full" as const, prd: full.prd, dashboard: full.dashboard, handoff: full.handoff, timeline: full.timeline };
+      const b = getBrief(project, store);
+      return { project, view: "brief" as const, brief: b.brief, brief_tokens: b.tokens, brief_budget: b.budget };
     },
   }),
   tool({

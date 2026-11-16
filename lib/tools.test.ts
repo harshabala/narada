@@ -249,7 +249,11 @@ describe("read tools and vault mappings", () => {
   });
 
   test("context, search, snapshot", () => {
-    expect(ok("narada_get_context", { project: P }).prd).toContain("test");
+    expect(ok("narada_get_context", { project: P, view: "full" }).prd).toContain("test");
+    const b = ok("narada_get_context", { project: P });
+    expect(b.view).toBe("brief");
+    expect(b.brief).toContain("## Open questions");
+    expect(b.prd).toBeUndefined();
     expect(call("narada_get_context", { project: "missing-proj" }).isError).toBe(true);
     expect(ok("narada_search", { query: "zzz-nothing-zzz" }).output).toBeString();
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");

@@ -123,7 +123,7 @@ Every tool takes `project` explicitly. Writes also take `agent` and an optional 
 | Tool | Purpose | Type |
 |---|---|---|
 | `narada_status` | Projects plus the attention set | read |
-| `narada_get_context` | PRD, dashboard, handoff, timeline | read |
+| `narada_get_context` | The project brief (fixed sections, 2,000-token budget); `view: "full"` for PRD, dashboard, handoff, timeline | read |
 | `narada_get_handoff` | Active handoff only | read |
 | `narada_get_events` | Event log, cursor by `since_id` | read |
 | `narada_list_tasks` | Tasks, claim owners, open issues | read |
