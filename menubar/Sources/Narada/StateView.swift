@@ -68,7 +68,7 @@ enum NaradaEmptyState: Equatable {
     var sentence: String {
         switch self {
         case .firstRunNoProjects:
-            return "Set up Narada in four steps so your coding agents can share progress."
+            return "Narada gives all your coding agents one shared memory of each project, so a new session starts from a short brief instead of re-reading everything."
         case .noProjectsMatchFilter:
             return "Nothing in this list."
         case .noActiveProjects:

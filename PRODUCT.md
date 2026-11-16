@@ -7,16 +7,22 @@
 macos
 
 ## Users
-Autonomous agent developers, software engineers, and AI practitioners managing multi-agent workflows (Claude Code, Codex, Grok, Antigravity).
+People who direct coding agents instead of writing the code themselves, such as product managers and founders, working with several agents (Claude Code, Codex, Grok, Antigravity) on the same projects and paying for them in tokens.
 
 ## Product Purpose
-Narada runs CLI coding agents in the background and pings you only when they need approval or break tests. Success means multiple autonomous coding agents can run concurrently in the background without collisions, with clear handoffs, state tracking, and local supervisor governance.
+Narada gives all your coding agents one shared memory of each project, so a new session starts from a short brief instead of re-reading everything.
+
+North Star: tokens an agent spends before its first useful edit in a project Narada already knows. Lower is better; the target is at least half the tokens of the same task without Narada, with no loss in quality. Second measure: the owner can say what every agent did yesterday, and why, in under a minute without opening a terminal. Plan: `docs/plans/2026-11-10-north-star.md`.
+
+Success means a new agent session on a known project starts from a brief of a fixed, small size, makes a correct first edit without re-exploring the tree, and writes back what it learned. Each vendor's prompt cache stays on that vendor's servers; Narada shares the distilled understanding (what the project is, how it is laid out, what was decided and why, what failed, what is in flight), not the caches.
 
 ## Positioning
-Narada runs CLI coding agents in the background and pings you only when they need approval or break tests. 100% local SQLite ownership, loopback-only daemon, zero telemetry, native macOS speed and ergonomics, interoperable with any agent via MCP and CLI.
+Narada gives all your coding agents one shared memory of each project, so a new session starts from a short brief instead of re-reading everything. Everything stays on your Mac: local SQLite, a loopback-only daemon, zero telemetry, and it works with any agent through MCP and the CLI.
+
+Supporting features, not the headline: the background runner that dispatches agents unattended, atomic claims and leases that stop two agents taking the same task, and approvals that pause an agent until you say yes.
 
 ## Operating Context
-Runs locally alongside the user's IDE, terminal, and git workspaces. Operates via a native macOS menu bar extra and multi-tab Hub window, local TypeScript daemon/bridge (127.0.0.1:4040), and stdio/HTTP MCP endpoints. Manages claims, leases, attention notifications, human-in-the-loop approvals, and daemon heartbeats.
+Runs locally alongside the user's IDE, terminal, and git workspaces. Operates via a native macOS menu bar extra and multi-tab Hub window, local TypeScript daemon/bridge (127.0.0.1:4040), and stdio/HTTP MCP endpoints. Keeps the shared project memory, and manages claims, leases, attention notifications, human-in-the-loop approvals, and daemon heartbeats.
 
 ## Capabilities and Constraints
 - Loopback only: binds strictly to 127.0.0.1:4040 with bearer token authentication (`~/.narada/token`) and strict Host/Origin checking.
@@ -39,7 +45,7 @@ Runs locally alongside the user's IDE, terminal, and git workspaces. Operates vi
 
 ## Voice & Tone Guidelines
 - Direct and utilitarian: Explain what Narada does in plain English without marketing fluff or buzzwords ("zero-cloud control plane", "coordination bus", "vault shard").
-- Developer-first clarity: Standardize on the core value proposition: "Narada runs CLI coding agents in the background and pings you only when they need approval or break tests."
+- Plain-language clarity: Standardize on the core value proposition: "Narada gives all your coding agents one shared memory of each project, so a new session starts from a short brief instead of re-reading everything." Write for someone who directs agents, so no tool names, event types or file paths unless asked.
 - Architectural precision: Describe technical mechanics accurately (100% local SQLite WAL, loopback 127.0.0.1:4040, MCP endpoint) rather than hand-wavy claims.
 
 ## Evidence on Hand

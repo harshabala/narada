@@ -74,6 +74,7 @@ Evidence of the gap, from the live database on 2026-11-10:
   across agents, for someone who directs agents instead of writing code.
 - Keep the background runner, claims and approvals; they become supporting features.
 - **Done when:** `PRODUCT.md`, `README.md` and the Hub's first screen all say the same one sentence.
+- 2026-11-16: Done. One sentence ("Narada gives all your coding agents one shared memory of each project, so a new session starts from a short brief instead of re-reading everything.") is now in `PRODUCT.md` (purpose and positioning), `README.md` (opening) and the Hub's first-run empty state (`menubar/Sources/Narada/StateView.swift`, `firstRunNoProjects`). Verified by grep for the identical string in all three and `bun test lib/` green. Not verified: the Swift app does not build on this machine even before this change (`SettingsWindow.swift:441` error with SDK 26), so the Hub text was changed as a string literal only and never seen on screen. The owner still needs to confirm the sentence.
 
 ### 1. Measure first
 - Record token usage per agent session per project. Start with whatever each agent already writes

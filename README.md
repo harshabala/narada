@@ -1,6 +1,10 @@
 # Narada
 
-Narada runs CLI coding agents in the background and pings you only when they need approval or break tests. Three surfaces share the same 100% local SQLite event store (`~/.narada/narada.db`, WAL mode) and optional markdown projections:
+**Narada gives all your coding agents one shared memory of each project, so a new session starts from a short brief instead of re-reading everything.**
+
+The measure is tokens an agent spends before its first useful edit in a project Narada already knows; `narada tokens` prints the baseline per agent per project (see [docs/token-sources.md](docs/token-sources.md)). The plan is in [docs/plans/2026-11-10-north-star.md](docs/plans/2026-11-10-north-star.md). Supporting features: a background runner for unattended agents, atomic claims and leases so two agents never take the same task, and approvals that pause an agent until you say yes.
+
+Three surfaces share the same 100% local SQLite event store (`~/.narada/narada.db`, WAL mode) and optional markdown projections:
 
 - CLI: `narada`
 - Loopback HTTP + SSE bridge on `127.0.0.1:4040`
