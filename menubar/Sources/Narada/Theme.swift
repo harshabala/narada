@@ -17,6 +17,28 @@ enum NaradaTheme {
     static let hairline = Color(hex: 0x282B32)
     /// Ultra-subtle hairline for layered borders (white 6% opacity)
     static let hairlineSubtle = Color.white.opacity(0.06)
+
+    // MARK: - Inclusive Design & Accessibility Tokens
+    /// High contrast mode detection from macOS System Settings
+    static var isHighContrast: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    }
+    /// Differentiate without color preference from macOS System Settings
+    static var isDifferentiateWithoutColor: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor
+    }
+    /// Adaptive hairline that boosts boundary contrast in High Contrast mode
+    static var adaptiveHairline: Color {
+        isHighContrast ? Color(hex: 0x4B5563) : hairline
+    }
+    /// Adaptive subtle hairline
+    static var adaptiveHairlineSubtle: Color {
+        isHighContrast ? Color.white.opacity(0.20) : hairlineSubtle
+    }
+    /// Minimum pointer target size (WCAG 2.2 AA SC 2.5.8)
+    static let minPointerTarget: CGFloat = 24
+    /// Recommended pointer target size on macOS
+    static let recommendedPointerTarget: CGFloat = 28
     /// Primary high-contrast text (#FFFFFF)
     static let ink = Color(hex: 0xFFFFFF)
     /// Secondary text, high contrast WCAG 2.1 AA compliant (#C9CCD2)

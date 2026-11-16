@@ -152,12 +152,59 @@ struct StatusBadge: View {
     let status: ProjectStatus
     var attention: Bool = false
 
-    var body: some View {
-        HStack(spacing: 5) {
+    @ViewBuilder
+    private var statusIcon: some View {
+        if NaradaTheme.isDifferentiateWithoutColor {
+            if attention {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(status.color)
+                    .accessibilityHidden(true)
+            } else {
+                switch status {
+                case .blocked:
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(status.color)
+                        .accessibilityHidden(true)
+                case .needsReview:
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(status.color)
+                        .accessibilityHidden(true)
+                case .inProgress:
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(status.color)
+                        .accessibilityHidden(true)
+                case .completed:
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(status.color)
+                        .accessibilityHidden(true)
+                case .planning:
+                    Image(systemName: "circle.dashed")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(status.color)
+                        .accessibilityHidden(true)
+                case .unknown:
+                    Circle()
+                        .fill(status.color)
+                        .frame(width: 6, height: 6)
+                        .accessibilityHidden(true)
+                }
+            }
+        } else {
             Circle()
                 .fill(status.color)
                 .frame(width: attention ? 7 : 6, height: attention ? 7 : 6)
                 .accessibilityHidden(true)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            statusIcon
             Text(status.label)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(NaradaTheme.ink)
@@ -172,7 +219,7 @@ struct StatusBadge: View {
         .overlay(
             NaradaChromeShape(hubChrome: hubChrome)
                 .stroke(
-                    attention ? NaradaTheme.accentSunset.opacity(0.4) : NaradaTheme.hairline,
+                    attention ? NaradaTheme.accentSunset.opacity(0.4) : NaradaTheme.adaptiveHairline,
                     lineWidth: 1
                 )
         )
@@ -483,12 +530,13 @@ struct BreathingStatusDot: View {
     let color: Color
     let isLive: Bool
     @State private var dimmed = false
+    @ObservedObject private var a11y = MotionAccessibilityObserver.shared
 
     var body: some View {
         Circle()
             .fill(color)
             .frame(width: 6, height: 6)
-            .opacity(isLive && !Motion.reduce && dimmed ? 0.45 : 1.0)
+            .opacity(isLive && !a11y.reduceMotion && dimmed ? 0.45 : 1.0)
             .onAppear { startIfNeeded(isLive) }
             .onChange(of: isLive) { _, newValue in
                 if newValue {
@@ -497,16 +545,38 @@ struct BreathingStatusDot: View {
                     dimmed = false
                 }
             }
+            .onChange(of: a11y.reduceMotion) { _, reduce in
+                if reduce {
+                    dimmed = false
+                } else if isLive {
+                    startIfNeeded(true)
+                }
+            }
     }
 
     private func startIfNeeded(_ live: Bool) {
-        guard live, !Motion.reduce else {
+        guard live, !a11y.reduceMotion else {
             dimmed = false
             return
         }
         withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) {
             dimmed = true
         }
+    }
+}
+
+// MARK: - Screen Reader Accessibility Announcer
+
+enum AccessibilityAnnouncer {
+    static func announce(_ message: String) {
+        NSAccessibility.post(
+            element: NSApp as Any,
+            notification: .announcementRequested,
+            userInfo: [
+                .announcement: message,
+                .priority: NSAccessibilityPriorityLevel.high.rawValue
+            ]
+        )
     }
 }
 

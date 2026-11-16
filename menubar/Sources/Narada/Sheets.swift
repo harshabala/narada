@@ -11,6 +11,7 @@ struct LayerHeader: View {
             Text(title)
                 .font(.system(size: 15, weight: .semibold))
                 .tracking(-0.2)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
         }
         .padding(.horizontal, 16)
@@ -44,6 +45,7 @@ struct NewProjectSheet: View {
                     TextField("Subsume", text: $store.newProjectName)
                         .textFieldStyle(.roundedBorder)
                         .focused($isNameFocused)
+                        .accessibilityLabel("Project Name")
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Goal")
@@ -51,6 +53,7 @@ struct NewProjectSheet: View {
                         .foregroundStyle(.secondary)
                     TextField("What should the next agent ship?", text: $store.newProjectGoal)
                         .textFieldStyle(.roundedBorder)
+                        .accessibilityLabel("Project Goal")
                 }
 
                 if let error = store.lastError {

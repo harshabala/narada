@@ -46,6 +46,7 @@ struct HubSidebar: View {
                 Text("Projects")
                     .font(NaradaType.sidebarHeading)
                     .foregroundStyle(NaradaTheme.ink)
+                    .accessibilityAddTraits(.isHeader)
 
                 Text("\(projectStore.projects.count)")
                     .font(NaradaType.listMeta)
@@ -79,11 +80,13 @@ struct HubSidebar: View {
                     .font(NaradaType.iconChrome)
                     .foregroundStyle(NaradaTheme.muted)
                     .frame(width: 16)
+                    .accessibilityHidden(true)
 
                 TextField("Filter projects", text: $searchText)
                     .textFieldStyle(.plain)
                     .font(NaradaType.chrome)
                     .foregroundStyle(NaradaTheme.body)
+                    .accessibilityLabel("Filter projects")
 
                 if !searchText.isEmpty {
                     Button {
@@ -92,9 +95,11 @@ struct HubSidebar: View {
                         Image(systemName: "xmark.circle.fill")
                             .font(NaradaType.iconChrome)
                             .foregroundStyle(NaradaTheme.muted)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Clear search")
+                    .help("Clear search (Esc)")
                     .accessibilityLabel("Clear search")
                 }
             }
@@ -106,7 +111,7 @@ struct HubSidebar: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
-                    .stroke(NaradaTheme.hairline, lineWidth: 1)
+                    .stroke(NaradaTheme.adaptiveHairline, lineWidth: 1)
             )
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
@@ -268,11 +273,19 @@ struct SidebarProjectRow: View {
         Button(action: onSelect) {
             HStack(alignment: .center, spacing: 8) {
                 // Subtle attention indicator: glows warm sunset ONLY when action is required
-                Circle()
-                    .fill(needsAttn ? NaradaTheme.accentSunset : Color.clear)
-                    .frame(width: 6, height: 6)
-                    .shadow(color: needsAttn ? NaradaTheme.accentSunset.opacity(0.6) : Color.clear, radius: 3)
-                    .accessibilityLabel(needsAttn ? "Needs attention: \(project.activeFocus)" : "All clear")
+                if NaradaTheme.isDifferentiateWithoutColor && needsAttn {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(NaradaTheme.accentSunset)
+                        .frame(width: 8, height: 8)
+                        .accessibilityLabel("Needs attention: \(project.activeFocus)")
+                } else {
+                    Circle()
+                        .fill(needsAttn ? NaradaTheme.accentSunset : Color.clear)
+                        .frame(width: 6, height: 6)
+                        .shadow(color: needsAttn ? NaradaTheme.accentSunset.opacity(0.6) : Color.clear, radius: 3)
+                        .accessibilityLabel(needsAttn ? "Needs attention: \(project.activeFocus)" : "All clear")
+                }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(project.name)
@@ -314,9 +327,11 @@ struct SidebarProjectRow: View {
         .contextMenu {
             Button("Copy Context") {
                 onCopyContext()
+                AccessibilityAnnouncer.announce("Copied context for \(project.name)")
             }
             Button("Copy Handoff") {
                 onCopyHandoff()
+                AccessibilityAnnouncer.announce("Copied handoff for \(project.name)")
             }
             Button("Reveal in Finder") {
                 onOpenFolder()

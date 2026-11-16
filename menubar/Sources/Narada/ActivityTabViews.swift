@@ -155,6 +155,7 @@ struct ActivityTab: View {
                                             RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
                                                 .stroke(NaradaTheme.hairline, lineWidth: 1)
                                         )
+                                        .accessibilityLabel("Goal verification command")
                                         .onSubmit { submitGoalCommand() }
 
                                     Button("Save & Run") {
@@ -201,6 +202,7 @@ struct ActivityTab: View {
                                 .font(NaradaType.section)
                                 .monospacedDigit()
                                 .foregroundStyle(activeClaims.isEmpty ? NaradaTheme.muted : NaradaTheme.ink)
+                                .accessibilityAddTraits(.isHeader)
 
                             Spacer()
 
@@ -233,6 +235,7 @@ struct ActivityTab: View {
                                         RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
                                             .stroke(NaradaTheme.hairline, lineWidth: 1)
                                     )
+                                    .accessibilityLabel("New task title")
                                     .onSubmit { submitNewTask() }
 
                                 Button("Add") { submitNewTask() }
@@ -273,9 +276,12 @@ struct ActivityTab: View {
                                             Image(systemName: task.status == "done" ? "checkmark.circle.fill" : "circle")
                                                 .font(NaradaType.iconChrome)
                                                 .foregroundStyle(task.status == "done" ? NaradaTheme.success : NaradaTheme.muted)
+                                                .frame(width: 28, height: 28)
+                                                .contentShape(Rectangle())
                                         }
                                         .buttonStyle(.plain)
-                                        .help("Mark task complete")
+                                        .help(task.status == "done" ? "Task complete" : "Mark task complete")
+                                        .accessibilityLabel(task.status == "done" ? "Task complete" : "Mark task complete")
 
                                         VStack(alignment: .leading, spacing: 3) {
                                             Text(task.title)
@@ -328,6 +334,7 @@ struct ActivityTab: View {
                             Text("Event Stream")
                                 .font(NaradaType.section)
                                 .foregroundStyle(NaradaTheme.ink)
+                                .accessibilityAddTraits(.isHeader)
                             Spacer()
                             Text("\(hubStore.events.count) events")
                                 .font(NaradaType.meta)
@@ -757,6 +764,7 @@ enum DispatchReadiness: Equatable {
 
 struct DispatchHistorySection: View {
     @ObservedObject var hubStore: HubStore
+    @State private var isConfirmingClear = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -766,23 +774,60 @@ struct DispatchHistorySection: View {
                     .monospacedDigit()
                     .tracking(0.5)
                     .foregroundStyle(NaradaTheme.muted)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Clear") {
-                    withAnimation(Motion.animation(.state)) {
-                        hubStore.clearHistory()
+                if isConfirmingClear {
+                    HStack(spacing: 6) {
+                        Button("Confirm Clear") {
+                            withAnimation(Motion.animation(.state)) {
+                                hubStore.clearHistory()
+                                isConfirmingClear = false
+                            }
+                        }
+                        .font(NaradaType.meta)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(NaradaTheme.danger)
+
+                        Button("Cancel") {
+                            withAnimation(Motion.animation(.state)) {
+                                isConfirmingClear = false
+                            }
+                        }
+                        .font(NaradaType.meta)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(NaradaTheme.muted)
                     }
+                } else {
+                    Button("Clear") {
+                        withAnimation(Motion.animation(.state)) {
+                            isConfirmingClear = true
+                        }
+                    }
+                    .font(NaradaType.meta)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(NaradaTheme.muted)
+                    .help("Clear recent dispatch history")
                 }
-                .font(NaradaType.meta)
-                .buttonStyle(.plain)
-                .foregroundStyle(NaradaTheme.muted)
             }
 
             ForEach(hubStore.dispatchHistory) { item in
                 HStack(spacing: 8) {
-                    Circle()
-                        .fill(item.status == "passed" ? NaradaTheme.success : (item.status == "stopped" ? NaradaTheme.muted : NaradaTheme.danger))
-                        .frame(width: 6, height: 6)
-                        .accessibilityHidden(true)
+                    if item.status == "passed" {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(NaradaType.iconChrome)
+                            .foregroundStyle(NaradaTheme.success)
+                            .accessibilityLabel("Status: Passed")
+                    } else if item.status == "stopped" {
+                        Image(systemName: "minus.circle.fill")
+                            .font(NaradaType.iconChrome)
+                            .foregroundStyle(NaradaTheme.muted)
+                            .accessibilityLabel("Status: Stopped")
+                    } else {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(NaradaType.iconChrome)
+                            .foregroundStyle(NaradaTheme.danger)
+                            .accessibilityLabel("Status: Failed")
+                    }
                     Text(item.executor)
                         .font(NaradaType.meta)
                         .foregroundStyle(NaradaTheme.body)

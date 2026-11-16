@@ -164,7 +164,7 @@ struct HubDetail: View {
                         Image(systemName: "xmark")
                             .font(NaradaType.iconChrome)
                             .foregroundStyle(NaradaTheme.muted)
-                            .frame(width: 20, height: 20)
+                            .frame(width: 28, height: 28)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -190,7 +190,7 @@ struct HubDetail: View {
             HubTabBar(selectedTab: $hubStore.selectedTab, hubStore: hubStore)
 
             Rectangle()
-                .fill(NaradaTheme.hairline)
+                .fill(NaradaTheme.adaptiveHairline)
                 .frame(height: 1)
                 .offset(y: -1)
 
@@ -221,12 +221,37 @@ struct ConnectionPill: View {
     let status: HubConnectionStatus
     var onStartBridge: (() -> Void)? = nil
 
-    var body: some View {
-        HStack(spacing: 6) {
+    @ViewBuilder
+    private var statusMarker: some View {
+        if NaradaTheme.isDifferentiateWithoutColor {
+            switch status {
+            case .live:
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(status.color)
+                    .accessibilityHidden(true)
+            case .reconnecting:
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(status.color)
+                    .accessibilityHidden(true)
+            case .down:
+                Image(systemName: "bolt.slash.fill")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(status.color)
+                    .accessibilityHidden(true)
+            }
+        } else {
             Circle()
                 .fill(status.color)
                 .frame(width: 6, height: 6)
                 .accessibilityHidden(true)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            statusMarker
             Text(status.label)
                 .font(NaradaType.meta)
                 .foregroundStyle(NaradaTheme.muted)
@@ -236,8 +261,7 @@ struct ConnectionPill: View {
                     onStart()
                 }
                 .font(NaradaType.chrome)
-                .buttonStyle(.plain)
-                .foregroundStyle(NaradaTheme.ink)
+                .buttonStyle(NaradaActionStyle(kind: .primary))
             }
         }
         .animation(Motion.animation(.state), value: status)

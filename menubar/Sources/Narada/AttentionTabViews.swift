@@ -364,6 +364,7 @@ struct AttentionTab: View {
                             Text("Approvals")
                                 .font(NaradaType.section)
                                 .foregroundStyle(NaradaTheme.muted)
+                                .accessibilityAddTraits(.isHeader)
                                 .padding(.horizontal, 16)
 
                             ForEach(pending) { approval in
@@ -383,6 +384,7 @@ struct AttentionTab: View {
                             Text("Issues")
                                 .font(NaradaType.section)
                                 .foregroundStyle(NaradaTheme.muted)
+                                .accessibilityAddTraits(.isHeader)
                                 .padding(.horizontal, 16)
 
                             ForEach(actionable) { issue in
@@ -425,11 +427,8 @@ struct IssuesTab: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(issues) { issue in
                         HStack(alignment: .top, spacing: 10) {
-                            Circle()
-                                .fill(color(for: issue.severity))
-                                .frame(width: 6, height: 6)
-                                .padding(.top, 5)
-                                .accessibilityHidden(true)
+                            severityIcon(for: issue.severity)
+                                .padding(.top, 3)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(issue.title)
                                     .font(NaradaType.body)
@@ -443,9 +442,31 @@ struct IssuesTab: View {
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 6)
+                        .accessibilityElement(children: .combine)
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func severityIcon(for severity: String) -> some View {
+        switch severity {
+        case "error":
+            Image(systemName: "exclamationmark.circle.fill")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(NaradaTheme.danger)
+                .accessibilityLabel("Severity: Error")
+        case "warn":
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(NaradaTheme.accentSunset)
+                .accessibilityLabel("Severity: Warning")
+        default:
+            Image(systemName: "info.circle.fill")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(NaradaTheme.muted)
+                .accessibilityLabel("Severity: Info")
         }
     }
 

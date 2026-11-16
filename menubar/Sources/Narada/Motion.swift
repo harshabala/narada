@@ -219,3 +219,27 @@ enum LeaseCountdownFormatter {
         return format(remainingSeconds: until.timeIntervalSince(now))
     }
 }
+
+// MARK: - Dynamic System Accessibility Observation
+
+@MainActor
+final class MotionAccessibilityObserver: ObservableObject {
+    static let shared = MotionAccessibilityObserver()
+    @Published var reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    @Published var increaseContrast: Bool = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    @Published var differentiateWithoutColor: Bool = NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor
+
+    init() {
+        DistributedNotificationCenter.default().addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                self?.increaseContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+                self?.differentiateWithoutColor = NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor
+            }
+        }
+    }
+}

@@ -79,9 +79,10 @@ struct SettingsRootView: View {
         VStack(spacing: 0) {
             // Pill-based Tab Bar at the top
             HStack(spacing: 6) {
-                ForEach(AppSettingsTab.allCases, id: \.self) { tab in
+                ForEach(Array(AppSettingsTab.allCases.enumerated()), id: \.element) { index, tab in
                     SettingsTabButton(
                         tab: tab,
+                        index: index,
                         isSelected: tabState.current == tab
                     ) {
                         withAnimation(Motion.animation(.state)) {
@@ -129,6 +130,7 @@ struct SettingsRootView: View {
 
 struct SettingsTabButton: View {
     let tab: AppSettingsTab
+    let index: Int
     let isSelected: Bool
     let action: () -> Void
     @FocusState private var isFocused: Bool
@@ -162,6 +164,8 @@ struct SettingsTabButton: View {
         .focused($isFocused)
         .focusEffectDisabled()
         .naradaFocusRing(isFocused: isFocused, cornerRadius: NaradaTheme.radiusPill)
+        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+        .help("\(tab.rawValue) (⌘\(index + 1))")
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
@@ -176,6 +180,7 @@ struct SettingsGroup<Content: View>: View {
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
                 .tracking(1.4)
                 .foregroundStyle(NaradaTheme.muted)
+                .accessibilityAddTraits(.isHeader)
 
             VStack(alignment: .leading, spacing: 12) {
                 content()
