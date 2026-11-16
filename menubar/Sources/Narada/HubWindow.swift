@@ -747,7 +747,7 @@ final class HubStore: ObservableObject {
         ]
     }
 
-    private nonisolated static func loadAgentStatuses(binary: String) -> [AgentStatusDTO] {
+    nonisolated static func loadAgentStatuses(binary: String = NaradaPaths.naradaCLIBinary) -> [AgentStatusDTO] {
         if FileManager.default.isExecutableFile(atPath: binary) {
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: binary)
