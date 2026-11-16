@@ -71,7 +71,7 @@ struct HubSidebar: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 14)
+            .padding(.top, 40)
             .padding(.bottom, 10)
 
             // Search filter field
@@ -128,13 +128,16 @@ struct HubSidebar: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: NaradaTheme.spaceXs) {
                         ForEach(filteredProjects) { project in
-                            let isSelected = hubStore.selectedProject.map { $0.caseInsensitiveCompare(project.name) == .orderedSame } ?? false
+                            let isSelected = !hubStore.isShowingSettings && (hubStore.selectedProject.map { $0.caseInsensitiveCompare(project.name) == .orderedSame } ?? false)
                             let needsAttn = attentionMap[project.id] ?? false
                             SidebarProjectRow(
                                 project: project,
                                 isSelected: isSelected,
                                 needsAttn: needsAttn,
-                                onSelect: { hubStore.select(project: project.name) },
+                                onSelect: {
+                                    hubStore.isShowingSettings = false
+                                    hubStore.select(project: project.name)
+                                },
                                 onCopyContext: { projectStore.copyContext(for: project) },
                                 onCopyHandoff: { projectStore.copyHandoff(for: project) },
                                 onOpenFolder: { projectStore.openProjectFolder(project) },
@@ -149,7 +152,7 @@ struct HubSidebar: View {
             }
 
             Rectangle()
-                .fill(NaradaTheme.hairline)
+                .fill(NaradaTheme.adaptiveHairline)
                 .frame(height: 1)
 
             // Footer: Polished Settings and Open Folder buttons with hover and press feedback
@@ -160,9 +163,12 @@ struct HubSidebar: View {
                     shortcut: ",",
                     shortcutModifiers: .command,
                     help: "Settings (⌘,)",
-                    accessibilityLabel: "Settings"
+                    accessibilityLabel: "Settings",
+                    isSelected: hubStore.isShowingSettings
                 ) {
-                    projectStore.openSettings()
+                    withAnimation(Motion.animation(.state)) {
+                        hubStore.isShowingSettings.toggle()
+                    }
                 }
 
                 Spacer(minLength: 0)
@@ -224,6 +230,7 @@ struct SidebarFooterButton: View {
     var shortcutModifiers: EventModifiers = []
     let help: String
     let accessibilityLabel: String
+    var isSelected: Bool = false
     let action: () -> Void
 
     @State private var isHovered = false
@@ -238,12 +245,16 @@ struct SidebarFooterButton: View {
                         .font(NaradaType.chrome)
                 }
             }
-            .foregroundStyle(isHovered ? NaradaTheme.ink : NaradaTheme.body)
+            .foregroundStyle(isSelected ? NaradaTheme.ink : (isHovered ? NaradaTheme.ink : NaradaTheme.body))
             .padding(.horizontal, title != nil ? 8 : 6)
             .frame(height: 28)
             .background(
                 RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
-                    .fill(isHovered ? Color.white.opacity(0.06) : Color.clear)
+                    .fill(isSelected ? NaradaTheme.canvasSoft : (isHovered ? Color.white.opacity(0.06) : Color.clear))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                    .stroke(isSelected ? Color.white.opacity(0.12) : Color.clear, lineWidth: 1)
             )
             .contentShape(RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous))
         }
@@ -251,7 +262,9 @@ struct SidebarFooterButton: View {
         .onHover { isHovered = $0 }
         .help(help)
         .accessibilityLabel(accessibilityLabel)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .animation(Motion.animation(.micro), value: isHovered)
+        .animation(Motion.animation(.state), value: isSelected)
     }
 }
 

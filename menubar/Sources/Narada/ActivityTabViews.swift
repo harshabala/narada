@@ -1004,13 +1004,13 @@ struct DispatchSection: View {
                     }
                 }
 
-                // Minimum width for task titles so they never clip into "N…"
+                // Flexible width for task titles so they never push dispatch off screen
                 Text(nextTaskTitle)
                     .font(NaradaType.meta)
                     .foregroundStyle(NaradaTheme.muted)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(minWidth: 140, maxWidth: .infinity, alignment: .leading)
+                    .frame(minWidth: 60, maxWidth: .infinity, alignment: .leading)
 
                 if hubStore.isDispatching {
                     HStack(spacing: 8) {
