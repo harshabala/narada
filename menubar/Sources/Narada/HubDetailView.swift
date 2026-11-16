@@ -157,6 +157,8 @@ struct HubDetail: View {
                         ActivityTab(hubStore: hubStore, projectStore: projectStore)
                     case .attention:
                         AttentionTab(hubStore: hubStore)
+                    case .overview:
+                        OwnerOverviewTab(hubStore: hubStore)
                     }
                 }
             }

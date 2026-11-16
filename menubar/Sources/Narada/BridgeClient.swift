@@ -538,6 +538,11 @@ final class BridgeClient {
         return try JSONDecoder().decode(AuditResponse.self, from: data).entries
     }
 
+    func ownerView(project: String) async throws -> OwnerViewDTO {
+        let data = try await send(path: "/api/owner-view", query: [URLQueryItem(name: "project", value: project)])
+        return try JSONDecoder().decode(OwnerViewDTO.self, from: data)
+    }
+
     func storeEvents(project: String? = nil, since: Int = 0, limit: Int = 200) async throws -> [StoreEvent] {
         var query = [URLQueryItem(name: "since", value: String(since)), URLQueryItem(name: "limit", value: String(limit))]
         if let project { query.append(URLQueryItem(name: "project", value: project)) }

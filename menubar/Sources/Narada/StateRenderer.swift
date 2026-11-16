@@ -753,6 +753,8 @@ struct RenderableHubDetail: View {
                     RenderableActivityTab(hubStore: hubStore, projectStore: projectStore)
                 case .attention:
                     RenderableAttentionTab(hubStore: hubStore)
+                case .overview:
+                    OwnerOverviewTab(hubStore: hubStore, preset: .loading, scrollable: false)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -1088,6 +1090,40 @@ public enum StateRenderer {
                 return s
             }())) }, CGSize(width: 620, height: 500)),
             
+            ("23-hub-overview-loaded", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .overview)
+                return AnyView(OwnerOverviewTab(hubStore: hub, preset: .loaded(OwnerViewDTO(
+                project: "narada",
+                tokens: .init(ready: true, rows: [
+                    .init(agent: "Claude Code", sessions: 2, withEdit: 1, fresh: 77_478, total: 1_149_167, exact: true),
+                    .init(agent: "Codex", sessions: 12, withEdit: 10, fresh: 61_586, total: 682_386, exact: true),
+                    .init(agent: "Grok", sessions: 1, withEdit: 1, fresh: 1_321_797, total: 15_471_429, exact: false),
+                ]),
+                brief: .init(tokens: 342, budget: 2000),
+                assignments: [
+                    .init(id: "a_1", from: "Claude Code", to: "Codex", goal: "Add the export button to the project page", state: "pending", result: ""),
+                    .init(id: "a_2", from: "Claude Code", to: "Grok", goal: "Write the install guide", state: "done", result: "Guide written and checked against the installer."),
+                    .init(id: "a_3", from: "Claude Code", to: "Codex", goal: "Rename the settings screen", state: "declined", result: "Conflicts with the owner's brand rules."),
+                ],
+                lastReported: [
+                    .init(agent: "Codex", summary: "Finished the export button and ran the tests.", ts: "2026-11-16T09:00:00Z"),
+                    .init(agent: "Grok", summary: "Install guide is done.", ts: "2026-11-16T08:30:00Z"),
+                ]
+            )), scrollable: false).background(NaradaTheme.canvas))
+            }, CGSize(width: 700, height: 760)),
+            ("24-hub-overview-empty", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .overview)
+                return AnyView(OwnerOverviewTab(hubStore: hub, preset: .loaded(OwnerViewDTO(project: "narada", tokens: .init(ready: true, rows: []), brief: nil, assignments: [], lastReported: [])), scrollable: false).background(NaradaTheme.canvas))
+            }, CGSize(width: 700, height: 560)),
+            ("25-hub-overview-loading", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .overview)
+                return AnyView(OwnerOverviewTab(hubStore: hub, preset: .loading, scrollable: false).background(NaradaTheme.canvas))
+            }, CGSize(width: 700, height: 200)),
+            ("26-hub-overview-error", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .overview)
+                return AnyView(OwnerOverviewTab(hubStore: hub, preset: .failed, scrollable: false).background(NaradaTheme.canvas))
+            }, CGSize(width: 700, height: 200)),
+
             // First-run checklist full view
             ("22-first-run-checklist", { AnyView(HubView(store: emptyProjectStore)) }, CGSize(width: 920, height: 600))
         ]

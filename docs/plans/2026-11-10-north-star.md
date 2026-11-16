@@ -136,6 +136,7 @@ Evidence of the gap, from the live database on 2026-11-10:
   changed, what is blocked; then tokens spent and tokens saved.
 - Written for a product manager. No tool names, no event types, no file paths unless asked.
 - **Done when:** scenario 3 passes with the owner reading it cold.
+- 2026-11-16: First version built: a third Hub tab, "Overview" (command-3), per project, in plain language: tokens before first edit per agent, the brief's size, instructions passed between agents with results, what each agent last reported; with loading, empty and error states. Data from `GET /api/owner-view` (`lib/ownerview.ts`, tested). Verified: `swift build` (SDKROOT=macOS 26 SDK), `swift test` (all suites pass, incl. new `OwnerOverviewTests`), and offscreen renders from `--render-states` (loaded, empty, error looked at; loading rendered but not inspected). NOT verified: the tab in the running app, live data, and the owner reading it cold (the plan's "Done when").
 
 ### 6. Feel
 - Apply the existing brand in `brand.md` and `DESIGN.md`. Motion and empty states on every Hub

@@ -39,12 +39,14 @@ struct DispatchHistoryItem: Identifiable, Codable, Equatable {
 enum HubTab: String, CaseIterable, Identifiable {
     case activity = "Activity"
     case attention = "Attention"
+    case overview = "Overview"
     var id: String { rawValue }
 
     var iconName: String {
         switch self {
         case .activity: return "waveform.path.ecg"
         case .attention: return "exclamationmark.shield"
+        case .overview: return "text.alignleft"
         }
     }
 
@@ -54,6 +56,8 @@ enum HubTab: String, CaseIterable, Identifiable {
             self = .activity
         case "attention", "approvals", "issues":
             self = .attention
+        case "overview":
+            self = .overview
         case "system", "settings", "agents", "audit":
             self = .activity
         default:

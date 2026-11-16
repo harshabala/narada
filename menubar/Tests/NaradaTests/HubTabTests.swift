@@ -4,8 +4,8 @@ import Testing
 @Suite struct HubTabTests {
     @Test func unifiedTabs() {
         let tabs = HubTab.allCases
-        #expect(tabs.count == 2)
-        #expect(tabs == [.activity, .attention])
+        #expect(tabs.count == 3)
+        #expect(tabs == [.activity, .attention, .overview])
     }
 
     @Test func tabRawValuesAndIcons() {
