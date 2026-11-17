@@ -251,7 +251,7 @@ struct ActivityTab: View {
                                 Image(systemName: "checkmark.circle")
                                     .font(NaradaType.iconChrome)
                                     .foregroundStyle(NaradaTheme.muted)
-                                Text("No active claims — coding agents will acquire leases on next dispatch.")
+                                Text("No active claims. Agents will acquire leases on the next dispatch cycle.")
                                     .font(NaradaType.meta)
                                     .foregroundStyle(NaradaTheme.muted)
                             }

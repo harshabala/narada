@@ -242,7 +242,7 @@ struct HubProjectDetailView: View {
                 .layoutPriority(1)
             }
             .padding(.horizontal, 16)
-            .padding(.top, 14)
+            .padding(.top, 16)
             .padding(.bottom, 6)
             .alert("Archive '\(hubStore.selectedProject ?? "")'?", isPresented: $isShowingArchiveAlert) {
                 Button("Archive Project", role: .destructive) {
@@ -253,7 +253,7 @@ struct HubProjectDetailView: View {
                 }
                 Button("Cancel", role: .cancel) { }
             } message: {
-                Text("Archiving will remove this project from your active sidebar. Its events and handoff history remain intact in the Narada store.")
+                Text("Archiving removes this project from your active sidebar. Its events and handoff history remain intact in the local store.")
             }
 
             // Projection issue banner (e.g. iCloud sync issue)

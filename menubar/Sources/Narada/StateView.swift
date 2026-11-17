@@ -68,45 +68,45 @@ enum NaradaEmptyState: Equatable {
     var sentence: String {
         switch self {
         case .firstRunNoProjects:
-            return "Narada gives all your coding agents one shared memory of each project, so a new session starts from a short brief instead of re-reading everything."
+            return "Narada gives your coding agents a shared memory of each project, so new sessions start from context instead of re-reading everything."
         case .noProjectsMatchFilter:
-            return "No projects match the current filter."
+            return "No projects match this filter. Try adjusting your search query."
         case .noActiveProjects:
-            return "No projects are in progress."
+            return "No projects in progress. Select a project from the sidebar to get started."
         case .noCompletedProjects:
-            return "No completed projects yet."
+            return "No completed projects yet. Every milestone starts with a first commit."
         case .allClear(let lastActivity):
             if let lastActivity, !lastActivity.isEmpty {
-                return "All clear — nothing needs your attention. Last activity \(lastActivity)."
+                return "All clear. No open issues or pending approvals. Last activity \(lastActivity)."
             }
-            return "All clear — nothing needs your attention right now."
+            return "All clear. Enjoy the quiet before the next dispatch cycle."
         case .projectNoEvents:
-            return "No events recorded for this project yet."
+            return "No events recorded yet. When agents start working, their trail will appear here."
         case .noTasks(let hasGoal):
             if hasGoal {
-                return "No tasks yet. The supervisor will create the first task."
+                return "No tasks queued. The supervisor will plan the next task on dispatch."
             }
-            return "No tasks queued for this project yet."
+            return "No tasks queued. Add a task to start tracking work."
         case .noIssues:
-            return "No open issues reported for this project."
+            return "No open issues. Everything is quiet — or nobody has run the tests yet."
         case .noAuditEntries:
-            return "No agent tool calls recorded for this project yet."
+            return "No tool calls recorded. Agents haven't run any tools on this project yet."
         case .noGoalCheckSet:
-            return "No goal check has run yet. Add a [goal] check command in .narada/project.toml."
+            return "No goal check configured. Add a test command in .narada/project.toml to verify builds automatically."
         case .bridgeDown:
-            return "The local Narada bridge is offline."
+            return "Bridge is offline. The local daemon isn't running. Click Start bridge to connect."
         case .bridgeAuthFailed:
-            return "The bridge is running, but token authentication failed."
+            return "Authentication failed. The bridge token is invalid or expired. Click Re-sync token to refresh."
         case .storeIntegrityFailed:
-            return "The local SQLite store failed its integrity check. A backup will be kept before rebuilding."
+            return "Database error. The SQLite store failed its integrity check. Click Rebuild from events to restore state."
         case .exportDirMissing:
-            return "The configured export folder is missing or not writable."
+            return "Export folder not found. The target directory is missing or not writable. Select a new folder in Settings."
         case .notificationsDenied:
-            return "macOS notifications are disabled for Narada."
+            return "Notifications blocked. macOS is muting alert banners. Open System Settings to allow Narada notifications."
         case .executorNotReady(let commandHint):
-            return "Executor CLI is missing or not signed in. Run `\(commandHint)` in your terminal."
+            return "Agent not ready. The CLI is missing or not logged in. Run `\(commandHint)` in your terminal."
         case .loadingSkeleton:
-            return "Loading project state from the local store…"
+            return "Fetching project state from local store…"
         }
     }
 
