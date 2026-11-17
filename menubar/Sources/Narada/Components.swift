@@ -237,6 +237,7 @@ struct FilterPillStyle: ButtonStyle {
         let pressed = configuration.isPressed
         configuration.label
             .scaleEffect(pressed ? 0.97 : 1.0)
+            .opacity(pressed ? 0.88 : 1.0)
             .animation(Motion.press, value: pressed)
     }
 }
@@ -245,9 +246,11 @@ struct TactileButtonStyle: ButtonStyle {
     var scale: CGFloat = 0.97
 
     func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
         configuration.label
-            .scaleEffect(configuration.isPressed ? scale : 1.0)
-            .animation(Motion.press, value: configuration.isPressed)
+            .scaleEffect(pressed ? scale : 1.0)
+            .opacity(pressed ? 0.88 : 1.0)
+            .animation(Motion.press, value: pressed)
     }
 }
 
@@ -341,21 +344,21 @@ struct ActionButton: View {
                     Group {
                         if !Motion.reduce {
                             Image(systemName: systemName)
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(NaradaType.iconChrome)
                                 .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
                                 .offset(y: -0.5)
                                 .contentTransition(.symbolEffect(.replace))
                                 .animation(Motion.animation(.micro), value: systemName)
                         } else {
                             Image(systemName: systemName)
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(NaradaType.iconChrome)
                                 .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
                                 .offset(y: -0.5)
                         }
                     }
                 }
                 Text(title)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(NaradaType.chrome)
             }
             .padding(.horizontal, 12)
             .frame(height: NaradaTheme.buttonHeight)
@@ -387,7 +390,7 @@ struct NaradaActionStyle: ButtonStyle {
                     .stroke(strokeColor(pressed: pressed), lineWidth: 1)
             )
             .scaleEffect((pressed && isEnabled) ? 0.97 : 1.0)
-            .opacity(!isEnabled ? 0.45 : 1.0)
+            .opacity((pressed && isEnabled) ? 0.88 : (!isEnabled ? 0.45 : 1.0))
             .animation(Motion.press, value: pressed)
             .animation(Motion.animation(.micro), value: isFocused)
             .animation(Motion.animation(.micro), value: isEnabled)

@@ -94,11 +94,11 @@ struct ProjectCard: View {
         }
         .padding(12)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous)
                 .fill(hovered ? NaradaTheme.canvasSoft : NaradaTheme.canvasCard)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous)
                 .stroke(
                     isFocused ? Color.white.opacity(0.4) : (hovered ? Color.white.opacity(0.2) : NaradaTheme.hairline),
                     lineWidth: 1
@@ -190,7 +190,7 @@ struct StreamingActivityBanner: View {
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1.5)
                         .background(
-                            Capsule()
+                            RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
                                 .fill(NaradaTheme.accentSunset.opacity(isHovered ? 0.22 : 0.14))
                         )
 

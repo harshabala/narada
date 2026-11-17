@@ -70,7 +70,7 @@ enum NaradaEmptyState: Equatable {
         case .firstRunNoProjects:
             return "Narada gives all your coding agents one shared memory of each project, so a new session starts from a short brief instead of re-reading everything."
         case .noProjectsMatchFilter:
-            return "Nothing in this list."
+            return "No projects match the current filter."
         case .noActiveProjects:
             return "No projects are in progress."
         case .noCompletedProjects:
@@ -190,6 +190,7 @@ enum NaradaEmptyState: Equatable {
 struct StateView: View {
     @Environment(\.colorScheme) private var colorScheme
     let state: NaradaEmptyState
+    var actionTitle: String? = nil
     var onPrimaryAction: (() -> Void)? = nil
     var onStepAction: ((String) -> Void)? = nil
 
@@ -214,7 +215,7 @@ struct StateView: View {
                             .foregroundStyle(symbolColor)
                         Text(state.sentence)
                             .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(NaradaTheme.body)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
@@ -224,10 +225,10 @@ struct StateView: View {
                                 HStack(spacing: 8) {
                                     Image(systemName: step.completed ? "checkmark.circle.fill" : "circle")
                                         .font(.system(size: 12))
-                                        .foregroundStyle(step.completed ? NaradaTheme.success : Color.secondary)
+                                        .foregroundStyle(step.completed ? NaradaTheme.success : NaradaTheme.muted)
                                     Text(step.title)
                                         .font(.system(size: 12, weight: step.completed ? .regular : .medium))
-                                        .foregroundStyle(step.completed ? .secondary : .primary)
+                                        .foregroundStyle(step.completed ? NaradaTheme.muted : NaradaTheme.ink)
                                     Spacer(minLength: 8)
                                     if !step.completed {
                                         Button(action: {
@@ -238,9 +239,9 @@ struct StateView: View {
                                             }
                                         }) {
                                             Text(step.actionTitle)
-                                                .font(.system(size: 11, weight: .medium))
-                                                .padding(.horizontal, 12)
-                                                .padding(.vertical, 5)
+                                                .font(NaradaType.chrome)
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 4)
                                         }
                                         .buttonStyle(NaradaActionStyle(kind: .secondary))
                                     }
@@ -248,9 +249,9 @@ struct StateView: View {
                             }
                         }
                         .padding(.top, 4)
-                    } else if let actionTitle = state.primaryActionTitle, let onPrimaryAction {
+                    } else if let title = actionTitle ?? state.primaryActionTitle, let onPrimaryAction {
                         ActionButton(
-                            title: actionTitle,
+                            title: title,
                             systemName: state.symbol,
                             kind: .secondary,
                             action: onPrimaryAction
@@ -270,42 +271,48 @@ struct SkeletonRowsView: View {
     var rowCount: Int = 3
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             ForEach(0..<rowCount, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 8) {
                     // Eyebrow bone
-                    RoundedRectangle(cornerRadius: 3)
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
                         .fill(NaradaTheme.canvasSoft)
                         .frame(width: 80, height: 8)
                         .shimmer()
                     // Title bone
-                    RoundedRectangle(cornerRadius: 4)
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
                         .fill(NaradaTheme.canvasSoft)
                         .frame(maxWidth: .infinity)
                         .frame(height: 14)
                         .shimmer()
                     // Subtitle bone
-                    RoundedRectangle(cornerRadius: 4)
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
                         .fill(NaradaTheme.canvasSoft)
                         .frame(width: 200, height: 11)
                         .shimmer()
                     // Button row bones
                     HStack(spacing: 8) {
-                        Capsule().fill(NaradaTheme.canvasSoft).frame(width: 90, height: 26).shimmer()
-                        Capsule().fill(NaradaTheme.canvasSoft).frame(width: 110, height: 26).shimmer()
+                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                            .fill(NaradaTheme.canvasSoft)
+                            .frame(width: 90, height: NaradaTheme.buttonHeight)
+                            .shimmer()
+                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                            .fill(NaradaTheme.canvasSoft)
+                            .frame(width: 110, height: NaradaTheme.buttonHeight)
+                            .shimmer()
                     }
                 }
-                .padding(14)
+                .padding(12)
                 .background(NaradaTheme.canvasCard)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10)
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous)
                         .stroke(NaradaTheme.hairline, lineWidth: 1)
                 )
             }
         }
         .padding(.horizontal, 12)
-        .padding(.top, 16)
+        .padding(.vertical, 8)
         .accessibilityLabel("Loading")
     }
 }
