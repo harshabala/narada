@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { activeLearnings } from "./learnings.ts";
 import { readProjectToml } from "./project.ts";
 import type { Store } from "./store.ts";
 
@@ -320,7 +321,10 @@ export function gatherBriefInputs(project: string, store: Store): BriefInputs {
     purpose,
     layout: root ? layoutOf(root, layoutNotes(docs)) : [],
     build: root ? buildOf(root, toml?.goal?.check) : [],
-    decisions: root ? decisionsOf(root) : [],
+    decisions: [
+      ...(root ? decisionsOf(root) : []),
+      ...(root ? activeLearnings(store, project, root).map((l) => `${l.text} (${l.files.join(", ")})`) : []),
+    ],
     deadEnds,
     inFlight,
     openQuestions: questions,

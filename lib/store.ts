@@ -326,6 +326,17 @@ export class Store {
         updated_ts TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS assignments_lookup ON assignments (project, to_key, state);
+      CREATE TABLE IF NOT EXISTS learnings (
+        id TEXT PRIMARY KEY,
+        project TEXT NOT NULL,
+        type TEXT NOT NULL,
+        text TEXT NOT NULL,
+        files TEXT NOT NULL,
+        file_hashes TEXT NOT NULL,
+        source TEXT NOT NULL,
+        created_ts TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS learnings_project ON learnings (project, id);
       INSERT INTO meta (key, value) VALUES ('schema_version', '${SCHEMA_VERSION}')
         ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE CAST(value AS INTEGER) < ${SCHEMA_VERSION};
     `);

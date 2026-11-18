@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { readGoal, type GoalCheckResult } from "./goal.ts";
 import { PACKET_MAX_LINES, buildPacket } from "./packet.ts";
 import { renderPendingInstructions } from "./assignments.ts";
+import { captureCommitDecisions } from "./learnings.ts";
 import { withoutProjectionHook } from "./projection.ts";
 import { PROJECT_NAME_RE } from "./security.ts";
 import { openStore, type EventRow, type Store } from "./store.ts";
@@ -580,6 +581,8 @@ export function sessionEnd(opts: SessionEndOptions = {}): SessionEndResult {
         }
       }
     }
+
+    if (startSha) captureCommitDecisions({ repo: repoPath, store, project, sinceSha: startSha });
 
     const recentSessionEvents = sessionEvents.slice(-20);
 
