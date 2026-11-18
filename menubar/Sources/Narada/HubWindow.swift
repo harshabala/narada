@@ -105,6 +105,8 @@ final class HubStore: ObservableObject {
     @Published var selectedExecutor: DispatchExecutor = .claude
     @Published var lastError: String?
     @Published var lastErrorIsAuth = false
+    @Published var isShowingSettings: Bool = false
+    @Published var selectedSettingsTab: AppSettingsTab = .general
     var tick: Date { Date() }
 
     let client: BridgeClient
@@ -170,6 +172,21 @@ final class HubStore: ObservableObject {
         }
     }
 
+    func showSettings(tab: AppSettingsTab? = nil) {
+        withAnimation(Motion.animation(.state)) {
+            isShowingSettings = true
+            if let tab {
+                selectedSettingsTab = tab
+            }
+        }
+    }
+
+    func closeSettings() {
+        withAnimation(Motion.animation(.state)) {
+            isShowingSettings = false
+        }
+    }
+
     func select(project: String, tab: HubTab? = nil) {
         let projectChanged = selectedProject != project
         UserDefaults.standard.set(project, forKey: "narada.hubSelectedProject")
@@ -177,6 +194,7 @@ final class HubStore: ObservableObject {
             UserDefaults.standard.set(tab.rawValue, forKey: "narada.hubSelectedTab")
         }
         withAnimation(Motion.animation(.state)) {
+            isShowingSettings = false
             if let tab {
                 selectedTab = tab
             }
@@ -786,12 +804,21 @@ struct HubRootView: View {
     @ObservedObject var eventStream: HubStreamBridge
 
     var body: some View {
-        HSplitView {
+        HStack(spacing: 0) {
             HubSidebar(projectStore: projectStore, hubStore: hubStore)
-                .frame(minWidth: 220, idealWidth: 250, maxWidth: 320)
+                .frame(width: 250)
                 .frame(maxHeight: .infinity)
+                .clipped()
+
+            Rectangle()
+                .fill(NaradaTheme.adaptiveHairline)
+                .frame(width: 1)
+                .frame(maxHeight: .infinity)
+                .ignoresSafeArea()
+
             HubDetail(projectStore: projectStore, hubStore: hubStore, eventStream: eventStream)
-                .frame(minWidth: 580, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
         }
         .frame(minWidth: 840, minHeight: 540)
         .background(NaradaTheme.canvas.ignoresSafeArea())
@@ -896,11 +923,13 @@ final class HubWindowController: NSWindowController, NSWindowDelegate {
 
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 920, height: 600),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         window.title = "Narada Hub"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
         window.minSize = NSSize(width: 840, height: 540)
         window.setFrameAutosaveName("NaradaHubWindow")
         window.isReleasedWhenClosed = false
@@ -928,6 +957,12 @@ final class HubWindowController: NSWindowController, NSWindowDelegate {
 
     func focus(project: String, tab: HubTab? = nil) {
         hubStore.select(project: project, tab: tab)
+    }
+
+    func showSettings(tab: AppSettingsTab? = nil) {
+        hubStore.showSettings(tab: tab)
+        showWindow(nil)
+        window?.makeKeyAndOrderFront(nil)
     }
 
     func selectTab(_ tab: HubTab) {

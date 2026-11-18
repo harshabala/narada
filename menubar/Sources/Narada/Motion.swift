@@ -3,19 +3,22 @@ import Foundation
 import SwiftUI
 
 enum MotionToken: String, CaseIterable, Equatable {
-    /// 100 ms ease-out (hover, focus, press)
+    /// Micro interactions: 100-120 ms (hover, focus, press)
     case micro
-    /// 180 ms ease-in-out (badge/status change, tab switch)
+    /// State changes: 160-180 ms (badge/status change, tab switch)
     case state
-    /// 240 ms critically damped spring (sheets, Hub open). No bounce.
+    /// Snappy feedback: 220 ms fluid bounce-free spring
+    case snappy
+    /// Panel transitions: 240-280 ms critically damped spring (sheets, Hub open)
     case panel
-    /// 750 ms opacity fade only ("new event" highlight)
+    /// Ambient pulse: 750 ms opacity fade only ("new event" highlight)
     case ambient
 
     var baseDurationSeconds: TimeInterval {
         switch self {
         case .micro: return 0.10
         case .state: return 0.18
+        case .snappy: return 0.22
         case .panel: return 0.24
         case .ambient: return 0.75
         }
@@ -71,21 +74,38 @@ enum Motion {
         return token.baseDurationSeconds * effectiveScale
     }
 
-    static func animation(_ token: MotionToken) -> Animation {
-        let s = scale
+    // MARK: - Apple-Grade Fluid Springs & Easing Curves
+
+    /// Snappy fluid spring: duration 0.22s, no bounce
+    static var snappy: Animation {
         if reduce {
-            return .linear(duration: reducedBaseDuration * s)
+            return .linear(duration: reducedBaseDuration * scale)
         }
-        switch token {
-        case .micro:
-            return .spring(response: 0.18 * s, dampingFraction: 0.88)
-        case .state:
-            return .spring(response: 0.28 * s, dampingFraction: 0.86)
-        case .panel:
-            return .spring(response: 0.34 * s, dampingFraction: 0.86)
-        case .ambient:
-            return .easeOut(duration: token.baseDurationSeconds * s)
+        return .snappy(duration: 0.22 * scale, extraBounce: 0.0)
+    }
+
+    /// Panel entrance/exit spring: response 0.28s, damping 0.86
+    static var panel: Animation {
+        if reduce {
+            return .linear(duration: reducedBaseDuration * scale)
         }
+        return .spring(response: 0.28 * scale, dampingFraction: 0.86)
+    }
+
+    /// State change animation: easeInOut 0.16s
+    static var state: Animation {
+        if reduce {
+            return .linear(duration: reducedBaseDuration * scale)
+        }
+        return .easeInOut(duration: 0.16 * scale)
+    }
+
+    /// Micro hover/press animation: easeInOut 0.12s
+    static var micro: Animation {
+        if reduce {
+            return .linear(duration: reducedBaseDuration * scale)
+        }
+        return .easeInOut(duration: 0.12 * scale)
     }
 
     /// Press-on-down. Fluid physical response, 0.18s spring.
@@ -96,12 +116,31 @@ enum Motion {
         return .spring(response: 0.18 * scale, dampingFraction: 0.82)
     }
 
+    static func animation(_ token: MotionToken) -> Animation {
+        let s = scale
+        if reduce {
+            return .linear(duration: reducedBaseDuration * s)
+        }
+        switch token {
+        case .micro:
+            return .easeInOut(duration: 0.12 * s)
+        case .state:
+            return .easeInOut(duration: 0.16 * s)
+        case .snappy:
+            return .snappy(duration: 0.22 * s, extraBounce: 0.0)
+        case .panel:
+            return .spring(response: 0.28 * s, dampingFraction: 0.86)
+        case .ambient:
+            return .easeOut(duration: token.baseDurationSeconds * s)
+        }
+    }
+
     static func transition(_ token: MotionToken) -> AnyTransition {
         if reduce {
             return .opacity
         }
         switch token {
-        case .micro, .state, .ambient:
+        case .micro, .state, .snappy, .ambient:
             return .opacity
         case .panel:
             return .opacity.combined(with: .scale(scale: panelEntranceScale))
@@ -178,5 +217,29 @@ enum LeaseCountdownFormatter {
             return ("—", .normal)
         }
         return format(remainingSeconds: until.timeIntervalSince(now))
+    }
+}
+
+// MARK: - Dynamic System Accessibility Observation
+
+@MainActor
+final class MotionAccessibilityObserver: ObservableObject {
+    static let shared = MotionAccessibilityObserver()
+    @Published var reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    @Published var increaseContrast: Bool = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    @Published var differentiateWithoutColor: Bool = NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor
+
+    init() {
+        DistributedNotificationCenter.default().addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                self?.increaseContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+                self?.differentiateWithoutColor = NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor
+            }
+        }
     }
 }

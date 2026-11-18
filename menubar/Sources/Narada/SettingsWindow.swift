@@ -79,9 +79,10 @@ struct SettingsRootView: View {
         VStack(spacing: 0) {
             // Pill-based Tab Bar at the top
             HStack(spacing: 6) {
-                ForEach(AppSettingsTab.allCases, id: \.self) { tab in
+                ForEach(Array(AppSettingsTab.allCases.enumerated()), id: \.element) { index, tab in
                     SettingsTabButton(
                         tab: tab,
+                        index: index,
                         isSelected: tabState.current == tab
                     ) {
                         withAnimation(Motion.animation(.state)) {
@@ -129,6 +130,7 @@ struct SettingsRootView: View {
 
 struct SettingsTabButton: View {
     let tab: AppSettingsTab
+    let index: Int
     let isSelected: Bool
     let action: () -> Void
     @FocusState private var isFocused: Bool
@@ -162,6 +164,8 @@ struct SettingsTabButton: View {
         .focused($isFocused)
         .focusEffectDisabled()
         .naradaFocusRing(isFocused: isFocused, cornerRadius: NaradaTheme.radiusPill)
+        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+        .help("\(tab.rawValue) (⌘\(index + 1))")
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
@@ -171,11 +175,11 @@ struct SettingsGroup<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title.uppercased())
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .tracking(1.4)
-                .foregroundStyle(NaradaTheme.muted)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(NaradaType.section)
+                .foregroundStyle(NaradaTheme.ink)
+                .accessibilityAddTraits(.isHeader)
 
             VStack(alignment: .leading, spacing: 12) {
                 content()
@@ -183,12 +187,12 @@ struct SettingsGroup<Content: View>: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous)
                     .fill(NaradaTheme.canvasCard)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(NaradaTheme.hairline, lineWidth: 1)
+                RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous)
+                    .stroke(NaradaTheme.adaptiveHairline, lineWidth: 1)
             )
         }
     }
@@ -394,12 +398,18 @@ struct CodingAgentsSettingsSection: View {
                     Spacer()
                     TextField("240", value: $maxMinutes, format: .number)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(NaradaType.monoSmall)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .frame(width: 70)
-                        .background(Capsule().fill(NaradaTheme.canvasSoft))
-                        .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
+                        .background(
+                            RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                .fill(NaradaTheme.canvasSoft)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                .stroke(NaradaTheme.adaptiveHairline, lineWidth: 1)
+                        )
                     Stepper("", value: $maxMinutes, in: 1...2880)
                         .labelsHidden()
                 }
@@ -476,52 +486,58 @@ struct StorageSettingsSection: View {
         VStack(alignment: .leading, spacing: 24) {
             SettingsGroup(title: "Storage Architecture") {
                 Text("Narada stores all state (leases, events, tasks, issues) in a local SQLite database. Markdown files are an optional export.")
-                    .font(.system(size: 12))
+                    .font(NaradaType.meta)
                     .foregroundStyle(NaradaTheme.muted)
 
                 HStack {
                     Text("Database Path")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(NaradaType.body)
                         .foregroundStyle(NaradaTheme.ink)
                     Spacer()
                     Text("~/.narada/narada.db")
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(NaradaType.monoSmall)
                         .foregroundStyle(NaradaTheme.body)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(Capsule().fill(NaradaTheme.canvasSoft))
-                        .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
+                        .background(
+                            RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                .fill(NaradaTheme.canvasSoft)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                .stroke(NaradaTheme.adaptiveHairline, lineWidth: 1)
+                        )
 
                     Button("Copy") {
                         NSPasteboard.copyText("~/.narada/narada.db")
                     }
                     .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(NaradaType.meta)
                     .foregroundStyle(NaradaTheme.accentSunset)
                 }
             }
 
             SettingsGroup(title: "Export Directory") {
                 Text("Target folder where projected markdown context notes are synchronized.")
-                    .font(.system(size: 12))
+                    .font(NaradaType.meta)
                     .foregroundStyle(NaradaTheme.muted)
 
                 Text(NaradaPaths.exportDir)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(NaradaType.monoSmall)
                     .foregroundStyle(NaradaTheme.body)
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
                             .fill(NaradaTheme.canvasSoft)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .stroke(NaradaTheme.hairline, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                            .stroke(NaradaTheme.adaptiveHairline, lineWidth: 1)
                     )
 
                 Text("Source: \(NaradaPaths.vaultSource)")
-                    .font(.system(size: 10))
+                    .font(NaradaType.monoSmall)
                     .foregroundStyle(NaradaTheme.muted)
 
                 HStack(spacing: 10) {
@@ -543,14 +559,47 @@ struct StorageSettingsSection: View {
             }
 
             SettingsGroup(title: "Projection Mode") {
-                Picker("Projection:", selection: $projectionMode) {
-                    Text("Store Mode (Default)").tag("store")
-                    Text("Off (Database only, no markdown export)").tag("off")
-                }
-                .pickerStyle(.radioGroup)
-                .font(.system(size: 13))
-                .onChange(of: projectionMode) { _, newMode in
-                    projectStore.updateProjectionMode(newMode)
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach([
+                        ("store", "Store Mode (Default)", "Projects markdown notes into your target folder on state changes."),
+                        ("off", "Off (Database Only)", "Keeps all state strictly in SQLite without markdown filesystem writes.")
+                    ], id: \.0) { mode, title, subtitle in
+                        Button {
+                            withAnimation(Motion.animation(.state)) {
+                                projectionMode = mode
+                                projectStore.updateProjectionMode(mode)
+                            }
+                        } label: {
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: projectionMode == mode ? "largecircle.fill.circle" : "circle")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(projectionMode == mode ? NaradaTheme.accentSunset : NaradaTheme.muted)
+                                    .offset(y: 1.5)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(title)
+                                        .font(NaradaType.body)
+                                        .foregroundStyle(NaradaTheme.ink)
+                                    Text(subtitle)
+                                        .font(NaradaType.meta)
+                                        .foregroundStyle(NaradaTheme.muted)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(10)
+                            .background(
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
+                                    .fill(projectionMode == mode ? Color.white.opacity(0.04) : Color.clear)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
+                                    .stroke(projectionMode == mode ? NaradaTheme.accentSunset.opacity(0.35) : Color.white.opacity(0.06), lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(projectionMode == mode ? [.isSelected] : [])
+                    }
                 }
             }
 
@@ -594,16 +643,22 @@ struct BridgeSecuritySettingsSection: View {
             SettingsGroup(title: "Local HTTP Bridge") {
                 HStack(spacing: 12) {
                     Text("Bridge Endpoint")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(NaradaType.body)
                         .foregroundStyle(NaradaTheme.ink)
 
                     Text("127.0.0.1:\(NaradaPaths.bridgePort)")
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(NaradaType.monoSmall)
                         .foregroundStyle(NaradaTheme.body)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(Capsule().fill(NaradaTheme.canvasSoft))
-                        .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
+                        .background(
+                            RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                .fill(NaradaTheme.canvasSoft)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                .stroke(NaradaTheme.adaptiveHairline, lineWidth: 1)
+                        )
 
                     Spacer()
 
@@ -612,13 +667,19 @@ struct BridgeSecuritySettingsSection: View {
                             .fill(projectStore.isBridgeRunning ? NaradaTheme.success : NaradaTheme.accentSunset)
                             .frame(width: 6, height: 6)
                         Text(projectStore.isBridgeRunning ? "Online" : "Offline")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(NaradaType.meta)
                             .foregroundStyle(NaradaTheme.body)
                     }
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
-                    .background(Capsule().fill(NaradaTheme.canvasSoft))
-                    .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
+                    .background(
+                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                            .fill(NaradaTheme.canvasSoft)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                            .stroke(NaradaTheme.adaptiveHairline, lineWidth: 1)
+                    )
                 }
 
                 HStack(spacing: 12) {
@@ -629,7 +690,7 @@ struct BridgeSecuritySettingsSection: View {
 
                     if let msg = tokenRotatedMessage {
                         Text(msg)
-                            .font(.system(size: 11, weight: .medium))
+                            .font(NaradaType.meta)
                             .foregroundStyle(NaradaTheme.success)
                             .transition(.opacity)
                     }
@@ -639,20 +700,26 @@ struct BridgeSecuritySettingsSection: View {
             SettingsGroup(title: "Security & Audit Log") {
                 HStack {
                     Text("Audit Log Path")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(NaradaType.body)
                         .foregroundStyle(NaradaTheme.ink)
                     Spacer()
                     Text("~/.narada/audit.jsonl")
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(NaradaType.monoSmall)
                         .foregroundStyle(NaradaTheme.body)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(Capsule().fill(NaradaTheme.canvasSoft))
-                        .overlay(Capsule().stroke(NaradaTheme.hairline, lineWidth: 1))
+                        .background(
+                            RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                .fill(NaradaTheme.canvasSoft)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                .stroke(NaradaTheme.adaptiveHairline, lineWidth: 1)
+                        )
                 }
 
                 Text("Records security events, tool calls, and authentication attempts with SHA-256 token fingerprints.")
-                    .font(.system(size: 11))
+                    .font(NaradaType.meta)
                     .foregroundStyle(NaradaTheme.muted)
             }
 

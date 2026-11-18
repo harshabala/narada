@@ -7,9 +7,9 @@ struct LeaseCountdownText: View {
 
     private func urgencyColor(_ tier: LeaseCountdownFormatter.UrgencyTier) -> Color {
         switch tier {
-        case .normal: return .secondary
-        case .warning: return NaradaTheme.planning
-        case .expired: return NaradaTheme.blocked
+        case .normal: return NaradaTheme.muted
+        case .warning: return NaradaTheme.accentSunset
+        case .expired: return NaradaTheme.danger
         }
     }
 
@@ -17,7 +17,7 @@ struct LeaseCountdownText: View {
         TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
             let formatted = LeaseCountdownFormatter.format(claimUntil: claimUntil, now: timeline.date)
             Text("\(prefix)\(formatted.text)")
-                .font(NaradaType.meta)
+                .font(NaradaType.monoSmall)
                 .monospacedDigit()
                 .contentTransition(.numericText())
                 .foregroundStyle(urgencyColor(formatted.urgency))
@@ -33,13 +33,12 @@ struct DispatchElapsedText: View {
             let elapsed: Double = startTime.map { timeline.date.timeIntervalSince($0) } ?? 0.0
             Text(String(format: "%.0fs", max(0.0, elapsed)))
                 .font(NaradaType.mono)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(NaradaTheme.muted)
         }
     }
 }
 
 struct ActivityTab: View {
-    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var hubStore: HubStore
     @ObservedObject var projectStore: ProjectStore
     @State private var isEditingGoal: Bool = false
@@ -60,7 +59,7 @@ struct ActivityTab: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                LazyVStack(alignment: .leading, spacing: 14) {
                     // 1. Live Streaming Activity Banner
                     if hasActiveExecutor {
                         let activityText = hubStore.dispatchCurrentActivity
@@ -91,23 +90,23 @@ struct ActivityTab: View {
                             HStack(spacing: 6) {
                                 Image(systemName: lastGoal == nil ? "target" : (passed ? "checkmark.circle.fill" : "xmark.circle.fill"))
                                     .font(NaradaType.iconChrome)
-                                    .foregroundStyle(lastGoal == nil ? Color.secondary : (passed ? NaradaTheme.success : NaradaTheme.blocked))
+                                    .foregroundStyle(lastGoal == nil ? NaradaTheme.muted : (passed ? NaradaTheme.success : NaradaTheme.danger))
 
                                 Text(lastGoal == nil ? "Goal Check: Not configured" : (passed ? "Goal Check: Passing" : "Goal Check: Failing"))
                                     .font(NaradaType.section)
-                                    .foregroundStyle(Color.primary)
+                                    .foregroundStyle(NaradaTheme.ink)
 
                                 if let exitCode = lastGoal?.payload?["exitCode"]?.intValue ?? lastGoal?.payload?["exit_code"]?.intValue {
                                     Text("(exit \(exitCode))")
-                                        .font(NaradaType.mono)
-                                        .foregroundStyle(.secondary)
+                                        .font(NaradaType.monoSmall)
+                                        .foregroundStyle(NaradaTheme.muted)
                                 }
 
                                 if let ts = lastGoal?.ts, let stamp = LeaseFormatter.parse(ts) {
                                     TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
                                         Text("· \(Int(timeline.date.timeIntervalSince(stamp).rounded()))s ago")
                                             .font(NaradaType.meta)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(NaradaTheme.muted)
                                             .monospacedDigit()
                                     }
                                 }
@@ -115,8 +114,8 @@ struct ActivityTab: View {
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background(
-                                RoundedRectangle(cornerRadius: NaradaTheme.radiusSm)
-                                    .fill(lastGoal == nil ? Color.primary.opacity(0.04) : (passed ? NaradaTheme.success.opacity(0.10) : NaradaTheme.blocked.opacity(0.10)))
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                                    .fill(lastGoal == nil ? Color.white.opacity(0.04) : (passed ? NaradaTheme.success.opacity(0.12) : NaradaTheme.danger.opacity(0.12)))
                             )
 
                             Spacer()
@@ -140,12 +139,23 @@ struct ActivityTab: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("Goal verification command (run by supervisor to verify project completeness):")
                                     .font(NaradaType.meta)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(NaradaTheme.muted)
 
                                 HStack(spacing: 8) {
                                     TextField("Command e.g. bun test or ./scripts/check.sh", text: $goalCommand)
-                                        .textFieldStyle(.roundedBorder)
+                                        .textFieldStyle(.plain)
                                         .font(NaradaType.mono)
+                                        .padding(.horizontal, 8)
+                                        .frame(height: 28)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                                .fill(NaradaTheme.canvasSoft)
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                                .stroke(NaradaTheme.hairline, lineWidth: 1)
+                                        )
+                                        .accessibilityLabel("Goal verification command")
                                         .onSubmit { submitGoalCommand() }
 
                                     Button("Save & Run") {
@@ -163,18 +173,21 @@ struct ActivityTab: View {
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                     }
                                     .frame(maxHeight: 120)
-                                    .padding(6)
-                                    .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.04)))
+                                    .padding(8)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                                            .fill(Color.white.opacity(0.04))
+                                    )
                                 }
                             }
                             .padding(10)
                             .background(
-                                RoundedRectangle(cornerRadius: NaradaTheme.radiusMd)
-                                    .fill(Color.primary.opacity(0.03))
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
+                                    .fill(NaradaTheme.canvasCard)
                             )
                             .overlay(
-                                RoundedRectangle(cornerRadius: NaradaTheme.radiusMd)
-                                    .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
+                                    .stroke(NaradaTheme.hairline, lineWidth: 1)
                             )
                             .transition(Motion.transition(.state))
                         }
@@ -182,13 +195,14 @@ struct ActivityTab: View {
                     .padding(.horizontal, 16)
                     .padding(.top, hasActiveExecutor ? 0 : 10)
 
-                    // 3. Active Task Claims with Lease Countdowns
+                    // 3. Active Claims Section with Lease Countdown Timer
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("Active Claims (\(activeClaims.count))")
-                                .font(NaradaType.chrome)
+                                .font(NaradaType.section)
                                 .monospacedDigit()
-                                .foregroundStyle(activeClaims.isEmpty ? Color.secondary : Color.primary)
+                                .foregroundStyle(activeClaims.isEmpty ? NaradaTheme.muted : NaradaTheme.ink)
+                                .accessibilityAddTraits(.isHeader)
 
                             Spacer()
 
@@ -209,8 +223,21 @@ struct ActivityTab: View {
                         if isAddingTask {
                             HStack(spacing: 8) {
                                 TextField("New task title…", text: $newTaskTitle)
-                                    .textFieldStyle(.roundedBorder)
+                                    .textFieldStyle(.plain)
+                                    .font(NaradaType.chrome)
+                                    .padding(.horizontal, 8)
+                                    .frame(height: 28)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                            .fill(NaradaTheme.canvasSoft)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                            .stroke(NaradaTheme.hairline, lineWidth: 1)
+                                    )
+                                    .accessibilityLabel("New task title")
                                     .onSubmit { submitNewTask() }
+
                                 Button("Add") { submitNewTask() }
                                     .buttonStyle(NaradaActionStyle(kind: .primary))
                                     .disabled(newTaskTitle.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -219,15 +246,26 @@ struct ActivityTab: View {
                         }
 
                         if activeClaims.isEmpty {
-                            HStack(spacing: 6) {
+                            // Tasteful empty state for Active Claims
+                            HStack(spacing: 8) {
                                 Image(systemName: "checkmark.circle")
                                     .font(NaradaType.iconChrome)
-                                    .foregroundStyle(.secondary)
-                                Text("No active claims — coding agents will acquire leases on next dispatch.")
+                                    .foregroundStyle(NaradaTheme.muted)
+                                Text("No active claims. Agents will acquire leases on the next dispatch cycle.")
                                     .font(NaradaType.meta)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(NaradaTheme.muted)
                             }
-                            .padding(.vertical, 2)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous)
+                                    .fill(NaradaTheme.canvasCard)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous)
+                                    .stroke(NaradaTheme.hairline, lineWidth: 1)
+                            )
                         } else {
                             VStack(spacing: 6) {
                                 ForEach(activeClaims) { task in
@@ -237,21 +275,31 @@ struct ActivityTab: View {
                                         } label: {
                                             Image(systemName: task.status == "done" ? "checkmark.circle.fill" : "circle")
                                                 .font(NaradaType.iconChrome)
-                                                .foregroundStyle(task.status == "done" ? NaradaTheme.success : .secondary)
+                                                .foregroundStyle(task.status == "done" ? NaradaTheme.success : NaradaTheme.muted)
+                                                .frame(width: 28, height: 28)
+                                                .contentShape(Rectangle())
                                         }
                                         .buttonStyle(.plain)
-                                        .help("Mark task complete")
+                                        .help(task.status == "done" ? "Task complete" : "Mark task complete")
+                                        .accessibilityLabel(task.status == "done" ? "Task complete" : "Mark task complete")
 
-                                        VStack(alignment: .leading, spacing: 2) {
+                                        VStack(alignment: .leading, spacing: 3) {
                                             Text(task.title)
                                                 .font(NaradaType.chrome)
+                                                .foregroundStyle(NaradaTheme.ink)
                                                 .lineLimit(1)
 
                                             HStack(spacing: 6) {
                                                 if let owner = task.claimOwner {
                                                     Text(owner)
-                                                        .font(NaradaType.meta)
-                                                        .foregroundStyle(colorScheme == .dark ? NaradaTheme.reviewInkDark : NaradaTheme.reviewInk)
+                                                        .font(NaradaType.monoSmall)
+                                                        .foregroundStyle(NaradaTheme.body)
+                                                        .padding(.horizontal, 5)
+                                                        .padding(.vertical, 1)
+                                                        .background(
+                                                            RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                                                                .fill(Color.white.opacity(0.06))
+                                                        )
                                                 }
                                                 if let until = task.claimUntil {
                                                     LeaseCountdownText(claimUntil: until, prefix: "· Lease: ")
@@ -261,15 +309,15 @@ struct ActivityTab: View {
 
                                         Spacer(minLength: 0)
                                     }
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
                                     .background(
-                                        RoundedRectangle(cornerRadius: NaradaTheme.radiusSm)
-                                            .fill(NaradaTheme.review.opacity(0.06))
+                                        RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous)
+                                            .fill(NaradaTheme.canvasCard)
                                     )
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: NaradaTheme.radiusSm)
-                                            .stroke(NaradaTheme.review.opacity(0.15), lineWidth: 0.5)
+                                        RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous)
+                                            .stroke(NaradaTheme.hairline, lineWidth: 1)
                                     )
                                 }
                             }
@@ -280,16 +328,18 @@ struct ActivityTab: View {
                     Divider()
                         .padding(.horizontal, 16)
 
-                    // 4. Chronological Event Timeline Stream
-                    VStack(alignment: .leading, spacing: 6) {
+                    // 4. Chronological Event Timeline Stream with timeline connectors
+                    VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("Event Stream")
-                                .font(NaradaType.chrome)
+                                .font(NaradaType.section)
+                                .foregroundStyle(NaradaTheme.ink)
+                                .accessibilityAddTraits(.isHeader)
                             Spacer()
                             Text("\(hubStore.events.count) events")
                                 .font(NaradaType.meta)
                                 .monospacedDigit()
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(NaradaTheme.muted)
                         }
                         .padding(.horizontal, 16)
 
@@ -303,7 +353,7 @@ struct ActivityTab: View {
                 .padding(.vertical, 6)
             }
 
-            // 5. Dispatch Bar
+            // 5. Fixed Bottom Dispatch Dock
             Divider()
             DispatchSection(hubStore: hubStore, projectStore: projectStore)
         }
@@ -327,14 +377,6 @@ struct ActivityTab: View {
             isAddingTask = false
         }
     }
-
-    private func urgencyColor(_ tier: LeaseCountdownFormatter.UrgencyTier) -> Color {
-        switch tier {
-        case .expired: return NaradaTheme.blocked
-        case .warning: return NaradaTheme.planning
-        case .normal: return .secondary
-        }
-    }
 }
 
 struct GoalTab: View {
@@ -348,7 +390,8 @@ struct GoalTab: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Project Goal")
-                    .font(NaradaType.body)
+                    .font(NaradaType.section)
+                    .foregroundStyle(NaradaTheme.ink)
                 Spacer()
                 Button {
                     withAnimation(Motion.animation(.state)) {
@@ -370,10 +413,21 @@ struct GoalTab: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Goal verification command (run by supervisor to verify project completeness):")
                         .font(NaradaType.meta)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(NaradaTheme.muted)
                     HStack(spacing: 8) {
                         TextField("Command e.g. bun test or ./scripts/check.sh", text: $goalCommand)
-                            .textFieldStyle(.roundedBorder)
+                            .textFieldStyle(.plain)
+                            .font(NaradaType.mono)
+                            .padding(.horizontal, 8)
+                            .frame(height: 28)
+                            .background(
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                    .fill(NaradaTheme.canvasSoft)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                    .stroke(NaradaTheme.hairline, lineWidth: 1)
+                            )
                         Button("Save & Run") {
                             let cmd = goalCommand.trimmingCharacters(in: .whitespaces)
                             guard !cmd.isEmpty else { return }
@@ -395,20 +449,21 @@ struct GoalTab: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         Image(systemName: passed ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .foregroundStyle(passed ? NaradaTheme.success : NaradaTheme.blocked)
+                            .foregroundStyle(passed ? NaradaTheme.success : NaradaTheme.danger)
                         Text(passed ? "Passed" : "Failed")
                             .font(NaradaType.body)
+                            .foregroundStyle(NaradaTheme.ink)
                     }
                     if let exitCode = event.payload?["exitCode"]?.intValue ?? event.payload?["exit_code"]?.intValue {
                         Text("Exit code \(exitCode)")
                             .font(NaradaType.chrome)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(NaradaTheme.muted)
                     }
                     if let until = LeaseFormatter.parse(event.ts) {
                         TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
                             Text("\(Int(timeline.date.timeIntervalSince(until).rounded()))s ago")
                                 .font(NaradaType.meta)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(NaradaTheme.muted)
                                 .monospacedDigit()
                         }
                     }
@@ -421,11 +476,14 @@ struct GoalTab: View {
                         }
                         .frame(maxHeight: 200)
                         .padding(8)
-                        .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusMd).fill(Color.primary.opacity(0.04)))
+                        .background(
+                            RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
+                                .fill(Color.white.opacity(0.04))
+                        )
                     } else {
                         Text(event.summary)
                             .font(NaradaType.chrome)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(NaradaTheme.body)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -452,8 +510,9 @@ struct ClaimsTab: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Tasks (\(hubStore.tasks.count))")
-                    .font(NaradaType.body)
+                    .font(NaradaType.section)
                     .monospacedDigit()
+                    .foregroundStyle(NaradaTheme.ink)
                 Spacer()
                 Button {
                     withAnimation(Motion.animation(.state)) {
@@ -474,7 +533,18 @@ struct ClaimsTab: View {
             if isAddingTask {
                 HStack(spacing: 8) {
                     TextField("New task title…", text: $newTaskTitle)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.plain)
+                        .font(NaradaType.chrome)
+                        .padding(.horizontal, 8)
+                        .frame(height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                .fill(NaradaTheme.canvasSoft)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                .stroke(NaradaTheme.hairline, lineWidth: 1)
+                        )
                         .onSubmit {
                             submitNewTask()
                         }
@@ -496,7 +566,7 @@ struct ClaimsTab: View {
                 }
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(hubStore.tasks) { task in
                             HStack(alignment: .center, spacing: 10) {
                                 Button {
@@ -506,7 +576,7 @@ struct ClaimsTab: View {
                                 } label: {
                                     Image(systemName: task.status == "done" ? "checkmark.circle.fill" : "circle")
                                         .font(NaradaType.iconChrome)
-                                        .foregroundStyle(task.status == "done" ? NaradaTheme.success : .secondary)
+                                        .foregroundStyle(task.status == "done" ? NaradaTheme.success : NaradaTheme.muted)
                                 }
                                 .buttonStyle(.plain)
                                 .help(task.status == "done" ? "Task completed" : "Click to mark done")
@@ -514,17 +584,17 @@ struct ClaimsTab: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(task.title)
                                         .font(NaradaType.chrome)
-                                        .strikethrough(task.status == "done", color: .secondary)
-                                        .foregroundStyle(task.status == "done" ? .secondary : Color.primary)
+                                        .strikethrough(task.status == "done", color: NaradaTheme.muted)
+                                        .foregroundStyle(task.status == "done" ? NaradaTheme.muted : NaradaTheme.ink)
                                         .lineLimit(2)
                                     HStack(spacing: 6) {
                                         Text(task.status.capitalized)
                                             .font(NaradaType.meta)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(NaradaTheme.muted)
                                         if let owner = task.claimOwner {
                                             Text("· \(owner)")
                                                 .font(NaradaType.meta)
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(NaradaTheme.muted)
                                         }
                                         if let until = task.claimUntil {
                                             LeaseCountdownText(claimUntil: until, prefix: "· ")
@@ -549,14 +619,6 @@ struct ClaimsTab: View {
         newTaskTitle = ""
         withAnimation(Motion.animation(.state)) {
             isAddingTask = false
-        }
-    }
-
-    private func urgencyColor(_ tier: LeaseCountdownFormatter.UrgencyTier) -> Color {
-        switch tier {
-        case .expired: return NaradaTheme.blocked
-        case .warning: return NaradaTheme.planning
-        case .normal: return .secondary
         }
     }
 }
@@ -593,27 +655,60 @@ struct TimelineTab: View {
 
     @ViewBuilder
     private var eventList: some View {
+        let displayed = Array(events.prefix(cap))
         LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(events.prefix(cap)) { event in
-                HStack(alignment: .top, spacing: 10) {
-                    Circle()
-                        .fill(colorFor(type: event.type))
-                        .frame(width: 6, height: 6)
-                        .padding(.top, 5)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(displayed.enumerated()), id: \.element.id) { index, event in
+                let isLast = index == displayed.count - 1
+                HStack(alignment: .top, spacing: 12) {
+                    // Timeline connector
+                    ZStack(alignment: .top) {
+                        if !isLast {
+                            Rectangle()
+                                .fill(NaradaTheme.hairline)
+                                .frame(width: 1)
+                                .padding(.top, 10)
+                        }
+
+                        Circle()
+                            .fill(colorFor(type: event.type))
+                            .frame(width: 7, height: 7)
+                            .padding(.top, 4)
+                            .background(
+                                Circle()
+                                    .stroke(NaradaTheme.canvas, lineWidth: 2)
+                                    .padding(.top, 4)
+                            )
+                            .accessibilityHidden(true)
+                    }
+                    .frame(width: 10)
+
+                    VStack(alignment: .leading, spacing: 3) {
                         Text(displaySummary(for: event))
                             .font(NaradaType.chrome)
+                            .foregroundStyle(NaradaTheme.ink)
                             .lineLimit(3)
+
                         HStack(spacing: 6) {
                             Text(cleanActor(event.actor))
-                                .font(NaradaType.meta)
-                                .foregroundStyle(.secondary)
+                                .font(NaradaType.monoSmall)
+                                .foregroundStyle(NaradaTheme.body)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(
+                                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                                        .fill(Color.white.opacity(0.06))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                                        .stroke(NaradaTheme.hairline, lineWidth: 0.5)
+                                )
+
                             Text("·")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(NaradaTheme.muted)
+
                             Text(relativeStamp(event.ts))
                                 .font(NaradaType.meta)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(NaradaTheme.muted)
                                 .monospacedDigit()
                         }
                     }
@@ -623,7 +718,7 @@ struct TimelineTab: View {
                 .padding(.vertical, 6)
                 .background(
                     highlightedEventId == event.id
-                        ? NaradaTheme.accent.opacity(0.10)
+                        ? NaradaTheme.accentSunset.opacity(0.10)
                         : Color.clear
                 )
                 .animation(Motion.animation(.ambient), value: highlightedEventId == event.id)
@@ -645,11 +740,11 @@ struct TimelineTab: View {
 
     private func colorFor(type: String) -> Color {
         switch type {
-        case "issue_opened": return NaradaTheme.blocked
+        case "issue_opened": return NaradaTheme.danger
         case "issue_closed": return NaradaTheme.success
-        case "claim", "claimed": return NaradaTheme.accent
-        case "goal_check": return NaradaTheme.review
-        default: return NaradaTheme.statusIdle
+        case "claim", "claimed": return NaradaTheme.accentSunset
+        case "goal_check": return NaradaTheme.accentDusk
+        default: return NaradaTheme.muted
         }
     }
 }
@@ -669,60 +764,101 @@ enum DispatchReadiness: Equatable {
 
 struct DispatchHistorySection: View {
     @ObservedObject var hubStore: HubStore
+    @State private var isConfirmingClear = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("RECENT DISPATCHES (LAST \(hubStore.dispatchHistory.count))")
-                    .font(NaradaType.meta)
+                    .font(NaradaType.monoSmall)
                     .monospacedDigit()
                     .tracking(0.5)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(NaradaTheme.muted)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Clear") {
-                    withAnimation(Motion.animation(.state)) {
-                        hubStore.clearHistory()
+                if isConfirmingClear {
+                    HStack(spacing: 6) {
+                        Button("Confirm Clear") {
+                            withAnimation(Motion.animation(.state)) {
+                                hubStore.clearHistory()
+                                isConfirmingClear = false
+                            }
+                        }
+                        .font(NaradaType.meta)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(NaradaTheme.danger)
+
+                        Button("Cancel") {
+                            withAnimation(Motion.animation(.state)) {
+                                isConfirmingClear = false
+                            }
+                        }
+                        .font(NaradaType.meta)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(NaradaTheme.muted)
                     }
+                } else {
+                    Button("Clear") {
+                        withAnimation(Motion.animation(.state)) {
+                            isConfirmingClear = true
+                        }
+                    }
+                    .font(NaradaType.meta)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(NaradaTheme.muted)
+                    .help("Clear recent dispatch history")
                 }
-                .font(NaradaType.meta)
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
             }
 
             ForEach(hubStore.dispatchHistory) { item in
                 HStack(spacing: 8) {
-                    Circle()
-                        .fill(item.status == "passed" ? NaradaTheme.success : (item.status == "stopped" ? Color.secondary : NaradaTheme.blocked))
-                        .frame(width: 6, height: 6)
-                        .accessibilityHidden(true)
+                    if item.status == "passed" {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(NaradaType.iconChrome)
+                            .foregroundStyle(NaradaTheme.success)
+                            .accessibilityLabel("Status: Passed")
+                    } else if item.status == "stopped" {
+                        Image(systemName: "minus.circle.fill")
+                            .font(NaradaType.iconChrome)
+                            .foregroundStyle(NaradaTheme.muted)
+                            .accessibilityLabel("Status: Stopped")
+                    } else {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(NaradaType.iconChrome)
+                            .foregroundStyle(NaradaTheme.danger)
+                            .accessibilityLabel("Status: Failed")
+                    }
                     Text(item.executor)
                         .font(NaradaType.meta)
+                        .foregroundStyle(NaradaTheme.body)
                     Text(String(format: "%.1fs", item.durationSeconds))
                         .font(NaradaType.mono)
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(NaradaTheme.muted)
                     Text(item.summary)
                         .font(NaradaType.meta)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(NaradaTheme.muted)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer()
                     Text(relativeStamp(item.startedAt))
                         .font(NaradaType.meta)
                         .monospacedDigit()
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(NaradaTheme.muted)
                 }
                 .padding(.vertical, 1)
             }
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusMd).fill(Color.primary.opacity(0.03)))
+        .background(
+            RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
+                .fill(Color.white.opacity(0.03))
+        )
         .transition(Motion.transition(.panel))
     }
 }
 
 struct DispatchSection: View {
-    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var hubStore: HubStore
     @ObservedObject var projectStore: ProjectStore
     @State private var isShowingHistory: Bool = false
@@ -777,9 +913,39 @@ struct DispatchSection: View {
         )
     }
 
+    private struct AgentStatusBadge {
+        let label: String
+        let tint: Color
+
+        var background: Color {
+            tint == NaradaTheme.muted ? Color.white.opacity(0.04) : tint.opacity(0.12)
+        }
+
+        var border: Color {
+            tint == NaradaTheme.muted ? NaradaTheme.hairline : tint.opacity(0.25)
+        }
+
+        var textColor: Color {
+            tint == NaradaTheme.success ? NaradaTheme.body : tint
+        }
+    }
+
+    private var agentStatusBadge: AgentStatusBadge {
+        guard let status = executorStatus else {
+            return AgentStatusBadge(label: "Checking…", tint: NaradaTheme.muted)
+        }
+        if !status.installed || status.authStatus == .no {
+            return AgentStatusBadge(label: "Not logged in", tint: NaradaTheme.danger)
+        }
+        if status.authStatus == .unknown {
+            return AgentStatusBadge(label: "Auth Unknown", tint: NaradaTheme.accentSunset)
+        }
+        return AgentStatusBadge(label: "Ready", tint: NaradaTheme.success)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // Main Dispatch Bar (fits on one line at minimum 840x540 window size)
+            // Main Dispatch Bar (fits on one line with fixed minimum width for task titles)
             HStack(spacing: 8) {
                 Picker("", selection: $hubStore.selectedExecutor) {
                     ForEach(DispatchExecutor.allCases) { executor in
@@ -789,81 +955,62 @@ struct DispatchSection: View {
                 .labelsHidden()
                 .frame(width: 120)
 
+                // Canonical Agent Status Pill
                 if !hubStore.isDispatching {
-                    switch readiness {
-                    case .ready:
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(NaradaTheme.success)
-                                .frame(width: 6, height: 6)
-                                .accessibilityHidden(true)
-                            Text("Auth Ready")
-                                .font(NaradaType.meta)
-                                .foregroundStyle(Color.secondary)
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.04)))
+                    let badge = agentStatusBadge
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(badge.tint)
+                            .frame(width: 6, height: 6)
+                            .accessibilityHidden(true)
+                        Text(badge.label)
+                            .font(NaradaType.meta)
+                            .foregroundStyle(badge.textColor)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3.5)
+                    .background(
+                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                            .fill(badge.background)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                            .stroke(badge.border, lineWidth: 0.5)
+                    )
 
-                    case .notReady(let reason, let fixCmd):
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(NaradaTheme.blocked)
-                                .frame(width: 6, height: 6)
-                                .accessibilityHidden(true)
-                            Text(reason)
-                                .font(NaradaType.meta)
-                                .foregroundStyle(colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk)
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(NaradaTheme.blocked.opacity(0.12)))
-
-                        if let cmd = fixCmd {
-                            Button {
-                                NSPasteboard.copyText(cmd)
-                            } label: {
-                                HStack(spacing: 3) {
-                                    Image(systemName: "doc.on.doc")
-                                        .font(NaradaType.iconChrome)
-                                    Text(cmd)
-                                        .font(NaradaType.mono)
-                                        .lineLimit(1)
-                                        .fixedSize(horizontal: true, vertical: false)
-                                }
-                                .font(NaradaType.meta)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 3)
-                                .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.06)))
+                    if case .notReady(_, let fixCmd) = readiness, let cmd = fixCmd {
+                        Button {
+                            NSPasteboard.copyText(cmd)
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: "doc.on.doc")
+                                    .font(NaradaType.iconChrome)
+                                Text(cmd)
+                                    .font(NaradaType.monoSmall)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                             }
-                            .buttonStyle(.plain)
-                            .help("Click to copy: \(cmd)")
+                            .font(NaradaType.meta)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3.5)
+                            .background(
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                                    .fill(Color.white.opacity(0.06))
+                            )
                         }
-
-                    case .unknown(let note):
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(NaradaTheme.planning)
-                                .frame(width: 6, height: 6)
-                                .accessibilityHidden(true)
-                            Text(note)
-                                .font(NaradaType.meta)
-                                .foregroundStyle(Color.secondary)
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.04)))
+                        .buttonStyle(.plain)
+                        .help("Click to copy: \(cmd)")
                     }
                 }
 
+                // Flexible width for task titles so they never push dispatch off screen
                 Text(nextTaskTitle)
                     .font(NaradaType.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(NaradaTheme.muted)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(minWidth: 60, maxWidth: .infinity, alignment: .leading)
 
                 if hubStore.isDispatching {
                     HStack(spacing: 8) {
@@ -887,7 +1034,7 @@ struct DispatchSection: View {
                             Text("Dispatch")
                         }
                         .font(NaradaType.chrome)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 14)
                         .frame(height: NaradaTheme.buttonHeight)
                     }
                     .buttonStyle(NaradaActionStyle(kind: .primary))
@@ -903,7 +1050,8 @@ struct DispatchSection: View {
                     } label: {
                         Image(systemName: isShowingHistory ? "chevron.down" : "clock.arrow.circlepath")
                             .font(NaradaType.iconChrome)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(NaradaTheme.muted)
+                            .frame(width: 24, height: 24)
                     }
                     .buttonStyle(.plain)
                     .help("Dispatch history (\(hubStore.dispatchHistory.count))")
@@ -915,10 +1063,10 @@ struct DispatchSection: View {
                 HStack(spacing: 6) {
                     Image(systemName: "waveform")
                         .font(NaradaType.iconChrome)
-                        .foregroundStyle(NaradaTheme.accent)
+                        .foregroundStyle(NaradaTheme.accentSunset)
                     Text(act)
                         .font(NaradaType.mono)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(NaradaTheme.muted)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -930,19 +1078,19 @@ struct DispatchSection: View {
                 HStack(alignment: .center, spacing: 8) {
                     Image(systemName: outcome.ok ? "checkmark.circle.fill" : (outcome.needsApproval ? "shield.fill" : "exclamationmark.triangle.fill"))
                         .font(NaradaType.iconChrome)
-                        .foregroundStyle(outcome.ok ? NaradaTheme.success : (outcome.needsApproval ? NaradaTheme.planning : NaradaTheme.blocked))
+                        .foregroundStyle(outcome.ok ? NaradaTheme.success : (outcome.needsApproval ? NaradaTheme.accentSunset : NaradaTheme.danger))
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(outcome.summary)
                             .font(NaradaType.meta)
-                            .foregroundStyle(Color.primary)
+                            .foregroundStyle(NaradaTheme.ink)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
 
                         if let fix = outcome.fixAction {
                             Text(fix)
                                 .font(NaradaType.meta)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(NaradaTheme.muted)
                         }
                     }
 
@@ -956,11 +1104,14 @@ struct DispatchSection: View {
                                 Image(systemName: "doc.on.doc")
                                     .font(NaradaType.iconChrome)
                                 Text(cmd)
-                                    .font(NaradaType.mono)
+                                    .font(NaradaType.monoSmall)
                             }
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)
-                            .background(RoundedRectangle(cornerRadius: NaradaTheme.radiusSm).fill(Color.primary.opacity(0.06)))
+                            .background(
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                                    .fill(Color.white.opacity(0.06))
+                            )
                         }
                         .buttonStyle(.plain)
                         .help("Click to copy: \(cmd)")
@@ -994,15 +1145,15 @@ struct DispatchSection: View {
                     } label: {
                         Image(systemName: "xmark")
                             .font(NaradaType.iconChrome)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(NaradaTheme.muted)
                     }
                     .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(
-                    RoundedRectangle(cornerRadius: NaradaTheme.radiusMd)
-                        .fill(outcome.ok ? NaradaTheme.success.opacity(0.08) : (outcome.needsApproval ? NaradaTheme.planning.opacity(0.08) : NaradaTheme.blocked.opacity(0.08)))
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
+                        .fill(outcome.ok ? NaradaTheme.success.opacity(0.08) : (outcome.needsApproval ? NaradaTheme.accentSunset.opacity(0.08) : NaradaTheme.danger.opacity(0.08)))
                 )
                 .transition(Motion.transition(.panel))
             }

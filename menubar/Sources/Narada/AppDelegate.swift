@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     private var termSource: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        SingleInstance.enforce()
         AppDelegate.shared = self
         store = ProjectStore()
         installTerminationTrap()

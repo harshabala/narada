@@ -11,6 +11,7 @@ struct LayerHeader: View {
             Text(title)
                 .font(.system(size: 15, weight: .semibold))
                 .tracking(-0.2)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
         }
         .padding(.horizontal, 16)
@@ -32,7 +33,7 @@ struct NewProjectSheet: View {
             KolamRule()
 
             VStack(alignment: .leading, spacing: 16) {
-                Text("Initializes a project in your local Narada store and export folder.")
+                Text("Creates a project in your local Narada store and syncs markdown notes.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -44,6 +45,7 @@ struct NewProjectSheet: View {
                     TextField("Subsume", text: $store.newProjectName)
                         .textFieldStyle(.roundedBorder)
                         .focused($isNameFocused)
+                        .accessibilityLabel("Project Name")
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Goal")
@@ -51,6 +53,7 @@ struct NewProjectSheet: View {
                         .foregroundStyle(.secondary)
                     TextField("What should the next agent ship?", text: $store.newProjectGoal)
                         .textFieldStyle(.roundedBorder)
+                        .accessibilityLabel("Project Goal")
                 }
 
                 if let error = store.lastError {
@@ -106,7 +109,7 @@ struct ArchiveConfirmLayer: View {
                 Text(project.name)
                     .font(.system(size: 14, weight: .semibold))
                     .tracking(-0.2)
-                Text("Moves this project to .archive. It leaves the hub. Restore it from that folder if you need it back.")
+                Text("Moves this project to the archive and hides it from the Hub. Events and context remain safe in the local store.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -120,7 +123,7 @@ struct ArchiveConfirmLayer: View {
                     Button("Cancel") { store.pendingArchive = nil }
                         .keyboardShortcut(.cancelAction)
                     Spacer()
-                    Button("Archive") { store.archive(project) }
+                    Button("Archive Project") { store.archive(project) }
                         .keyboardShortcut(.defaultAction)
                 }
                 .font(.system(size: 12, weight: .medium))

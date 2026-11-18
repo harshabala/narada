@@ -152,12 +152,59 @@ struct StatusBadge: View {
     let status: ProjectStatus
     var attention: Bool = false
 
-    var body: some View {
-        HStack(spacing: 5) {
+    @ViewBuilder
+    private var statusIcon: some View {
+        if NaradaTheme.isDifferentiateWithoutColor {
+            if attention {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(status.color)
+                    .accessibilityHidden(true)
+            } else {
+                switch status {
+                case .blocked:
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(status.color)
+                        .accessibilityHidden(true)
+                case .needsReview:
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(status.color)
+                        .accessibilityHidden(true)
+                case .inProgress:
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(status.color)
+                        .accessibilityHidden(true)
+                case .completed:
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(status.color)
+                        .accessibilityHidden(true)
+                case .planning:
+                    Image(systemName: "circle.dashed")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(status.color)
+                        .accessibilityHidden(true)
+                case .unknown:
+                    Circle()
+                        .fill(status.color)
+                        .frame(width: 6, height: 6)
+                        .accessibilityHidden(true)
+                }
+            }
+        } else {
             Circle()
                 .fill(status.color)
                 .frame(width: attention ? 7 : 6, height: attention ? 7 : 6)
                 .accessibilityHidden(true)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            statusIcon
             Text(status.label)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(NaradaTheme.ink)
@@ -172,7 +219,7 @@ struct StatusBadge: View {
         .overlay(
             NaradaChromeShape(hubChrome: hubChrome)
                 .stroke(
-                    attention ? NaradaTheme.accentSunset.opacity(0.4) : NaradaTheme.hairline,
+                    attention ? NaradaTheme.accentSunset.opacity(0.4) : NaradaTheme.adaptiveHairline,
                     lineWidth: 1
                 )
         )
@@ -232,22 +279,17 @@ struct MetricChip: View {
     }
 }
 
-struct FilterPillStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        let pressed = configuration.isPressed
-        configuration.label
-            .scaleEffect(pressed ? 0.97 : 1.0)
-            .animation(Motion.press, value: pressed)
-    }
-}
+typealias FilterPillStyle = TactileButtonStyle
 
 struct TactileButtonStyle: ButtonStyle {
     var scale: CGFloat = 0.97
 
     func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
         configuration.label
-            .scaleEffect(configuration.isPressed ? scale : 1.0)
-            .animation(Motion.press, value: configuration.isPressed)
+            .scaleEffect(pressed ? scale : 1.0)
+            .opacity(pressed ? 0.88 : 1.0)
+            .animation(Motion.press, value: pressed)
     }
 }
 
@@ -338,24 +380,15 @@ struct ActionButton: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let systemName = systemName, !systemName.isEmpty {
-                    Group {
-                        if !Motion.reduce {
-                            Image(systemName: systemName)
-                                .font(.system(size: 11, weight: .semibold))
-                                .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
-                                .offset(y: -0.5)
-                                .contentTransition(.symbolEffect(.replace))
-                                .animation(Motion.animation(.micro), value: systemName)
-                        } else {
-                            Image(systemName: systemName)
-                                .font(.system(size: 11, weight: .semibold))
-                                .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
-                                .offset(y: -0.5)
-                        }
-                    }
+                    Image(systemName: systemName)
+                        .font(NaradaType.iconChrome)
+                        .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
+                        .offset(y: -0.5)
+                        .contentTransition(Motion.reduce ? .identity : .symbolEffect(.replace))
+                        .animation(Motion.animation(.micro), value: systemName)
                 }
                 Text(title)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(NaradaType.chrome)
             }
             .padding(.horizontal, 12)
             .frame(height: NaradaTheme.buttonHeight)
@@ -387,7 +420,7 @@ struct NaradaActionStyle: ButtonStyle {
                     .stroke(strokeColor(pressed: pressed), lineWidth: 1)
             )
             .scaleEffect((pressed && isEnabled) ? 0.97 : 1.0)
-            .opacity(!isEnabled ? 0.45 : 1.0)
+            .opacity((pressed && isEnabled) ? 0.88 : (!isEnabled ? 0.45 : 1.0))
             .animation(Motion.press, value: pressed)
             .animation(Motion.animation(.micro), value: isFocused)
             .animation(Motion.animation(.micro), value: isEnabled)
@@ -497,12 +530,13 @@ struct BreathingStatusDot: View {
     let color: Color
     let isLive: Bool
     @State private var dimmed = false
+    @ObservedObject private var a11y = MotionAccessibilityObserver.shared
 
     var body: some View {
         Circle()
             .fill(color)
             .frame(width: 6, height: 6)
-            .opacity(isLive && !Motion.reduce && dimmed ? 0.45 : 1.0)
+            .opacity(isLive && !a11y.reduceMotion && dimmed ? 0.45 : 1.0)
             .onAppear { startIfNeeded(isLive) }
             .onChange(of: isLive) { _, newValue in
                 if newValue {
@@ -511,16 +545,38 @@ struct BreathingStatusDot: View {
                     dimmed = false
                 }
             }
+            .onChange(of: a11y.reduceMotion) { _, reduce in
+                if reduce {
+                    dimmed = false
+                } else if isLive {
+                    startIfNeeded(true)
+                }
+            }
     }
 
     private func startIfNeeded(_ live: Bool) {
-        guard live, !Motion.reduce else {
+        guard live, !a11y.reduceMotion else {
             dimmed = false
             return
         }
         withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) {
             dimmed = true
         }
+    }
+}
+
+// MARK: - Screen Reader Accessibility Announcer
+
+enum AccessibilityAnnouncer {
+    static func announce(_ message: String) {
+        NSAccessibility.post(
+            element: NSApp as Any,
+            notification: .announcementRequested,
+            userInfo: [
+                .announcement: message,
+                .priority: NSAccessibilityPriorityLevel.high.rawValue
+            ]
+        )
     }
 }
 

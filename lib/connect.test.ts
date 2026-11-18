@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import {
   connectAgents,
+  defaultWhich,
   formatConnectReport,
   formatStatusTable,
   getConnectStatus,
@@ -392,5 +393,26 @@ describe("narada connect", () => {
     const parsedJson = JSON.parse(cliRun.stdout.toString("utf-8"));
     expect(parsedJson.last_mcp_call).toBe("2026-09-30T07:25:00.000Z");
     expect(parsedJson.agents.find((a: any) => a.agent === "claude").last_mcp_call).toBe("2026-09-30T07:25:00.000Z");
+  });
+});
+
+// Regression: the menubar app runs the CLI with launchd's bare PATH
+// (/usr/bin:/bin:/usr/sbin:/sbin), so `connect --status` reported every agent
+// as not installed. Lookup must also search the standard per-user bin dirs.
+describe("defaultWhich fallback dirs", () => {
+  test("finds an agent in ~/.local/bin when PATH is launchd's bare PATH", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "narada-which-"));
+    const bin = path.join(home, ".local", "bin");
+    fs.mkdirSync(bin, { recursive: true });
+    const claude = path.join(bin, "claude");
+    fs.writeFileSync(claude, "#!/bin/sh\n");
+    fs.chmodSync(claude, 0o755);
+    try {
+      const which = defaultWhich({ HOME: home, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" });
+      expect(which("claude")).toBe(claude);
+      expect(which("definitely-not-an-agent-xyz")).toBeNull();
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
   });
 });

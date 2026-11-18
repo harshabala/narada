@@ -2,7 +2,6 @@ import AppKit
 import SwiftUI
 
 struct DiffPreviewView: View {
-    @Environment(\.colorScheme) private var colorScheme
     let diff: String
     @State private var isExpanded: Bool
 
@@ -30,7 +29,7 @@ struct DiffPreviewView: View {
                         .monospacedDigit()
                     Spacer()
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(NaradaTheme.muted)
             }
             .buttonStyle(.plain)
 
@@ -40,16 +39,13 @@ struct DiffPreviewView: View {
                         ForEach(Array(lines.prefix(100).enumerated()), id: \.offset) { _, line in
                             let (lineColor, bgColor): (Color, Color) = {
                                 if line.hasPrefix("+") && !line.hasPrefix("+++") {
-                                    let ink = colorScheme == .dark ? NaradaTheme.successInkDark : NaradaTheme.successInk
-                                    return (ink, NaradaTheme.success.opacity(0.12))
+                                    return (NaradaTheme.success, NaradaTheme.success.opacity(0.12))
                                 } else if line.hasPrefix("-") && !line.hasPrefix("---") {
-                                    let ink = colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk
-                                    return (ink, NaradaTheme.blocked.opacity(0.12))
+                                    return (NaradaTheme.danger, NaradaTheme.danger.opacity(0.12))
                                 } else if line.hasPrefix("@@") {
-                                    let ink = colorScheme == .dark ? NaradaTheme.reviewInkDark : NaradaTheme.reviewInk
-                                    return (ink, NaradaTheme.review.opacity(0.10))
+                                    return (NaradaTheme.accentDusk, NaradaTheme.accentDusk.opacity(0.10))
                                 }
-                                return (Color.secondary, Color.clear)
+                                return (NaradaTheme.muted, Color.clear)
                             }()
                             Text(line.isEmpty ? " " : line)
                                 .font(NaradaType.mono)
@@ -62,7 +58,7 @@ struct DiffPreviewView: View {
                         if totalCount > 100 {
                             Text("… \(totalCount - 100) more lines collapsed")
                                 .font(NaradaType.mono)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(NaradaTheme.muted)
                                 .padding(.horizontal, 4)
                                 .padding(.top, 4)
                         }
@@ -71,41 +67,55 @@ struct DiffPreviewView: View {
                 }
                 .frame(maxHeight: 180)
                 .background(
-                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm)
-                        .fill(Color.primary.opacity(0.04))
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                        .fill(NaradaTheme.canvasSoft)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm)
-                        .stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                        .stroke(NaradaTheme.hairline, lineWidth: 1)
                 )
             }
         }
     }
 }
 
+enum ApprovalActionConfirmation {
+    case approve
+    case deny
+}
+
 struct ApprovalCard: View {
-    @Environment(\.colorScheme) private var colorScheme
     let approval: ApprovalDTO
     @ObservedObject var hubStore: HubStore
+    @State private var confirmation: ApprovalActionConfirmation? = nil
+    @State private var isSubmitting: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(approval.summary)
                         .font(NaradaType.body)
-                        .foregroundStyle(Color.primary)
+                        .foregroundStyle(NaradaTheme.ink)
+
                     HStack(spacing: 6) {
                         Text(approval.agent)
-                            .font(NaradaType.meta)
-                            .foregroundStyle(colorScheme == .dark ? NaradaTheme.accentInkDark : NaradaTheme.accentInk)
+                            .font(NaradaType.monoSmall)
+                            .foregroundStyle(NaradaTheme.body)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(
+                                RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
+                                    .fill(Color.white.opacity(0.06))
+                            )
+
                         if let expires = approval.expiresAt {
                             TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
                                 let countdown = LeaseFormatter.countdown(claimUntil: expires, now: timeline.date)
                                 Text("· expires in \(countdown)")
                                     .font(NaradaType.meta)
                                     .monospacedDigit()
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(NaradaTheme.muted)
                             }
                         }
                     }
@@ -113,21 +123,73 @@ struct ApprovalCard: View {
 
                 Spacer(minLength: 8)
 
-                HStack(spacing: 8) {
-                    ActionButton(
-                        title: "Approve",
-                        systemName: "checkmark.shield",
-                        kind: .primary
-                    ) {
-                        hubStore.resolveApproval(id: approval.id, approve: true)
+                // Actions area with confirmation state & in-flight spinner
+                if isSubmitting {
+                    HStack(spacing: 6) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Resolving…")
+                            .font(NaradaType.meta)
+                            .foregroundStyle(NaradaTheme.muted)
                     }
+                    .frame(height: 28)
+                } else if let confirm = confirmation {
+                    HStack(spacing: 6) {
+                        Button("Cancel") {
+                            withAnimation(Motion.animation(.state)) {
+                                confirmation = nil
+                            }
+                        }
+                        .buttonStyle(NaradaActionStyle(kind: .ghost))
 
-                    ActionButton(
-                        title: "Deny",
-                        systemName: "xmark.shield",
-                        kind: .secondary
-                    ) {
-                        hubStore.resolveApproval(id: approval.id, approve: false)
+                        if confirm == .approve {
+                            Button("Confirm Approve") {
+                                executeResolution(approve: true)
+                            }
+                            .buttonStyle(NaradaActionStyle(kind: .primary))
+                        } else {
+                            Button("Confirm Deny") {
+                                executeResolution(approve: false)
+                            }
+                            .buttonStyle(NaradaActionStyle(kind: .destructive))
+                        }
+                    }
+                    .transition(Motion.transition(.state))
+                } else {
+                    HStack(spacing: 8) {
+                        Button {
+                            withAnimation(Motion.animation(.state)) {
+                                confirmation = .approve
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "checkmark.shield")
+                                    .font(NaradaType.iconChrome)
+                                Text("Approve")
+                                    .font(NaradaType.chrome)
+                            }
+                            .padding(.horizontal, 10)
+                            .frame(height: 28)
+                        }
+                        .buttonStyle(NaradaActionStyle(kind: .primary))
+                        .help("Approve request (requires confirmation)")
+
+                        Button {
+                            withAnimation(Motion.animation(.state)) {
+                                confirmation = .deny
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "xmark.shield")
+                                    .font(NaradaType.iconChrome)
+                                Text("Deny")
+                                    .font(NaradaType.chrome)
+                            }
+                            .padding(.horizontal, 10)
+                            .frame(height: 28)
+                        }
+                        .buttonStyle(NaradaActionStyle(kind: .secondary))
+                        .help("Deny request (requires confirmation)")
                     }
                 }
             }
@@ -138,14 +200,30 @@ struct ApprovalCard: View {
         }
         .padding(12)
         .background(
-            RoundedRectangle(cornerRadius: NaradaTheme.radiusMd)
-                .fill(Color.primary.opacity(0.03))
+            RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous)
+                .fill(NaradaTheme.canvasCard)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: NaradaTheme.radiusMd)
-                .stroke(NaradaTheme.accent.opacity(0.25), lineWidth: 1)
+            RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous)
+                .stroke(NaradaTheme.hairline, lineWidth: 1)
         )
         .padding(.horizontal, 16)
+    }
+
+    private func executeResolution(approve: Bool) {
+        withAnimation(Motion.animation(.state)) {
+            isSubmitting = true
+        }
+        Task {
+            hubStore.resolveApproval(id: approval.id, approve: approve)
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            await MainActor.run {
+                withAnimation(Motion.animation(.state)) {
+                    isSubmitting = false
+                    confirmation = nil
+                }
+            }
+        }
     }
 }
 
@@ -185,10 +263,47 @@ struct IssueRow: View {
 
     private func color(for severity: String) -> Color {
         switch severity {
-        case "error": return NaradaTheme.blocked
-        case "warn": return NaradaTheme.planning
-        default: return NaradaTheme.statusIdle
+        case "error": return NaradaTheme.danger
+        case "warn": return NaradaTheme.accentSunset
+        default: return NaradaTheme.muted
         }
+    }
+}
+
+struct AttentionAllClearView: View {
+    let lastActivity: String?
+    let onViewActivity: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(NaradaType.iconChrome)
+                    .foregroundStyle(NaradaTheme.success)
+
+                Text(lastActivity != nil ? "All clear. Last activity \(lastActivity!)." : "All clear.")
+                    .font(NaradaType.body)
+                    .foregroundStyle(NaradaTheme.muted)
+            }
+
+            Button {
+                onViewActivity()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "waveform.path.ecg")
+                        .font(NaradaType.iconChrome)
+                    Text("View Activity")
+                        .font(NaradaType.chrome)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+            }
+            .buttonStyle(NaradaActionStyle(kind: .secondary))
+            .padding(.top, 2)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .transition(Motion.transition(.state))
     }
 }
 
@@ -213,12 +328,12 @@ struct AttentionTab: View {
 
         if pending.isEmpty && actionable.isEmpty {
             VStack(spacing: 0) {
-                StateView(state: .allClear(lastActivity: lastActivityText), onPrimaryAction: {
+                AttentionAllClearView(lastActivity: lastActivityText) {
                     withAnimation(Motion.animation(.state)) {
                         hubStore.selectedTab = .activity
                     }
-                })
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
                 if !info.isEmpty {
                     DisclosureGroup(isExpanded: $showInfoIssues) {
@@ -249,6 +364,7 @@ struct AttentionTab: View {
                             Text("Approvals")
                                 .font(NaradaType.section)
                                 .foregroundStyle(NaradaTheme.muted)
+                                .accessibilityAddTraits(.isHeader)
                                 .padding(.horizontal, 16)
 
                             ForEach(pending) { approval in
@@ -268,6 +384,7 @@ struct AttentionTab: View {
                             Text("Issues")
                                 .font(NaradaType.section)
                                 .foregroundStyle(NaradaTheme.muted)
+                                .accessibilityAddTraits(.isHeader)
                                 .padding(.horizontal, 16)
 
                             ForEach(actionable) { issue in
@@ -310,34 +427,54 @@ struct IssuesTab: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(issues) { issue in
                         HStack(alignment: .top, spacing: 10) {
-                            Circle()
-                                .fill(color(for: issue.severity))
-                                .frame(width: 6, height: 6)
-                                .padding(.top, 5)
-                                .accessibilityHidden(true)
+                            severityIcon(for: issue.severity)
+                                .padding(.top, 3)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(issue.title)
                                     .font(NaradaType.body)
+                                    .foregroundStyle(NaradaTheme.ink)
                                     .lineLimit(2)
                                 Text("\(issue.severity.capitalized) · \(issue.status.capitalized)")
                                     .font(NaradaType.meta)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(NaradaTheme.muted)
                             }
                             Spacer(minLength: 0)
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 6)
+                        .accessibilityElement(children: .combine)
                     }
                 }
             }
         }
     }
 
+    @ViewBuilder
+    private func severityIcon(for severity: String) -> some View {
+        switch severity {
+        case "error":
+            Image(systemName: "exclamationmark.circle.fill")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(NaradaTheme.danger)
+                .accessibilityLabel("Severity: Error")
+        case "warn":
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(NaradaTheme.accentSunset)
+                .accessibilityLabel("Severity: Warning")
+        default:
+            Image(systemName: "info.circle.fill")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(NaradaTheme.muted)
+                .accessibilityLabel("Severity: Info")
+        }
+    }
+
     private func color(for severity: String) -> Color {
         switch severity {
-        case "error": return NaradaTheme.blocked
-        case "warn": return NaradaTheme.planning
-        default: return NaradaTheme.statusIdle
+        case "error": return NaradaTheme.danger
+        case "warn": return NaradaTheme.accentSunset
+        default: return NaradaTheme.muted
         }
     }
 }
@@ -357,51 +494,16 @@ struct ApprovalsTab: View {
 
     var body: some View {
         if hubStore.approvals.isEmpty {
-            StateView(state: .allClear(lastActivity: lastActivityText), onPrimaryAction: {
+            AttentionAllClearView(lastActivity: lastActivityText) {
                 withAnimation(Motion.animation(.state)) {
                     hubStore.selectedTab = .activity
                 }
-            })
+            }
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
                     ForEach(hubStore.approvals) { approval in
-                        HStack(alignment: .center, spacing: 12) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(approval.summary)
-                                    .font(NaradaType.body)
-                                HStack(spacing: 6) {
-                                    Text(approval.agent)
-                                        .font(NaradaType.meta)
-                                        .foregroundStyle(.secondary)
-                                    if let expires = approval.expiresAt {
-                                        TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
-                                            Text("· expires \(LeaseFormatter.countdown(claimUntil: expires, now: timeline.date))")
-                                                .font(NaradaType.meta)
-                                                .monospacedDigit()
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                }
-                            }
-                            Spacer(minLength: 8)
-                            ActionButton(
-                                title: "Approve",
-                                systemName: "checkmark.shield",
-                                kind: .primary
-                            ) {
-                                hubStore.resolveApproval(id: approval.id, approve: true)
-                            }
-                            ActionButton(
-                                title: "Deny",
-                                systemName: "xmark.shield",
-                                kind: .secondary
-                            ) {
-                                hubStore.resolveApproval(id: approval.id, approve: false)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                        ApprovalCard(approval: approval, hubStore: hubStore)
                     }
                 }
                 .padding(.vertical, 8)

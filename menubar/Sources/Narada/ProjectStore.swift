@@ -858,15 +858,24 @@ final class ProjectStore: ObservableObject {
     }
 
     func openSettings(tab: AppSettingsTab? = nil) {
-        if settingsWindowController == nil {
-            settingsWindowController = SettingsWindowController(projectStore: self)
+        // Close detached floating settings window if it exists
+        if let detached = settingsWindowController?.window, detached.isVisible {
+            detached.close()
         }
-        if let tab {
-            settingsWindowController?.selectTab(tab)
+
+        // If Hub is already visible, focus it and reveal the integrated Settings pane
+        if let hub = hubWindowController, hub.window?.isVisible == true {
+            hub.showSettings(tab: tab)
+            AppDelegate.shared?.updateActivationPolicy(hubWindowOpen: true)
+            hub.showWindow(nil)
+            hub.window?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
         }
-        AppDelegate.shared?.updateActivationPolicy(hubWindowOpen: true)
-        settingsWindowController?.showWindow(nil)
-        settingsWindowController?.window?.makeKeyAndOrderFront(nil)
+
+        // Otherwise open Hub directly on the integrated Settings view
+        openHub()
+        hubWindowController?.showSettings(tab: tab)
     }
 
     func updateExportFolder(_ newPath: String) {

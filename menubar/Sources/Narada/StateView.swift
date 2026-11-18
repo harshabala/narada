@@ -70,43 +70,43 @@ enum NaradaEmptyState: Equatable {
         case .firstRunNoProjects:
             return "Narada gives all your coding agents one shared memory of each project, so a new session starts from a short brief instead of re-reading everything."
         case .noProjectsMatchFilter:
-            return "Nothing in this list."
+            return "No projects match this filter. Try adjusting your search query."
         case .noActiveProjects:
-            return "No projects are in progress."
+            return "No projects in progress. Select a project from the sidebar to get started."
         case .noCompletedProjects:
-            return "No completed projects yet."
+            return "No completed projects yet. Every milestone starts with a first commit."
         case .allClear(let lastActivity):
             if let lastActivity, !lastActivity.isEmpty {
-                return "All clear — nothing needs your attention. Last activity \(lastActivity)."
+                return "All clear. No open issues or pending approvals. Last activity \(lastActivity)."
             }
-            return "All clear — nothing needs your attention right now."
+            return "All clear. Enjoy the quiet before the next dispatch cycle."
         case .projectNoEvents:
-            return "No events recorded for this project yet."
+            return "No events recorded yet. When agents start working, their trail will appear here."
         case .noTasks(let hasGoal):
             if hasGoal {
-                return "No tasks yet. The supervisor will create the first task."
+                return "No tasks queued. The supervisor will plan the next task on dispatch."
             }
-            return "No tasks queued for this project yet."
+            return "No tasks queued. Add a task to start tracking work."
         case .noIssues:
-            return "No open issues reported for this project."
+            return "No open issues. Everything is quiet — or nobody has run the tests yet."
         case .noAuditEntries:
-            return "No agent tool calls recorded for this project yet."
+            return "No tool calls recorded. Agents haven't run any tools on this project yet."
         case .noGoalCheckSet:
-            return "No goal check has run yet. Add a [goal] check command in .narada/project.toml."
+            return "No goal check configured. Add a test command in .narada/project.toml to verify builds automatically."
         case .bridgeDown:
-            return "The local Narada bridge is offline."
+            return "Bridge is offline. The local daemon isn't running. Click Start bridge to connect."
         case .bridgeAuthFailed:
-            return "The bridge is running, but token authentication failed."
+            return "Authentication failed. The bridge token is invalid or expired. Click Re-sync token to refresh."
         case .storeIntegrityFailed:
-            return "The local SQLite store failed its integrity check. A backup will be kept before rebuilding."
+            return "Database error. The SQLite store failed its integrity check. Click Rebuild from events to restore state."
         case .exportDirMissing:
-            return "The configured export folder is missing or not writable."
+            return "Export folder not found. The target directory is missing or not writable. Select a new folder in Settings."
         case .notificationsDenied:
-            return "macOS notifications are disabled for Narada."
+            return "Notifications blocked. macOS is muting alert banners. Open System Settings to allow Narada notifications."
         case .executorNotReady(let commandHint):
-            return "Executor CLI is missing or not signed in. Run `\(commandHint)` in your terminal."
+            return "Agent not ready. The CLI is missing or not logged in. Run `\(commandHint)` in your terminal."
         case .loadingSkeleton:
-            return "Loading project state from the local store…"
+            return "Fetching project state from local store…"
         }
     }
 
@@ -190,6 +190,7 @@ enum NaradaEmptyState: Equatable {
 struct StateView: View {
     @Environment(\.colorScheme) private var colorScheme
     let state: NaradaEmptyState
+    var actionTitle: String? = nil
     var onPrimaryAction: (() -> Void)? = nil
     var onStepAction: ((String) -> Void)? = nil
 
@@ -214,7 +215,7 @@ struct StateView: View {
                             .foregroundStyle(symbolColor)
                         Text(state.sentence)
                             .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(NaradaTheme.body)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
@@ -224,10 +225,10 @@ struct StateView: View {
                                 HStack(spacing: 8) {
                                     Image(systemName: step.completed ? "checkmark.circle.fill" : "circle")
                                         .font(.system(size: 12))
-                                        .foregroundStyle(step.completed ? NaradaTheme.success : Color.secondary)
+                                        .foregroundStyle(step.completed ? NaradaTheme.success : NaradaTheme.muted)
                                     Text(step.title)
                                         .font(.system(size: 12, weight: step.completed ? .regular : .medium))
-                                        .foregroundStyle(step.completed ? .secondary : .primary)
+                                        .foregroundStyle(step.completed ? NaradaTheme.muted : NaradaTheme.ink)
                                     Spacer(minLength: 8)
                                     if !step.completed {
                                         Button(action: {
@@ -238,9 +239,9 @@ struct StateView: View {
                                             }
                                         }) {
                                             Text(step.actionTitle)
-                                                .font(.system(size: 11, weight: .medium))
-                                                .padding(.horizontal, 12)
-                                                .padding(.vertical, 5)
+                                                .font(NaradaType.chrome)
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 4)
                                         }
                                         .buttonStyle(NaradaActionStyle(kind: .secondary))
                                     }
@@ -248,9 +249,9 @@ struct StateView: View {
                             }
                         }
                         .padding(.top, 4)
-                    } else if let actionTitle = state.primaryActionTitle, let onPrimaryAction {
+                    } else if let title = actionTitle ?? state.primaryActionTitle, let onPrimaryAction {
                         ActionButton(
-                            title: actionTitle,
+                            title: title,
                             systemName: state.symbol,
                             kind: .secondary,
                             action: onPrimaryAction
@@ -270,42 +271,48 @@ struct SkeletonRowsView: View {
     var rowCount: Int = 3
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             ForEach(0..<rowCount, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 8) {
                     // Eyebrow bone
-                    RoundedRectangle(cornerRadius: 3)
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
                         .fill(NaradaTheme.canvasSoft)
                         .frame(width: 80, height: 8)
                         .shimmer()
                     // Title bone
-                    RoundedRectangle(cornerRadius: 4)
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
                         .fill(NaradaTheme.canvasSoft)
                         .frame(maxWidth: .infinity)
                         .frame(height: 14)
                         .shimmer()
                     // Subtitle bone
-                    RoundedRectangle(cornerRadius: 4)
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
                         .fill(NaradaTheme.canvasSoft)
                         .frame(width: 200, height: 11)
                         .shimmer()
                     // Button row bones
                     HStack(spacing: 8) {
-                        Capsule().fill(NaradaTheme.canvasSoft).frame(width: 90, height: 26).shimmer()
-                        Capsule().fill(NaradaTheme.canvasSoft).frame(width: 110, height: 26).shimmer()
+                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                            .fill(NaradaTheme.canvasSoft)
+                            .frame(width: 90, height: NaradaTheme.buttonHeight)
+                            .shimmer()
+                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
+                            .fill(NaradaTheme.canvasSoft)
+                            .frame(width: 110, height: NaradaTheme.buttonHeight)
+                            .shimmer()
                     }
                 }
-                .padding(14)
+                .padding(12)
                 .background(NaradaTheme.canvasCard)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10)
+                    RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous)
                         .stroke(NaradaTheme.hairline, lineWidth: 1)
                 )
             }
         }
         .padding(.horizontal, 12)
-        .padding(.top, 16)
+        .padding(.vertical, 8)
         .accessibilityLabel("Loading")
     }
 }
