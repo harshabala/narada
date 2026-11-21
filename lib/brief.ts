@@ -316,16 +316,25 @@ export function gatherBriefInputs(project: string, store: Store): BriefInputs {
   const handoff = store.db.query("SELECT actor, summary FROM events WHERE project = ? AND type = 'handoff' ORDER BY id DESC LIMIT 1").get(project) as { actor: string; summary: string } | null;
   if (handoff) inFlight.push(`last handoff (${handoff.actor}): ${handoff.summary}`);
 
+  const learned = root ? activeLearnings(store, project, root) : [];
+  const cited = (text: string, files: string[]) => `${text} (${files.join(", ")})`;
   return {
     project,
     purpose,
-    layout: root ? layoutOf(root, layoutNotes(docs)) : [],
+    layout: [
+      ...(root ? layoutOf(root, layoutNotes(docs)) : []),
+      ...learned.filter((l) => l.type === "module_map").map((l) => l.text),
+    ],
     build: root ? buildOf(root, toml?.goal?.check) : [],
     decisions: [
       ...(root ? decisionsOf(root) : []),
-      ...(root ? activeLearnings(store, project, root).map((l) => `${l.text} (${l.files.join(", ")})`) : []),
+      ...learned.filter((l) => l.type === "decision").map((l) => cited(l.text, l.files)),
     ],
-    deadEnds,
+    deadEnds: [
+      ...deadEnds,
+      ...learned.filter((l) => l.type === "dead_end").map((l) => cited(l.text, l.files)),
+      ...learned.filter((l) => l.type === "gotcha").map((l) => cited(`Gotcha: ${l.text}`, l.files)),
+    ],
     inFlight,
     openQuestions: questions,
   };

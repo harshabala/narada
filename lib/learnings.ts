@@ -1,6 +1,7 @@
-// Session write-back. A learning is recorded only from an explicit "Decision:" line
-// in a commit the session already made. Commit subjects and transcript prose are
-// not decisions: those formats were checked and have no decision field.
+// Session write-back. A learning is recorded from an explicit labeled line in a
+// commit the session already made (Decision, Dead end, Gotcha), plus the
+// directories that commit wrote. Commit subjects and transcript prose are not
+// learnings: those formats were checked and have no learning field.
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
@@ -12,7 +13,7 @@ const LINE_MAX = 240;
 export interface Learning {
   id: string;
   project: string;
-  type: "decision";
+  type: "decision" | "dead_end" | "gotcha" | "module_map";
   text: string;
   files: string[];
   source: string;
@@ -45,14 +46,32 @@ function fileHash(repo: string, rel: string): string | null {
   }
 }
 
-/** Decision lines only. A subject, even one that says "decision", is not one. */
-export function decisionLines(commitBody: string): string[] {
-  const out: string[] = [];
+const LABELS: Record<string, Learning["type"]> = {
+  Decision: "decision",
+  "Dead end": "dead_end",
+  Gotcha: "gotcha",
+};
+
+/** Explicit labeled lines only. A subject is not one of these. */
+export function labeledLines(commitBody: string): { type: Learning["type"]; text: string }[] {
+  const out: { type: Learning["type"]; text: string }[] = [];
   for (const line of commitBody.split("\n")) {
-    const m = /^Decision:\s+(\S.*)$/.exec(line.trim());
-    if (m) out.push(oneLine(m[1]!));
+    const m = /^(Decision|Dead end|Gotcha):\s+(\S.*)$/.exec(line.trim());
+    if (!m) continue;
+    const type = LABELS[m[1]!];
+    if (type) out.push({ type, text: oneLine(m[2]!) });
   }
   return out;
+}
+
+/** Decision lines only. A subject, even one that says "decision", is not one. */
+export function decisionLines(commitBody: string): string[] {
+  return labeledLines(commitBody).filter((l) => l.type === "decision").map((l) => l.text);
+}
+
+function wroteDirs(files: string[]): string {
+  const dirs = [...new Set(files.map((rel) => (rel.includes("/") ? `${rel.split("/")[0]}/` : rel)))].sort();
+  return `Wrote ${dirs.join(", ")}.`;
 }
 
 export function captureCommitDecisions(opts: { repo: string; store: Store; project: string; sinceSha: string }): number {
@@ -62,8 +81,6 @@ export function captureCommitDecisions(opts: { repo: string; store: Store; proje
   let n = 0;
   for (const sha of shas.split("\n").map((s) => s.trim()).filter(Boolean)) {
     const body = git(opts.repo, ["show", "-s", "--format=%B", sha]) ?? "";
-    const lines = decisionLines(body);
-    if (lines.length === 0) continue;
     const names = git(opts.repo, ["show", "--name-only", "--format=", sha]) ?? "";
     const files = names.split("\n").map((s) => s.trim()).filter(Boolean).sort();
     const hashes: Record<string, string> = {};
@@ -73,13 +90,17 @@ export function captureCommitDecisions(opts: { repo: string; store: Store; proje
     }
     const tied = Object.keys(hashes).sort();
     if (tied.length === 0) continue;
-    for (const text of lines) {
-      const id = createHash("sha256").update(`${opts.project}\0decision\0${text}\0${tied.join("\0")}`).digest("hex").slice(0, 16);
+    const rows: { type: Learning["type"]; text: string }[] = [
+      ...labeledLines(body),
+      { type: "module_map", text: wroteDirs(tied) },
+    ];
+    for (const row of rows) {
+      const id = createHash("sha256").update(`${opts.project}\0${row.type}\0${row.text}\0${tied.join("\0")}`).digest("hex").slice(0, 16);
       opts.store.db
         .query(
-          "INSERT OR IGNORE INTO learnings (id, project, type, text, files, file_hashes, source, created_ts) VALUES (?, ?, 'decision', ?, ?, ?, ?, ?)",
+          "INSERT OR IGNORE INTO learnings (id, project, type, text, files, file_hashes, source, created_ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         )
-        .run(id, opts.project, text, JSON.stringify(tied), JSON.stringify(hashes), `commit:${sha}`, new Date(0).toISOString());
+        .run(id, opts.project, row.type, row.text, JSON.stringify(tied), JSON.stringify(hashes), `commit:${sha}`, new Date(0).toISOString());
       n++;
     }
   }
@@ -108,11 +129,12 @@ export function activeLearnings(store: Store, project: string, repo: string): Le
       continue;
     }
     const fresh = files.every((rel) => fileHash(repo, rel) === hashes[rel]);
-    if (!fresh || row.type !== "decision") {
+    const known = row.type === "decision" || row.type === "dead_end" || row.type === "gotcha" || row.type === "module_map";
+    if (!fresh || !known) {
       store.db.query("DELETE FROM learnings WHERE id = ?").run(row.id);
       continue;
     }
-    live.push({ id: row.id, project, type: "decision", text: row.text, files, source: row.source });
+    live.push({ id: row.id, project, type: row.type, text: row.text, files, source: row.source });
   }
   return live;
 }

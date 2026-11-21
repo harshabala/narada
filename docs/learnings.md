@@ -4,9 +4,9 @@ Checked on this machine on 2026-11-18. Nothing here is copied from vendor docume
 
 ## What is recorded
 
-The session-end hook (`narada hook session-end`, already installed for Claude Code as a `Stop` hook) reads commits made since the session started. A learning is recorded only when a commit body has a line `Decision: ...`. The text is that line, tied to the files in that commit, with the SHA-256 of each file at that moment. The brief's Decisions section includes it until any of those files changes; then the row is dropped. Running the hook again does not duplicate it.
+The session-end hook (`narada hook session-end`, already installed for Claude Code as a `Stop` hook) reads commits made since the session started. A learning is recorded when a commit body has a line `Decision: ...`, `Dead end: ...`, or `Gotcha: ...`. The text is that line, tied to the files in that commit, with the SHA-256 of each file at that moment. The same commit also records the directories it wrote (`Wrote lib/, docs/.`), tied to those files. The brief shows a decision under Decisions, a dead end and a gotcha under Dead ends, and the directory line under Layout map, until any tied file changes. Running the hook again does not duplicate a row.
 
-A commit subject is not a decision. Assistant prose in a transcript is not a decision. No other learning type is recorded yet.
+A commit subject is not a learning. Assistant prose in a transcript is not a learning.
 
 ## Transcripts have no decision field
 
@@ -14,4 +14,4 @@ Read-only check of one Claude Code session file (`~/.claude/projects/*/*.jsonl`)
 
 ## Not done
 
-Dead ends, module maps, and gotchas are not captured. A session that never writes `Decision:` in a commit leaves the brief's decisions unchanged. That is intentional.
+A session that never writes a labeled line still records only the directories its commits wrote. That line names directories, not what the modules do. Transcript prose is still not parsed.

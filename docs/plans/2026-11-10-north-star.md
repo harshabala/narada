@@ -126,6 +126,7 @@ Evidence of the gap, from the live database on 2026-11-10:
 - **Done when:** after a session with no explicit Narada calls, the brief still gains the
   session's key decision.
 - 2026-11-18: Partly done, not a scoring point. The session-end hook records a decision only from a commit body line `Decision: ...`, tied to that commit's files, and the brief shows it until one of those files changes. A commit subject is not treated as a decision. Transcript prose is not parsed: a Claude Code session file on this machine has no decision field (`docs/learnings.md`). Dead ends, module maps, and gotchas are not captured. Verified by `lib/learnings.test.ts` and `bun test lib/` (423 passed, 0 failed). Not verified: a live agent session, or the Hub on screen.
+- 2026-11-21: Dead end and Gotcha lines are recorded the same way, and each commit records the directories it wrote. Transcript prose is still not parsed. Not a scoring point until a live session with no Narada call is shown.
 
 ### 3b. Reference pages from the web (owner request, 2026-11-21)
 
