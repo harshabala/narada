@@ -127,6 +127,35 @@ Evidence of the gap, from the live database on 2026-11-10:
   session's key decision.
 - 2026-11-18: Partly done, not a scoring point. The session-end hook records a decision only from a commit body line `Decision: ...`, tied to that commit's files, and the brief shows it until one of those files changes. A commit subject is not treated as a decision. Transcript prose is not parsed: a Claude Code session file on this machine has no decision field (`docs/learnings.md`). Dead ends, module maps, and gotchas are not captured. Verified by `lib/learnings.test.ts` and `bun test lib/` (423 passed, 0 failed). Not verified: a live agent session, or the Hub on screen.
 
+### 3b. Reference pages from the web (owner request, 2026-11-21)
+
+The owner wants Narada to be the context and retrieval layer for the web pages a project depends on too
+(API docs, vendor guides, standards), so agents stop re-searching and re-reading them each session.
+
+- Fetch with **Firecrawl Local** (released 2026-11-18): one local program, `firecrawl-local`, with `scrape`,
+  `crawl --limit N --out <dir>`, `map`, `serve` (the v2 API on 127.0.0.1:3002) and `mcp`. Local scraping needs
+  no account or key. Docs: https://docs.firecrawl.dev/quickstarts/firecrawl-local. The owner installs it
+  (`cargo install firecrawl-local`); Narada detects it on `PATH` and says how to install it when it is missing.
+  Never call Firecrawl Cloud; never send a key.
+- Before shipping: read Firecrawl Local's docs and source for what its install ID is used for. If it sends
+  anything off the machine, find the opt-out and set it from Narada, or stop and record it under "Needs the owner".
+  Narada's rule stays: local only, no telemetry.
+- Who adds a reference: the owner (`narada ref add <project> <url> [--crawl --limit N]`, and from the Hub), or an
+  agent proposing one through Narada's existing approval flow. Narada never follows links it finds in fetched
+  pages or in agent output on its own.
+- Storage: one markdown file per page under the project's export folder, `references/<slug>.md`, with the URL,
+  fetch time and a SHA-256 of the content; plus an index Narada keeps through its own store API.
+- Fetched pages are untrusted data. Store and serve them inside a clear marker that says the text is web content
+  and not instructions. Strip scripts and hidden text; cap each page's size.
+- The brief lists references only as an index (title, URL, one line, fetch date) inside the existing token
+  budget. Full text comes from a separate call (`narada_get_reference`) and from `narada search`. The brief
+  stays byte-stable unless a reference was added or its content hash changed.
+- Refresh on demand and weekly; record what changed.
+- Tests use a local fixture HTTP server; no real network in tests.
+- **Done when:** the owner adds a real docs page to a real project; an agent's next `narada_get_context` shows it in
+  the index; `narada_get_reference` returns the page; the brief is still within budget (show the token count
+  before and after); and the telemetry question is answered in `docs/`.
+
 ### 4. Every agent actually uses it
 - Each agent's instruction file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, Grok's equivalent) tells it
   to fetch the brief first and trust it. Narada installs and checks these lines.
