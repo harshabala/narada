@@ -156,6 +156,29 @@ The owner wants Narada to be the context and retrieval layer for the web pages a
   the index; `narada_get_reference` returns the page; the brief is still within budget (show the token count
   before and after); and the telemetry question is answered in `docs/`.
 
+### 3c. A skill index that suggests the right skill (owner request, 2026-11-21)
+
+The owner has skills spread across agents (`~/.agents/skills` shared by Claude, Grok and Windsurf; Gemini's
+`~/.gemini/config/skills`; Codex's `~/.codex/skills`; Claude plugins) and cannot find them, so good ones go unused.
+Narada already knows each project and task, so it can say which skill fits.
+
+- **Index:** read every skill folder (read-only): name, description, source folder, which agents can see it (follow
+  symlinks), content hash, size. Treat skill text as data; never run a skill's scripts. Seed categories from
+  `~/Developer/_cleanup/skills/SKILLS-INDEX.md` (the owner's curated list, 2026-11-21); uncategorised skills get a
+  category from their description.
+- **Usage:** count real use per skill and agent. Claude Code: `Skill` tool calls in `~/.claude/projects/**/*.jsonl`.
+  Antigravity: reads of `skills/<name>/SKILL.md` in its session logs. Grok and Codex session files list every skill at
+  start-up, so a mention there is not use: record those as "unknown" until a reliable signal is found, and say so.
+  Read each agent's files to confirm the format first; do not assume it.
+- **Suggest:** `narada skills suggest "<task>" [--project <name>]` returns at most three skills, each with one line on
+  why, ranked by fit to the task text and the project's plan, and boosted by past use on similar work.
+  `narada_get_context` adds a "Skills worth using here" line, inside the brief's token budget. The Hub gets a Skills
+  view, grouped by the owner's categories, showing what each skill is for, last used, and which agents have it.
+- **Never** install, delete or edit skills from Narada. It recommends; the owner decides.
+- **Done when:** the index covers every folder above with correct agent visibility; usage counts match a hand count
+  for 5 skills; `suggest` gives sensible answers for 10 test tasks written before tuning (keep them as a fixture);
+  and the brief is still within budget.
+
 ### 4. Every agent actually uses it
 - Each agent's instruction file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, Grok's equivalent) tells it
   to fetch the brief first and trust it. Narada installs and checks these lines.
