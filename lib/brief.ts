@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { activeLearnings } from "./learnings.ts";
+import { referenceIndex } from "./references.ts";
 import { readProjectToml } from "./project.ts";
 import type { Store } from "./store.ts";
 
@@ -22,12 +23,14 @@ export interface BriefInputs {
   deadEnds: string[];
   inFlight: string[];
   openQuestions: string[];
+  references: string[];
 }
 
 // Share of the budget each section may use; the rest is headings and footer.
 const SECTIONS: { key: keyof Omit<BriefInputs, "project">; title: string; cap: number; empty: string }[] = [
   { key: "purpose", title: "Purpose", cap: 250, empty: "No purpose statement found in PRODUCT.md, README.md, AGENTS.md or the project goal." },
   { key: "layout", title: "Layout map", cap: 450, empty: "No repository registered for this project." },
+  { key: "references", title: "References", cap: 200, empty: "No saved web pages." },
   { key: "build", title: "How to build and test", cap: 250, empty: "No build or test commands found." },
   { key: "decisions", title: "Decisions and why", cap: 400, empty: "None recorded (docs/decisions/*.md)." },
   { key: "deadEnds", title: "Dead ends", cap: 150, empty: "None recorded yet." },
@@ -337,6 +340,7 @@ export function gatherBriefInputs(project: string, store: Store): BriefInputs {
     ],
     inFlight,
     openQuestions: questions,
+    references: root ? referenceIndex(path.join(root, "references")) : [],
   };
 }
 

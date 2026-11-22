@@ -156,6 +156,7 @@ The owner wants Narada to be the context and retrieval layer for the web pages a
 - **Done when:** the owner adds a real docs page to a real project; an agent's next `narada_get_context` shows it in
   the index; `narada_get_reference` returns the page; the brief is still within budget (show the token count
   before and after); and the telemetry question is answered in `docs/`.
+- 2026-11-22: the store, the brief index, and `narada_get_reference` work on a fixture page. The brief does not include the page body. `FIRECRAWL_CLOUD=off` is set and a cloud source is refused. Telemetry is in `docs/firecrawl-local.md`. The docs page was read. The Rust source was not. Not done: the owner has not added a real docs page. Not a scoring point.
 
 ### 3c. A skill index that suggests the right skill (owner request, 2026-11-21)
 

@@ -14,12 +14,13 @@ const base: BriefInputs = {
   deadEnds: [],
   inFlight: ["t_1 [open] write tests"],
   openQuestions: [],
+  references: [],
 };
 
 test("fixed sections, in order", () => {
   const b = buildBrief(base);
   const heads = [...b.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
-  expect(heads).toEqual(["Purpose", "Layout map", "How to build and test", "Decisions and why", "Dead ends", "In flight", "Open questions"]);
+  expect(heads).toEqual(["Purpose", "Layout map", "References", "How to build and test", "Decisions and why", "Dead ends", "In flight", "Open questions"]);
 });
 
 test("byte-stable: same inputs, same bytes; changed input, changed bytes", () => {
