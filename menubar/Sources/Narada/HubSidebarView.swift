@@ -291,13 +291,13 @@ struct SidebarProjectRow: View {
                         .font(.system(size: 8, weight: .bold))
                         .foregroundStyle(NaradaTheme.accentSunset)
                         .frame(width: 8, height: 8)
-                        .accessibilityLabel("Needs attention: \(project.activeFocus)")
+                        .accessibilityHidden(true)
                 } else {
                     Circle()
                         .fill(needsAttn ? NaradaTheme.accentSunset : Color.clear)
                         .frame(width: 6, height: 6)
                         .shadow(color: needsAttn ? NaradaTheme.accentSunset.opacity(0.6) : Color.clear, radius: 3)
-                        .accessibilityLabel(needsAttn ? "Needs attention: \(project.activeFocus)" : "All clear")
+                        .accessibilityHidden(true)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -306,6 +306,13 @@ struct SidebarProjectRow: View {
                         .foregroundStyle(isSelected ? NaradaTheme.ink : NaradaTheme.body)
                         .lineLimit(1)
                         .truncationMode(.tail)
+
+                    if needsAttn {
+                        Text("Needs attention")
+                            .font(NaradaType.listMeta)
+                            .foregroundStyle(NaradaTheme.body)
+                            .lineLimit(1)
+                    }
 
                     if !project.activeFocus.isEmpty {
                         Text(project.activeFocus)

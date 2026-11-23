@@ -388,6 +388,30 @@ struct WelcomeWizardSheet: View {
     }
 }
 
+// MARK: - Reduce Motion copy
+
+/// Under Reduce Motion the full sentence is on screen at once. Otherwise it may type out.
+private struct ImmediateOrTypedText: View {
+    let fullText: String
+    let font: Font
+    let color: Color
+    @ObservedObject private var a11y = MotionAccessibilityObserver.shared
+
+    private var showImmediately: Bool {
+        Motion.reduce || a11y.reduceMotion
+    }
+
+    var body: some View {
+        if showImmediately {
+            Text(fullText)
+                .font(font)
+                .foregroundStyle(color)
+        } else {
+            TypewriterText(fullText: fullText, font: font, color: color, charDelay: 0.02)
+        }
+    }
+}
+
 // MARK: - Step 1: Daemon & Bridge View
 
 struct BridgeStepView: View {
@@ -398,6 +422,13 @@ struct BridgeStepView: View {
     var body: some View {
         VStack(spacing: 16) {
             Spacer(minLength: 0)
+
+            Text(NaradaProductCopy.sentence)
+                .font(NaradaType.body)
+                .foregroundStyle(NaradaTheme.body)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 440)
+                .fixedSize(horizontal: false, vertical: true)
 
             // Status Card
             VStack(spacing: 14) {
@@ -429,13 +460,12 @@ struct BridgeStepView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                TypewriterText(
+                ImmediateOrTypedText(
                     fullText: projectStore.isBridgeRunning
                          ? "The Narada bridge is running. It relays agent progress, handoffs, and tool events."
                          : "The local bridge is offline. Start it to stream live events from your agents.",
                     font: .system(size: 12),
-                    color: NaradaTheme.body,
-                    charDelay: 0.02
+                    color: NaradaTheme.body
                 )
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
@@ -519,11 +549,10 @@ struct AgentDiscoveryStepView: View {
             VStack(spacing: 3) {
                 Text("Detected Coding Agents")
                     .font(.system(size: 14, weight: .semibold))
-                TypewriterText(
+                ImmediateOrTypedText(
                     fullText: "Narada hooks into your CLI agents to track context and coordinate autonomous tasks.",
                     font: .system(size: 11),
-                    color: NaradaTheme.body,
-                    charDelay: 0.02
+                    color: NaradaTheme.body
                 )
             }
             .padding(.top, 4)
@@ -677,11 +706,10 @@ struct FirstProjectStepView: View {
             VStack(spacing: 3) {
                 Text("Set Up Your First Project")
                     .font(.system(size: 14, weight: .semibold))
-                TypewriterText(
+                ImmediateOrTypedText(
                     fullText: "Adopt an existing Git repository or create a new project in your local Narada store.",
                     font: .system(size: 11),
-                    color: NaradaTheme.body,
-                    charDelay: 0.02
+                    color: NaradaTheme.body
                 )
             }
             .padding(.top, 4)

@@ -262,10 +262,10 @@ struct AgentRowModel: Identifiable {
 struct CodingAgentsSettingsSection: View {
     @ObservedObject var projectStore: ProjectStore
     @State private var agents: [AgentRowModel] = [
-        AgentRowModel(id: "claude", name: "Claude Code", isChecking: true, installed: false, authStatus: "Can't verify", authColor: NaradaTheme.accentDusk, registered: false, fixCommand: "claude /login"),
-        AgentRowModel(id: "codex", name: "Codex", isChecking: true, installed: false, authStatus: "Can't verify", authColor: NaradaTheme.accentDusk, registered: false, fixCommand: nil),
-        AgentRowModel(id: "grok", name: "Grok", isChecking: true, installed: false, authStatus: "Can't verify", authColor: NaradaTheme.accentDusk, registered: false, fixCommand: nil),
-        AgentRowModel(id: "agy", name: "Antigravity", isChecking: true, installed: false, authStatus: "Can't verify", authColor: NaradaTheme.accentDusk, registered: false, fixCommand: nil)
+        AgentRowModel(id: "claude", name: "Claude Code", isChecking: true, installed: false, authStatus: "Can't verify", authColor: NaradaTheme.twilight, registered: false, fixCommand: "claude /login"),
+        AgentRowModel(id: "codex", name: "Codex", isChecking: true, installed: false, authStatus: "Can't verify", authColor: NaradaTheme.twilight, registered: false, fixCommand: nil),
+        AgentRowModel(id: "grok", name: "Grok", isChecking: true, installed: false, authStatus: "Can't verify", authColor: NaradaTheme.twilight, registered: false, fixCommand: nil),
+        AgentRowModel(id: "agy", name: "Antigravity", isChecking: true, installed: false, authStatus: "Can't verify", authColor: NaradaTheme.twilight, registered: false, fixCommand: nil)
     ]
     @State private var isConnecting = false
     @State private var connectionFeedback: String? = nil
@@ -460,7 +460,7 @@ struct CodingAgentsSettingsSection: View {
                     let (label, color): (String, Color) = switch dto.authStatus {
                     case .yes: ("Ready", NaradaTheme.success)
                     case .no: ("Not logged in", NaradaTheme.accentSunset)
-                    default: ("Can't verify", NaradaTheme.accentDusk)
+                    default: ("Can't verify", NaradaTheme.twilight)
                     }
                     var updated = row
                     updated.isChecking = false

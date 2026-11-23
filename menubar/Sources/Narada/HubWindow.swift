@@ -36,6 +36,14 @@ struct DispatchHistoryItem: Identifiable, Codable, Equatable {
     let fixCommand: String?
 }
 
+/// What Retry should repeat. A failed approval or settings save must not start the bridge.
+enum HubErrorRetry: Equatable {
+    case startBridge
+    case reloadToken
+    case saveSettings
+    case resolveApproval(id: String, approve: Bool)
+}
+
 enum HubTab: String, CaseIterable, Identifiable {
     case activity = "Activity"
     case attention = "Attention"
@@ -82,7 +90,8 @@ enum HubTab: String, CaseIterable, Identifiable {
 @MainActor
 final class HubStore: ObservableObject {
     @Published var selectedProject: String?
-    @Published var selectedTab: HubTab = .activity
+    /// First open is the plain-language Overview. Tab order stays Activity, Attention, Overview so ⌘1 remains Activity.
+    @Published var selectedTab: HubTab = .overview
     @Published var tasks: [TaskDTO] = []
     @Published var issues: [IssueDTO] = []
     @Published var events: [StoreEvent] = []
@@ -105,6 +114,7 @@ final class HubStore: ObservableObject {
     @Published var selectedExecutor: DispatchExecutor = .claude
     @Published var lastError: String?
     @Published var lastErrorIsAuth = false
+    @Published var errorRetry: HubErrorRetry = .startBridge
     @Published var isShowingSettings: Bool = false
     @Published var selectedSettingsTab: AppSettingsTab = .general
     var tick: Date { Date() }
@@ -244,12 +254,14 @@ final class HubStore: ObservableObject {
             isLoading = false
             lastError = "Authentication failed."
             lastErrorIsAuth = true
+            errorRetry = .reloadToken
         } catch {
             guard !Task.isCancelled else { return }
             guard selectedProject == project else { return }
             isLoading = false
             lastError = "Could not reach the bridge."
             lastErrorIsAuth = false
+            errorRetry = .startBridge
         }
     }
 
@@ -257,6 +269,8 @@ final class HubStore: ObservableObject {
         guard let project = selectedProject else { return }
         do {
             try await client.updateSupervisorConfig(project: project, config: supervisorConfig)
+            lastError = nil
+            lastErrorIsAuth = false
             withAnimation(Motion.animation(.state)) {
                 settingsSaveSuccess = true
             }
@@ -270,6 +284,8 @@ final class HubStore: ObservableObject {
             }
         } catch {
             lastError = "Failed to save supervisor settings."
+            lastErrorIsAuth = false
+            errorRetry = .saveSettings
         }
     }
 
@@ -280,6 +296,8 @@ final class HubStore: ObservableObject {
                 await refreshAll()
             } catch {
                 lastError = "Failed to resolve approval."
+                lastErrorIsAuth = false
+                errorRetry = .resolveApproval(id: id, approve: approve)
             }
         }
     }
@@ -316,6 +334,8 @@ final class HubStore: ObservableObject {
                 await refreshAll()
             } catch {
                 lastError = "Failed to create task: \(error.localizedDescription)"
+                lastErrorIsAuth = false
+                errorRetry = .startBridge
             }
         }
     }
@@ -328,6 +348,8 @@ final class HubStore: ObservableObject {
                 await refreshAll()
             } catch {
                 lastError = "Failed to complete task: \(error.localizedDescription)"
+                lastErrorIsAuth = false
+                errorRetry = .startBridge
             }
         }
     }
@@ -340,6 +362,8 @@ final class HubStore: ObservableObject {
                 await refreshAll()
             } catch {
                 lastError = "Failed to set goal check: \(error.localizedDescription)"
+                lastErrorIsAuth = false
+                errorRetry = .startBridge
             }
         }
     }

@@ -1,5 +1,9 @@
 import SwiftUI
 
+enum NaradaProductCopy {
+    static let sentence = "Narada gives all your coding agents one shared memory of each project, so a new session starts from a short brief instead of re-reading everything."
+}
+
 struct OnboardingChecklistStep: Equatable, Identifiable {
     let id: String
     let title: String
@@ -68,7 +72,7 @@ enum NaradaEmptyState: Equatable {
     var sentence: String {
         switch self {
         case .firstRunNoProjects:
-            return "Narada gives all your coding agents one shared memory of each project, so a new session starts from a short brief instead of re-reading everything."
+            return NaradaProductCopy.sentence
         case .noProjectsMatchFilter:
             return "No projects match this filter. Try adjusting your search query."
         case .noActiveProjects:

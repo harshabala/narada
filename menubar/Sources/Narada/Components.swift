@@ -633,6 +633,7 @@ struct TypewriterText: View {
 
     @State private var revealed: Int = 0
     @State private var timer: Timer?
+    @ObservedObject private var a11y = MotionAccessibilityObserver.shared
 
     private static var completedTexts: Set<String> = []
 
@@ -648,35 +649,52 @@ struct TypewriterText: View {
         self.charDelay = charDelay
     }
 
+    private var showImmediately: Bool {
+        Motion.reduce || a11y.reduceMotion || Self.completedTexts.contains(fullText)
+    }
+
     private var displayText: String {
-        String(fullText.prefix(revealed))
+        if showImmediately { return fullText }
+        return String(fullText.prefix(revealed))
     }
 
     var body: some View {
         Text(displayText)
             .font(font)
             .foregroundStyle(color)
-            .onAppear {
-                if Motion.reduce || Self.completedTexts.contains(fullText) {
-                    revealed = fullText.count
-                    return
-                }
-                revealed = 0
-                timer?.invalidate()
-                timer = Timer.scheduledTimer(withTimeInterval: charDelay, repeats: true) { t in
-                    DispatchQueue.main.async {
-                        if revealed < fullText.count {
-                            revealed += 1
-                        } else {
-                            Self.completedTexts.insert(fullText)
-                            t.invalidate()
-                        }
-                    }
-                }
-            }
+            .onAppear { syncMotion() }
+            .onChange(of: a11y.reduceMotion) { _, _ in syncMotion() }
+            .onChange(of: fullText) { _, _ in syncMotion() }
             .onDisappear {
                 timer?.invalidate()
                 timer = nil
             }
+    }
+
+    private func syncMotion() {
+        if showImmediately {
+            timer?.invalidate()
+            timer = nil
+            revealed = fullText.count
+            return
+        }
+        revealed = 0
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: charDelay, repeats: true) { t in
+            DispatchQueue.main.async {
+                if Motion.reduce || MotionAccessibilityObserver.shared.reduceMotion {
+                    revealed = fullText.count
+                    Self.completedTexts.insert(fullText)
+                    t.invalidate()
+                    return
+                }
+                if revealed < fullText.count {
+                    revealed += 1
+                } else {
+                    Self.completedTexts.insert(fullText)
+                    t.invalidate()
+                }
+            }
+        }
     }
 }

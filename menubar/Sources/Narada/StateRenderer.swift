@@ -280,6 +280,12 @@ struct RenderableHubSidebar: View {
                                 Text(project.name)
                                     .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
                                     .lineLimit(1)
+                                if needsAttn {
+                                    Text("Needs attention")
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(NaradaTheme.body)
+                                        .lineLimit(1)
+                                }
                                 if !project.activeFocus.isEmpty {
                                     Text(project.activeFocus)
                                         .font(.system(size: 10))

@@ -313,10 +313,15 @@ struct HubProjectDetailView: View {
                     Spacer(minLength: 8)
 
                     Button("Retry") {
-                        if hubStore.lastErrorIsAuth {
+                        switch hubStore.errorRetry {
+                        case .reloadToken:
                             _ = hubStore.client.currentToken(forceReload: true)
                             Task { await hubStore.refreshAll() }
-                        } else {
+                        case .saveSettings:
+                            Task { await hubStore.saveSupervisorConfig() }
+                        case .resolveApproval(let id, let approve):
+                            hubStore.resolveApproval(id: id, approve: approve)
+                        case .startBridge:
                             Task {
                                 await projectStore.startBridge()
                                 await hubStore.refreshAll()

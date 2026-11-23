@@ -76,7 +76,7 @@ struct AgentsTab: View {
                                 switch agent.authStatus {
                                 case .yes: return ("Ready", NaradaTheme.success)
                                 case .no: return ("Not logged in", NaradaTheme.warning)
-                                case .unknown: return ("Can't verify", NaradaTheme.info)
+                                case .unknown: return ("Can't verify", NaradaTheme.twilight)
                                 }
                             }()
                             MetricChip(label: "Auth", value: authLabel, tint: authTint)

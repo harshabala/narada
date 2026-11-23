@@ -1,20 +1,20 @@
 import AppKit
 import SwiftUI
 
-// Narada design tokens: Apple Design Award macOS dark canvas palette.
-// Strict dark canvas hierarchy, crisp hairline borders, WCAG AA compliant typography,
-// and restrained warm accents (accentSunset reserved strictly for urgent/active attention).
+// Narada design tokens. Pinned palette is menubar/DESIGN.md (x.ai dark canvas).
+// Strict dark canvas hierarchy, crisp hairline borders, and restrained accents
+// (accentSunset reserved strictly for urgent/active attention).
 
 enum NaradaTheme {
     // MARK: - Core Palette Tokens
-    /// Deepest window / canvas background (#0C0D0E)
-    static let canvas = Color(hex: 0x0C0D0E)
-    /// Secondary recessed surface / sidebar / search field (#141518)
-    static let canvasSoft = Color(hex: 0x141518)
-    /// Elevated card surface (#1A1C21)
-    static let canvasCard = Color(hex: 0x1A1C21)
-    /// Crisp, subtle 1px structural hairline border (#282B32)
-    static let hairline = Color(hex: 0x282B32)
+    /// Deepest window / canvas background (#0A0A0A)
+    static let canvas = Color(hex: 0x0A0A0A)
+    /// Secondary recessed surface / sidebar / search field (#1A1C20)
+    static let canvasSoft = Color(hex: 0x1A1C20)
+    /// Elevated card surface (#16171A)
+    static let canvasCard = Color(hex: 0x16171A)
+    /// Crisp, subtle 1px structural hairline border (#212327)
+    static let hairline = Color(hex: 0x212327)
     /// Ultra-subtle hairline for layered borders (white 6% opacity)
     static let hairlineSubtle = Color.white.opacity(0.06)
 
@@ -41,18 +41,20 @@ enum NaradaTheme {
     static let recommendedPointerTarget: CGFloat = 28
     /// Primary high-contrast text (#FFFFFF)
     static let ink = Color(hex: 0xFFFFFF)
-    /// Secondary text, high contrast WCAG 2.1 AA compliant (#C9CCD2)
-    static let body = Color(hex: 0xC9CCD2)
-    /// Tertiary metadata & placeholder text (#7E828A)
-    static let muted = Color(hex: 0x7E828A)
-    /// Vibrant warm sunset accent (#FF6B00), used EXCLUSIVELY for genuine attention/action
-    static let accentSunset = Color(hex: 0xFF6B00)
-    /// Subtle purple secondary accent (#7C3AED)
+    /// Secondary text (#DADBDF)
+    static let body = Color(hex: 0xDADBDF)
+    /// Tertiary metadata & placeholder text (#8E9298)
+    static let muted = Color(hex: 0x8E9298)
+    /// Sunset accent (#FF7A17), used for attention, stale, and warning
+    static let accentSunset = Color(hex: 0xFF7A17)
+    /// Dusk accent (#7C3AED). Body-size dusk text uses twilight, not this.
     static let accentDusk = Color(hex: 0x7C3AED)
-    /// Emerald green success indicator (#34D399)
-    static let success = Color(hex: 0x34D399)
-    /// Crisp red error / danger indicator (#F87171)
-    static let danger = Color(hex: 0xF87171)
+    /// Success indicator (#3FB950)
+    static let success = Color(hex: 0x3FB950)
+    /// Danger indicator (#EF4444)
+    static let danger = Color(hex: 0xEF4444)
+    /// Pinned twilight for dusk-colored text (#C4B5FD). Not a measured contrast.
+    static let twilight = Color(hex: 0xC4B5FD)
 
     // MARK: - Aliases and Compatibility Tokens
     static let accent = accentSunset
@@ -70,7 +72,7 @@ enum NaradaTheme {
     static let blockedInk = danger
 
     static let planningInkDark = accentSunset
-    static let reviewInkDark = Color(hex: 0xC4B5FD)
+    static let reviewInkDark = twilight
     static let accentInkDark = accentSunset
     static let successInkDark = success
     static let blockedInkDark = danger
@@ -111,26 +113,26 @@ enum NaradaTheme {
     static let radiusPill: CGFloat = 9999
 
     // MARK: - NSColor Bridges
-    static let nsCanvas = NSColor(srgbRed: 0x0C / 255.0, green: 0x0D / 255.0, blue: 0x0E / 255.0, alpha: 1.0)
-    static let nsCanvasSoft = NSColor(srgbRed: 0x14 / 255.0, green: 0x15 / 255.0, blue: 0x18 / 255.0, alpha: 1.0)
-    static let nsCanvasCard = NSColor(srgbRed: 0x1A / 255.0, green: 0x1C / 255.0, blue: 0x21 / 255.0, alpha: 1.0)
-    static let nsHairline = NSColor(srgbRed: 0x28 / 255.0, green: 0x2B / 255.0, blue: 0x32 / 255.0, alpha: 1.0)
+    static let nsCanvas = NSColor(srgbRed: 0x0A / 255.0, green: 0x0A / 255.0, blue: 0x0A / 255.0, alpha: 1.0)
+    static let nsCanvasSoft = NSColor(srgbRed: 0x1A / 255.0, green: 0x1C / 255.0, blue: 0x20 / 255.0, alpha: 1.0)
+    static let nsCanvasCard = NSColor(srgbRed: 0x16 / 255.0, green: 0x17 / 255.0, blue: 0x1A / 255.0, alpha: 1.0)
+    static let nsHairline = NSColor(srgbRed: 0x21 / 255.0, green: 0x23 / 255.0, blue: 0x27 / 255.0, alpha: 1.0)
     static let nsHairlineSubtle = NSColor.white.withAlphaComponent(0.06)
     static let nsInk = NSColor.white
-    static let nsBody = NSColor(srgbRed: 0xC9 / 255.0, green: 0xCC / 255.0, blue: 0xD2 / 255.0, alpha: 1.0)
-    static let nsMuted = NSColor(srgbRed: 0x7E / 255.0, green: 0x82 / 255.0, blue: 0x8A / 255.0, alpha: 1.0)
-    static let nsAccent = NSColor(srgbRed: 0xFF / 255.0, green: 0x6B / 255.0, blue: 0x00 / 255.0, alpha: 1.0)
+    static let nsBody = NSColor(srgbRed: 0xDA / 255.0, green: 0xDB / 255.0, blue: 0xDF / 255.0, alpha: 1.0)
+    static let nsMuted = NSColor(srgbRed: 0x8E / 255.0, green: 0x92 / 255.0, blue: 0x98 / 255.0, alpha: 1.0)
+    static let nsAccent = NSColor(srgbRed: 0xFF / 255.0, green: 0x7A / 255.0, blue: 0x17 / 255.0, alpha: 1.0)
     static let nsAccentSunset = nsAccent
     static let nsAccentDusk = NSColor(srgbRed: 0x7C / 255.0, green: 0x3A / 255.0, blue: 0xED / 255.0, alpha: 1.0)
-    static let nsSuccess = NSColor(srgbRed: 0x34 / 255.0, green: 0xD3 / 255.0, blue: 0x99 / 255.0, alpha: 1.0)
-    static let nsDanger = NSColor(srgbRed: 0xF8 / 255.0, green: 0x71 / 255.0, blue: 0x71 / 255.0, alpha: 1.0)
+    static let nsSuccess = NSColor(srgbRed: 0x3F / 255.0, green: 0xB9 / 255.0, blue: 0x50 / 255.0, alpha: 1.0)
+    static let nsDanger = NSColor(srgbRed: 0xEF / 255.0, green: 0x44 / 255.0, blue: 0x44 / 255.0, alpha: 1.0)
     static let nsPaper = nsCanvasCard
     static let nsParchmentDark = nsCanvas
 
     static func statusInk(for status: ProjectStatus, colorScheme: ColorScheme? = nil) -> Color {
         switch status {
         case .blocked: return danger
-        case .needsReview: return Color(hex: 0xC4B5FD)
+        case .needsReview: return twilight
         case .inProgress: return success
         case .completed: return success
         case .planning: return accentSunset
