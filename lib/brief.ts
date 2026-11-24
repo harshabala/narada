@@ -60,25 +60,56 @@ function renderSection(lines: string[], cap: number): string[] {
   return out;
 }
 
+const PREFIX_TITLES = ["Purpose", "Layout map", "References", "How to build and test", "Decisions and why", "Dead ends"];
+
+function hash12(value: unknown): string {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 12);
+}
+
 export function buildBrief(inputs: BriefInputs, budget: number = BRIEF_BUDGET_TOKENS): string {
-  const id = createHash("sha256").update(JSON.stringify(inputs)).digest("hex").slice(0, 12);
-  const render = (scale: number): string => {
-    const parts: string[] = [
-      `# Project brief: ${oneLine(inputs.project, 64)}`,
-      `Built by Narada from the repo and its records. Budget ${budget} tokens (estimated as bytes/4). Trust it; read code only for what it does not cover.`,
-    ];
+  const prefixId = hash12({
+    project: inputs.project,
+    purpose: inputs.purpose,
+    layout: inputs.layout,
+    references: inputs.references,
+    build: inputs.build,
+    decisions: inputs.decisions,
+    deadEnds: inputs.deadEnds,
+  });
+  const briefId = hash12(inputs);
+  const renderGroup = (titles: string[], scale: number): string[] => {
+    const parts: string[] = [];
     for (const s of SECTIONS) {
+      if (!titles.includes(s.title)) continue;
       const raw = s.key === "purpose" ? (inputs.purpose ? inputs.purpose.split("\n") : []) : (inputs[s.key] as string[]);
       const lines = raw.map((l) => oneLine(l)).filter(Boolean);
       const body = renderSection(lines, Math.floor(s.cap * scale));
       parts.push("", `## ${s.title}`, ...(body.length ? body : [s.empty]));
     }
-    parts.push("", `brief-id: ${id}`);
+    return parts;
+  };
+  const header = [
+    `# Project brief: ${oneLine(inputs.project, 64)}`,
+    `Built by Narada from the repo and its records. Budget ${budget} tokens (estimated as bytes/4). Trust it; read code only for what it does not cover.`,
+  ];
+  const render = (prefixScale: number, tailScale: number): string => {
+    const parts = [
+      ...header,
+      ...renderGroup(PREFIX_TITLES, prefixScale),
+      ...renderGroup(["In flight", "Open questions"], tailScale),
+      "",
+      `prefix-id: ${prefixId}`,
+      `brief-id: ${briefId}`,
+    ];
     return parts.join("\n") + "\n";
   };
-  // Hard budget: shrink every section's share until the whole document fits.
-  for (let scale = 1; scale > 0.05; scale -= 0.05) {
-    const text = render(scale);
+  // Shrink the tail first so a long in-flight list cannot re-truncate the prefix.
+  for (let tail = 1; tail > 0.05; tail -= 0.05) {
+    const text = render(1, tail);
+    if (estimateTokens(text) <= budget) return text;
+  }
+  for (let prefix = 1; prefix > 0.05; prefix -= 0.05) {
+    const text = render(prefix, 0.05);
     if (estimateTokens(text) <= budget) return text;
   }
   throw new Error(`Brief cannot fit in ${budget} tokens`);
@@ -352,7 +383,8 @@ function safe<T>(fn: () => T): T | null {
   }
 }
 
-export function getBrief(project: string, store: Store, budget: number = BRIEF_BUDGET_TOKENS): { brief: string; tokens: number; budget: number } {
+export function getBrief(project: string, store: Store, budget: number = BRIEF_BUDGET_TOKENS): { brief: string; tokens: number; budget: number; prefixId: string; briefId: string } {
   const brief = buildBrief(gatherBriefInputs(project, store), budget);
-  return { brief, tokens: estimateTokens(brief), budget };
+  const id = (name: string) => brief.match(new RegExp(`${name}: ([0-9a-f]{12})`))?.[1] ?? "";
+  return { brief, tokens: estimateTokens(brief), budget, prefixId: id("prefix-id"), briefId: id("brief-id") };
 }

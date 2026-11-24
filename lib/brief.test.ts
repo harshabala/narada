@@ -28,6 +28,23 @@ test("byte-stable: same inputs, same bytes; changed input, changed bytes", () =>
   expect(buildBrief(base)).not.toBe(buildBrief({ ...base, inFlight: ["t_2 [open] other"] }));
 });
 
+test("prefix is byte-identical when only in-flight changes", () => {
+  const a = buildBrief(base);
+  const b = buildBrief({ ...base, inFlight: ["t_2 [open] other"] });
+  const prefix = (s: string) => s.split("## In flight")[0];
+  expect(prefix(a)).toBe(prefix(b));
+  const id = (s: string, name: string) => s.match(new RegExp(`${name}: ([0-9a-f]{12})`))?.[1];
+  expect(id(a, "prefix-id")).toBe(id(b, "prefix-id"));
+  expect(id(a, "brief-id")).not.toBe(id(b, "brief-id"));
+});
+
+test("prefix-id changes when decisions change", () => {
+  const a = buildBrief(base);
+  const b = buildBrief({ ...base, decisions: ["Use something else"] });
+  const id = (s: string) => s.match(/prefix-id: ([0-9a-f]{12})/)?.[1];
+  expect(id(a)).not.toBe(id(b));
+});
+
 test("hard budget: huge inputs still fit, and the budget is enforced", () => {
   const big = (n: number, w: string) => Array.from({ length: n }, (_, i) => `${w} item ${i} ${"lorem ipsum dolor sit amet ".repeat(12)}`);
   const huge: BriefInputs = { ...base, purpose: big(50, "p").join("\n"), layout: big(500, "l"), build: big(200, "b"), decisions: big(300, "d"), deadEnds: big(300, "x"), inFlight: big(300, "f"), openQuestions: big(300, "q") };
