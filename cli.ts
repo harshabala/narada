@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { getBrief } from "./lib/brief.ts";
 import { resolveBunBin } from "./lib/config.ts";
 import { importVault } from "./lib/importer.ts";
 import { initRepoProject, looksLikePath, readProjectToml, writeProjectToml } from "./lib/project.ts";
@@ -83,7 +84,7 @@ Commands:
   narada --mcp                                              Run as stdio MCP server
   narada list [--archived]                                  List tracked projects
   narada init <name> [goal]                                 Create new project structure
-  narada context <name>                                     Print PRD + Dashboard + Handoff
+  narada context <name> [--full]                            Print the project brief (or the full files with --full)
   narada latest-handoff <name>                              Print active handoff note
   narada progress <name> --status <status> --agent <name> --summary <text> [--focus <text>]
                                                             Log milestone and update dashboard
@@ -138,18 +139,30 @@ function handleInit(rawArgs: string[]): void {
 }
 
 function handleContext(rawArgs: string[]): void {
-  const projectName = rawArgs[1];
+  const full = rawArgs.includes("--full");
+  const projectName = rawArgs.slice(1).find((arg) => !arg.startsWith("--"));
   if (!projectName) {
-    console.error("Usage: narada context <project-name>");
+    console.error("Usage: narada context <project-name> [--full]");
     process.exit(1);
   }
-  const ctx = getContext(projectName);
-  console.log(`\n========================================`);
-  console.log(`Context for: ${projectName}`);
-  console.log(`========================================\n`);
-  if (ctx.prd) console.log(ctx.prd);
-  if (ctx.dashboard) console.log(ctx.dashboard);
-  if (ctx.handoff) console.log(ctx.handoff);
+  if (full) {
+    const ctx = getContext(projectName);
+    console.log(`\n========================================`);
+    console.log(`Context for: ${projectName}`);
+    console.log(`========================================\n`);
+    if (ctx.prd) console.log(ctx.prd);
+    if (ctx.dashboard) console.log(ctx.dashboard);
+    if (ctx.handoff) console.log(ctx.handoff);
+    return;
+  }
+  const store = openStore();
+  try {
+    let text = getBrief(projectName, store).brief;
+    if (!text.includes("brief-id:")) text = `${text.trimEnd()}\nbrief-id: pending\n`;
+    process.stdout.write(text.endsWith("\n") ? text : `${text}\n`);
+  } finally {
+    store.close();
+  }
 }
 
 function handleLatestHandoff(rawArgs: string[]): void {
