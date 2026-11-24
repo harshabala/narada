@@ -270,7 +270,52 @@ for session numbers.
 8. **Agent tiers are a ranked scale** (heavy > standard > light) per agent, plus a set of strengths (for example
    design, review, refactor, docs). The owner sets them once; see below.
 
-## Theirs: needs the owner before building
+## Owner's answers (2026-11-24)
+
+- **Agents and plans:**
+  - Claude Code, Pro plan.
+  - Grok, the basic plan with coding-agent access.
+  - Antigravity, free.
+  - **No Codex:** drop Codex from routing and capacity. Its old sessions stay visible in history.
+- **Tiers.** The owner did not rank the agents; this is the coordinator's proposal, which the owner can change in
+  `narada roster`:
+  - **Claude Code** (Pro): heavy reasoning, reviews, design and specs. Its limit is the smallest, so spend it where
+    judgement matters.
+  - **Grok** (basic): standard implementation in the repos it owns.
+  - **Antigravity** (free): standard and light work, design polish, broad passes.
+- **Deploy** `main` to the live Narada: approved.
+- **AgentsView 0.48.0 and ccusage:** installed by the owner.
+
+## Phase 0 and spike results (coordinator, 2026-11-24)
+
+- **Deployed.**
+  - The live copy `~/.config/narada` was fast-forwarded to `313708d` (`main`), after a database backup at
+    `~/.narada/backups/narada-pre-deploy-20261124.db`.
+  - The daemon was restarted with launchctl, and the Hub app (which runs the relay on :4040) was restarted.
+  - `narada doctor`: all ok, schema v4.
+- **The new brief is 310 tokens against the old ~24,000, but it is nearly empty.** It says "No repository registered
+  for this project": the `projects` table has 0 rows, so it finds no purpose, layout or test commands.
+- **Fix (owner runs it; the coordinator's write to the database was blocked):** `narada discover --root ~/Developer
+  --add` registers 19 repos. `registerProject` maps names onto existing ones case-insensitively, so "subsume" becomes
+  "Subsume". Narada itself is registered with root `~/.config/narada`. Making briefs useful is part of phase 1.
+- **`narada context <name>`** (the CLI fallback that CLAUDE.md files name) still prints the full 93k-character
+  dump. Make it default to the brief, with `--full` for the old output.
+- **AgentsView 0.48.0 coverage** (`agentsview source list --json`):
+
+  | Agent | Coverage |
+  |---|---|
+  | Claude Code | Everything: per-message tokens, tools, model, working directory, branch |
+  | Antigravity | Per-message tokens, tools, model, working directory (no branch) |
+  | Grok | Aggregate usage only: no tool calls, model or working directory |
+
+  So Grok's tool mix and project come from Narada's own parser (`parseGrokSession` plus `events.jsonl`,
+  `signals.json` and the session folder name).
+- **ccusage, last 7 days:**
+  - Claude Code: up to 57M tokens a day, 98% cache reads, about $22 a day at API prices (shown for information).
+  - Antigravity: up to 211M tokens a day.
+  - Grok: 0 days. ccusage does not read this Grok version's usage, so it cannot cross-check Grok.
+
+## Theirs: needs the owner before building (answered above)
 
 1. **How do you rank your agents, and what are your plans?**
    - For each of Claude Code, Codex, Grok and Antigravity: which tier of work you trust it with, what it's best at,
