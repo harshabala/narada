@@ -181,6 +181,37 @@ Narada already knows each project and task, so it can say which skill fits.
   for 5 skills; `suggest` gives sensible answers for 10 test tasks written before tuning (keep them as a fixture);
   and the brief is still within budget.
 
+### 3d. Design system index (owner request, 2026-11-24)
+
+The owner wants every product's design system (tokens, motion and keyframes, component states) in one editable
+design tool. A design-review agent improves it there, and a coding agent applies the changes. The tool is
+OpenPencil (MIT, local, reads and writes `.fig`, has a CLI and an MCP server), not Figma: Figma Starter allows about
+20 MCP reads a month.
+
+- **Tokens come from code, not DESIGN.md.** Four DESIGN.md files are copied templates: kshetranetra, conduit, narada
+  (xAI) and dharma-kavach (Cursor).
+- `narada design extract <project>` reads:
+  - CSS custom properties (`:root`, `[data-theme]`, `prefers-color-scheme`, `@keyframes`, transitions);
+  - Tailwind v3 config and v4 `@theme`;
+  - Swift `static let` token types (for example `MayaPalette`, `LivelyBrand`, `ConduitTheme`).
+
+  It writes `design/tokens.json` (W3C DTCG, light and dark as modes), `design/motion.json` and `design/states.json`
+  into the product repo. Output is deterministic with sorted keys, and every value carries `source: "file:line"`.
+  It flags template DESIGN.md files.
+- `narada design build <project>` drives `openpencil eval` to make `design/<product>.fig`:
+  - a Tokens page (variables and swatches);
+  - a Motion page (start, mid and end poses with a spec table per keyframe);
+  - a States page (components × default, hover, active, focus, disabled, loading, empty, error);
+  - a Screens page.
+- `narada design apply <project>` writes changed token values back to their source lines (CSS vars and Swift
+  statics). The re-extracted diff must equal `design/CHANGES.md`.
+- Events `design_review` and `design_applied` show each loop in the Hub.
+- **Done when:**
+  - Subsume and Maya have all four pages.
+  - One token change has gone from `.fig` to code and back, with an identical diff.
+  - Golden tests pass: Subsume about 249 vars and 34 keyframes; Maya every `MayaPalette`, `MayaSpace` and
+    `MayaMotion` member.
+
 ### 4. Every agent actually uses it
 - Each agent's instruction file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, Grok's equivalent) tells it
   to fetch the brief first and trust it. Narada installs and checks these lines.
@@ -193,6 +224,34 @@ Narada already knows each project and task, so it can say which skill fits.
 - Written for a product manager. No tool names, no event types, no file paths unless asked.
 - **Done when:** scenario 3 passes with the owner reading it cold.
 - 2026-11-16: First version built: a third Hub tab, "Overview" (command-3), per project, in plain language: tokens before first edit per agent, the brief's size, instructions passed between agents with results, what each agent last reported; with loading, empty and error states. Data from `GET /api/owner-view` (`lib/ownerview.ts`, tested). Verified: `swift build` (SDKROOT=macOS 26 SDK), `swift test` (all suites pass, incl. new `OwnerOverviewTests`), and offscreen renders from `--render-states` (loaded, empty, error looked at; loading rendered but not inspected). NOT verified: the tab in the running app, live data, and the owner reading it cold (the plan's "Done when").
+
+### 5b. Usage and trends (owner request, 2026-11-24)
+
+The owner wants to see how every agent works: tokens per task, what each did, the mix of work, and trends.
+
+- **Persist** what `lib/tokens.ts` now computes live:
+  - Tables `agent_sessions`, `agent_session_tools` and `agent_daily`.
+  - Incremental ingest keyed on file mtime and size, at daemon start, every 10 minutes and on SessionEnd.
+  - Add Antigravity: `~/.gemini/antigravity/brain/<id>/.system_generated/logs/transcript_full.jsonl`
+    `PLANNER_RESPONSE` has input, output and cache_read tokens and tool_calls. The workspace and title come from
+    `conversation_summaries.db`, opened `?immutable=1`. Fix `docs/token-sources.md`, which says Antigravity has no
+    figures.
+  - Keep model, git branch, tool counts by category, files and lines edited (Grok `signals.json`), and title from
+    each agent's own title field only (capped at 120 characters, can be turned off). Never message or thinking
+    text.
+- **Cost:**
+  - `~/.narada/pricing.toml`, editable by the owner, converts tokens to USD; computed figures are labelled
+    "estimated".
+  - Use Grok's `costUsdTicks` only after its unit is checked against one session.
+- **Actors:** normalise `events.actor` through `canonicalizeAgent`, so sessions join progress and handoffs.
+- **API:** `GET /api/usage/summary`, `/sessions` (each with the nearest progress or handoff event as "what it did"),
+  `/mix` and `/trends`. Trends cover week over week, cache-hit ratio, tokens per commit, tokens before first edit,
+  and tokens per North Star point.
+- **Views:** a Hub **Usage** tab (Swift Charts), a `/usage` page in the web console, and `narada usage`, a
+  plain-language weekly summary.
+- **Done when:** ingesting twice adds no rows, and per-agent totals match the source files (Grok `usage.json`,
+  Codex's last `token_count`, Claude de-duplicated by `message.id`). The owner can answer "what did each agent do
+  yesterday, and what did it cost" from the Usage tab in under a minute.
 
 ### 6. Feel
 - Apply the existing brand in `brand.md` and `DESIGN.md`. Motion and empty states on every Hub
