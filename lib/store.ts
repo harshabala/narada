@@ -183,7 +183,7 @@ export interface WaitForApprovalOptions {
   signal?: AbortSignal;
 }
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export function storePath(): string {
   return process.env.NARADA_DB_PATH || path.join(naradaHome(), "narada.db");
@@ -337,6 +337,16 @@ export class Store {
         created_ts TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS learnings_project ON learnings (project, id);
+      CREATE TABLE IF NOT EXISTS capacity (
+        agent TEXT NOT NULL,
+        window TEXT NOT NULL,
+        used_pct REAL,
+        resets_at TEXT,
+        source TEXT NOT NULL CHECK (source IN ('live', 'estimated')),
+        detail TEXT NOT NULL DEFAULT '',
+        updated_ts TEXT NOT NULL,
+        PRIMARY KEY (agent, window)
+      );
       INSERT INTO meta (key, value) VALUES ('schema_version', '${SCHEMA_VERSION}')
         ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE CAST(value AS INTEGER) < ${SCHEMA_VERSION};
     `);
