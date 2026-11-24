@@ -41,12 +41,13 @@ export function recordClaudeStatus(store: Store, status: unknown, now = Date.now
 }
 
 export function getCapacity(store: Store, now = Date.now()): CapacityRow[] {
-  const saved = store.db.query("SELECT agent, window, used_pct, resets_at, source, updated_ts FROM capacity").all() as Array<{
+  const saved = store.db.query("SELECT agent, window, used_pct, resets_at, source, detail, updated_ts FROM capacity").all() as Array<{
     agent: string;
     window: string;
     used_pct: number | null;
     resets_at: string | null;
     source: "live" | "estimated";
+    detail: string;
     updated_ts: string;
   }>;
   const byKey = new Map(saved.map((row) => [`${row.agent}:${row.window}`, row]));
@@ -62,13 +63,14 @@ export function getCapacity(store: Store, now = Date.now()): CapacityRow[] {
       const updated = Date.parse(row.updated_ts);
       const resets = row.resets_at ? Date.parse(row.resets_at) : NaN;
       const stale = now - updated > STALE_MS || (Number.isFinite(resets) && now > resets);
+      const missingPlan = row.detail.startsWith("Add your plan to ");
       rows.push({
         agent,
         window,
-        source: row.source,
-        usedPct: stale ? null : row.used_pct,
-        stale,
-        note: stale ? "Reading is stale" : "",
+        source: missingPlan ? "unknown" : row.source,
+        usedPct: stale || missingPlan ? null : row.used_pct,
+        stale: missingPlan ? true : stale,
+        note: missingPlan ? row.detail : stale ? "Reading is stale" : "",
       });
     }
   }

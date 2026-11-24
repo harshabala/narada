@@ -1,4 +1,6 @@
 import { capacityRequest, getCapacity } from "./lib/capacity.ts";
+import { readPlans, refreshEstimates } from "./lib/plans.ts";
+import { scanSessions } from "./lib/tokens.ts";
 import { tokenRowsNow } from "./lib/tokens.ts";
 import { buildOwnerView } from "./lib/ownerview.ts";
 import * as fs from "node:fs";
@@ -88,6 +90,16 @@ setInterval(() => {
 setInterval(() => {
   broadcastSSE("ping", { timestamp: Date.now() });
 }, 30000);
+
+setInterval(() => {
+  try {
+    const store = openStore();
+    refreshEstimates(store, readPlans(), scanSessions(), Date.now());
+    store.close();
+  } catch {
+    // A missing plans file or a locked store leaves the last estimate in place.
+  }
+}, 10 * 60 * 1000);
 
 const EVENT_POLL_MS = 250;
 const ATTENTION_REFRESH_MS = 5000;
