@@ -13,7 +13,7 @@ export interface OwnerView {
   lastReported: { agent: string; summary: string; ts: string }[];
 }
 
-const AGENT_LABEL: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", grok: "Grok" };
+const AGENT_LABEL: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", grok: "Grok", antigravity: "Antigravity" };
 
 export function buildOwnerView(store: Store, project: string, tokens: { ready: boolean; rows: BaselineRow[] }): OwnerView {
   const names = new Set([project.toLowerCase()]);

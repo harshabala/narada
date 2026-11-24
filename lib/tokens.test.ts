@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { baseline, formatBaseline, parseClaudeSession, resolveProject, scanSessions, projectFromCwd } from "./tokens.ts";
+import { baseline, formatBaseline, parseAntigravitySession, parseClaudeSession, resolveProject, scanSessions, projectFromCwd } from "./tokens.ts";
 
 // Synthetic fixtures that mimic the structure of each agent's files. No real transcript content.
 const jl = (rows: unknown[]) => rows.map((r) => JSON.stringify(r)).join("\n") + "\n";
@@ -46,6 +46,22 @@ function home(): string {
   w(path.join(g, "updates.jsonl"), jl([tc(100, 50, 5), tc(200, 100, 10), tc(400, 300, 20)]));
   return h;
 }
+
+test("antigravity sums planner calls and counts only up to the first edit", () => {
+  const transcript = [
+    JSON.stringify({ type: "note", text: "redacted" }),
+    JSON.stringify({ type: "PLANNER_RESPONSE", input_tokens: 100, cache_read_tokens: 1000, output_tokens: 10 }),
+    JSON.stringify({ type: "PLANNER_RESPONSE", input_tokens: 200, cache_read_tokens: 0, output_tokens: 20, tool_calls: [{ name: "edit_file" }] }),
+    JSON.stringify({ type: "PLANNER_RESPONSE", input_tokens: 300, cache_read_tokens: 0, output_tokens: 30 }),
+  ].join("\n");
+  const session = parseAntigravitySession(transcript, new Map([["conv-1", "/work/Demo"]]));
+  expect(session?.agent).toBe("antigravity");
+  expect(session?.usage.fresh).toBe(660);
+  expect(session?.usage.cached).toBe(1000);
+  expect(session?.beforeFirstEdit?.total).toBe(1330);
+  expect(session?.granularity).toBe("call");
+  expect(parseAntigravitySession(JSON.stringify({ type: "note" }), new Map())).toBeNull();
+});
 
 test("project name strips worktree suffix and case", () => {
   expect(projectFromCwd("/a/Narada/.claude/worktrees/x")).toBe("narada");

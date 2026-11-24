@@ -23,7 +23,11 @@ Edit tools: `Edit`, `Write`, `MultiEdit`, `NotebookEdit`.
 
 `~/.grok/sessions/<url-encoded-cwd>/<sessionId>/`. `summary.json` has `info.cwd`, `created_at`, `session_kind` (`subagent`, `subagent_resume`, `headless` or absent). `updates.jsonl` has a `turn_completed` update per prompt with `usage` (`totalTokens`, `inputTokens`, `cachedReadTokens`, `cacheCreationTokens`, `outputTokens`, `modelCalls`); `inputTokens` includes the cached part. `events.jsonl` has `turn_started` and `tool_started` (`tool_name`, ISO `ts`). Edit tools: `search_replace`, `write`. Usage is only recorded at the end of a turn, so "before first edit" is the sum of all turns up to and including the turn containing the first edit. That is an upper bound; it is marked `turn` in output. If the number of turns in `events.jsonl` and `updates.jsonl` differs, no before-edit figure is produced. `_meta.totalTokens` on updates looks like current context size, not spend, and is not used. `session_kind` starting with `subagent` is not a cold start. 6 of 415 session folders were incomplete and are skipped.
 
-## Gemini / Antigravity: no usable figures
+## Gemini / Antigravity: per-call figures in the brain transcript
+
+The plan checked 144 of 147 conversations on 2026-11-24 and found per-call figures. This session did not recount those files.
+
+`~/.gemini/antigravity/brain/<id>/.system_generated/logs/transcript_full.jsonl` has `PLANNER_RESPONSE` lines with `input_tokens`, `cache_read_tokens`, and `output_tokens`. Narada sums those. The first edit is the first such line whose `tool_calls[].name` is `edit_file`, `write_file`, or `replace_file_content`. Granularity is `call`. The workspace map is `conversation_summaries.db`, opened `?immutable=1`. A missing file or table yields no workspace, and the project name is the folder name, unresolved. Message text is not stored.
 
 - `~/.gemini/antigravity-cli/brain/<id>/transcript.jsonl` and `~/.gemini/antigravity/brain/...`: steps with `created_at`, `source`, `status`, `step_index`, `tool_calls`, `thinking`, `content`. No token or usage key anywhere.
 - `~/.gemini/antigravity-cli/conversations/<id>.db` (SQLite): tables `steps`, `gen_metadata`, `executor_metadata`, ... holding protobuf blobs. 58 of 2,773 `gen_metadata` rows contain the ASCII text "token", but the protobuf schema is not published and was not decoded. Not used: decoding it would mean inventing a format.

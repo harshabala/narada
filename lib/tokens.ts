@@ -5,7 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { loadConfig } from "./config.ts";
 
-export type TokenAgent = "claude-code" | "codex" | "grok";
+export type TokenAgent = "claude-code" | "codex" | "grok" | "antigravity";
 
 export interface Usage {
   /** Everything the model processed: fresh + cached. */
@@ -216,6 +216,77 @@ export function parseCodexSession(file: string, aliases: Aliases = {}): SessionT
 
 const GROK_EDIT_TOOLS = new Set(["search_replace", "write"]);
 
+const ANTIGRAVITY_EDIT = new Set(["edit_file", "write_file", "replace_file_content"]);
+
+export function parseAntigravitySession(
+  transcript: string,
+  workspaceByConv: Map<string, string> = new Map(),
+  aliases: Aliases = {},
+  folder = "unknown",
+): SessionTokens | null {
+  const calls: { usage: Usage; edit: boolean }[] = [];
+  let conv = folder;
+  for (const line of transcript.split("\n")) {
+    if (!line.trim()) continue;
+    let row: any;
+    try {
+      row = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (typeof row.conversation_id === "string") conv = row.conversation_id;
+    if (row.type !== "PLANNER_RESPONSE") continue;
+    const input = num(row.input_tokens);
+    const cached = num(row.cache_read_tokens);
+    const output = num(row.output_tokens);
+    const edit = Array.isArray(row.tool_calls) && row.tool_calls.some((t: { name?: string }) => ANTIGRAVITY_EDIT.has(String(t?.name)));
+    calls.push({ usage: { total: input + cached + output, fresh: input + output, cached, output }, edit });
+  }
+  if (!calls.length) return null;
+  let usage = zero();
+  let before: Usage | null = null;
+  let acc = zero();
+  for (const call of calls) {
+    usage = add(usage, call.usage);
+    if (before === null) {
+      acc = add(acc, call.usage);
+      if (call.edit) before = acc;
+    }
+  }
+  const cwd = workspaceByConv.get(conv);
+  const project = cwd
+    ? resolveProject(cwd, aliases)
+    : { project: folder.toLowerCase(), resolved: false, source: "folder" as const };
+  return {
+    agent: "antigravity",
+    ...project,
+    sessionId: conv,
+    startedAt: null,
+    usage,
+    beforeFirstEdit: before,
+    granularity: "call",
+    coldStart: true,
+  };
+}
+
+export function loadAntigravityWorkspaces(home: string): Map<string, string> {
+  const map = new Map<string, string>();
+  const dbPath = path.join(home, ".gemini", "antigravity", "conversation_summaries.db");
+  if (!fs.existsSync(dbPath)) return map;
+  try {
+    const { Database } = require("bun:sqlite") as { Database: new (p: string, opts: { readonly: boolean }) => { query: (sql: string) => { all: () => Array<Record<string, unknown>> }; close: () => void } };
+    const db = new Database(`file:${dbPath}?immutable=1`, { readonly: true });
+    const rows = db.query("select conversation_id, cwd from conversation_summaries").all();
+    db.close();
+    for (const row of rows) {
+      if (typeof row.conversation_id === "string" && typeof row.cwd === "string") map.set(row.conversation_id, row.cwd);
+    }
+  } catch {
+    return new Map();
+  }
+  return map;
+}
+
 export function parseGrokSession(dir: string, aliases: Aliases = {}): SessionTokens | null {
   let summary: any;
   try {
@@ -285,6 +356,12 @@ export function scanSessions(home: string = os.homedir(), aliases: Aliases = {})
   };
   walk(path.join(home, ".codex", "sessions"));
   for (const proj of subdirs(path.join(home, ".grok", "sessions"))) for (const s of subdirs(proj)) push(parseGrokSession(s, aliases));
+  const workspaces = loadAntigravityWorkspaces(home);
+  for (const conv of subdirs(path.join(home, ".gemini", "antigravity", "brain"))) {
+    const file = path.join(conv, ".system_generated", "logs", "transcript_full.jsonl");
+    if (!fs.existsSync(file)) continue;
+    push(parseAntigravitySession(fs.readFileSync(file, "utf8"), workspaces, aliases, path.basename(conv)));
+  }
   return out;
 }
 
