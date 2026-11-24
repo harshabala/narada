@@ -11,6 +11,27 @@ export interface CapacityRow {
 
 const AGENTS = ["claude-code", "grok", "antigravity"] as const;
 const STALE_MS = 30 * 60 * 1000;
+const MAX_BODY = 64 * 1024;
+
+export function capacityRequest(store: Store, raw: string, now = Date.now()): { status: number; body: { ok?: boolean; error?: string } } {
+  if (raw.length > MAX_BODY) return { status: 413, body: { error: "body too large" } };
+  try {
+    recordClaudeStatus(store, JSON.parse(raw), now);
+  } catch {
+    return { status: 400, body: { error: "invalid json" } };
+  }
+  return { status: 200, body: { ok: true } };
+}
+
+export function claudeStatuslineDetail(settingsText: string | null, scriptPath: string): { ok: boolean; detail: string } {
+  if (settingsText?.includes("narada-statusline")) {
+    return { ok: true, detail: "statusLine command includes narada-statusline" };
+  }
+  return {
+    ok: false,
+    detail: `Paste this into ~/.claude/settings.json. Narada does not write that file. "statusLine": { "type": "command", "command": "bun ${scriptPath}" }`,
+  };
+}
 
 export function recordClaudeStatus(store: Store, status: unknown, now = Date.now()): void {
   const limits = limitsOf(status);

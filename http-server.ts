@@ -1,3 +1,4 @@
+import { capacityRequest, getCapacity } from "./lib/capacity.ts";
 import { tokenRowsNow } from "./lib/tokens.ts";
 import { buildOwnerView } from "./lib/ownerview.ts";
 import * as fs from "node:fs";
@@ -264,6 +265,7 @@ function tooMany(retryAfter: number): Response {
 
 const REST_ROUTES = new Set([
   "/api/init",
+  "/api/capacity/claude",
   "/api/progress",
   "/api/handoff",
   "/api/archive",
@@ -356,6 +358,7 @@ type RouteFn = (req: Request, url: URL) => Response | Promise<Response>;
 const GET_ROUTES: Record<string, RouteFn> = {
   "/api/attention": () => json({ attention: openStore().attention() }),
   "/api/tokens": () => json(tokenRowsNow()),
+  "/api/capacity": () => json({ rows: getCapacity(openStore(), Date.now()) }),
   "/api/owner-view": (_req, url) => {
     const project = url.searchParams.get("project") || "";
     if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid or missing 'project' query parameter" }, 400);
@@ -449,6 +452,10 @@ const GET_ROUTES: Record<string, RouteFn> = {
 };
 
 const POST_ROUTES: Record<string, RouteFn> = {
+  "/api/capacity/claude": async (req) => {
+    const result = capacityRequest(openStore(), await req.text(), Date.now());
+    return json(result.body, result.status);
+  },
   "/api/tasks": async (req) => {
     const body = await readJson(req);
     const project = String(body?.project ?? body?.projectName ?? "");

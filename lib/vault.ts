@@ -8,6 +8,7 @@ import { installRepoSessionHooks, type InstallSessionHooksResult } from "./hooks
 import { probeBridge, resolvePort, resolveVault, resolveVaultPath } from "./paths.ts";
 import { knownProjects, projectProject, projectionMode, renderProject, withoutProjectionHook } from "./projection.ts";
 import { PROJECT_NAME_RE, prevTokenPath, rateLimitConfig, readPrevToken, tokenPath } from "./security.ts";
+import { claudeStatuslineDetail } from "./capacity.ts";
 import { liveVersionCheck } from "./doctor-live.ts";
 import { SCHEMA_VERSION, type EventType, type Store, openStore } from "./store.ts";
 
@@ -1650,6 +1651,16 @@ export async function runDoctor(opts: {
       detail: "no LAN IPv4 interface to probe",
     });
   }
+
+  const scriptPath = path.join(import.meta.dir, "../scripts/narada-statusline.ts");
+  let settingsText: string | null = null;
+  try {
+    settingsText = fs.readFileSync(path.join(os.homedir(), ".claude/settings.json"), "utf8");
+  } catch {
+    settingsText = null;
+  }
+  const statusline = claudeStatuslineDetail(settingsText, scriptPath);
+  checks.push({ name: "claude-statusline", ok: statusline.ok, detail: statusline.detail });
 
   const live = liveVersionCheck(path.join(import.meta.dir, ".."));
   checks.push({

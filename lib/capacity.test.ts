@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { getCapacity, recordClaudeStatus } from "./capacity.ts";
+import { capacityRequest, claudeStatuslineDetail, getCapacity, recordClaudeStatus } from "./capacity.ts";
 import { Store } from "./store.ts";
 
 function store(): Store {
@@ -39,5 +39,22 @@ test("missing readings stay unknown and are never zero", () => {
   expect(rows.filter((row) => row.agent === "claude-code").map((row) => row.window).sort()).toEqual(["5h", "7d"]);
   expect(rows.every((row) => row.source === "unknown" && row.usedPct === null)).toBe(true);
   expect(rows.every((row) => row.note === "No reading yet")).toBe(true);
+  db.close();
+});
+
+test("a capacity post records the reading and rejects an oversize body", () => {
+  const db = store();
+  const now = Date.parse("2026-11-24T12:00:00Z");
+  const tooBig = capacityRequest(db, "x".repeat(64 * 1024 + 1), now);
+  expect(tooBig.status).toBe(413);
+  const ok = capacityRequest(db, JSON.stringify({
+    rate_limits: { five_hour: { used_percentage: 42, resets_at: now / 1000 + 3600 } },
+  }), now);
+  expect(ok.status).toBe(200);
+  expect(getCapacity(db, now).find((row) => row.window === "5h")?.usedPct).toBe(42);
+  const missing = claudeStatuslineDetail(null, "/repo/scripts/narada-statusline.ts");
+  expect(missing.ok).toBe(false);
+  expect(missing.detail).toContain("statusLine");
+  expect(missing.detail).toContain("narada-statusline.ts");
   db.close();
 });
