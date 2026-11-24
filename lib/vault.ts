@@ -8,6 +8,7 @@ import { installRepoSessionHooks, type InstallSessionHooksResult } from "./hooks
 import { probeBridge, resolvePort, resolveVault, resolveVaultPath } from "./paths.ts";
 import { knownProjects, projectProject, projectionMode, renderProject, withoutProjectionHook } from "./projection.ts";
 import { PROJECT_NAME_RE, prevTokenPath, rateLimitConfig, readPrevToken, tokenPath } from "./security.ts";
+import { liveVersionCheck } from "./doctor-live.ts";
 import { SCHEMA_VERSION, type EventType, type Store, openStore } from "./store.ts";
 
 export const DEFAULT_VAULT_PATH = resolveVaultPath();
@@ -1649,6 +1650,15 @@ export async function runDoctor(opts: {
       detail: "no LAN IPv4 interface to probe",
     });
   }
+
+  const live = liveVersionCheck(path.join(import.meta.dir, ".."));
+  checks.push({
+    name: "live-version",
+    ok: live.ok,
+    detail: live.ok
+      ? live.detail
+      : `${live.detail}. cd ~/.config/narada && git pull --ff-only && launchctl kickstart -k gui/$(id -u)/com.harshabalakrishnan.narada.daemon`,
+  });
 
   // --- Phase 6 hardening checks ---
   try {

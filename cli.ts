@@ -527,7 +527,11 @@ function handleImport(rawArgs: string[]): void {
   );
 }
 
-async function handleDoctor(): Promise<void> {
+async function handleDoctor(rawArgs: string[]): Promise<void> {
+  const { flags } = parseFlags(rawArgs.slice(1));
+  if (flags.fix === "true") {
+    openStore().registerProject("Narada", import.meta.dir);
+  }
   const root = import.meta.dir;
   const result = await runDoctor({
     bunPath: resolveBunBin(),
@@ -593,7 +597,7 @@ async function main() {
     } else if (command === "import") {
       handleImport(rawArgs);
     } else if (command === "doctor") {
-      await handleDoctor();
+      await handleDoctor(rawArgs);
     } else if (command === "approve") {
       const { approveCommand } = await import("./cli-commands/approve.ts");
       await approveCommand.run(rawArgs.slice(1));

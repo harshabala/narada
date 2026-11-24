@@ -14,6 +14,7 @@ import {
   resolveNaradaBin,
 } from "./connect.ts";
 import { resolvePort } from "./paths.ts";
+import { openStore } from "./store.ts";
 import {
   DEFAULT_DAEMON_INTERVAL_MS,
   getDaemonStatus,
@@ -327,6 +328,13 @@ export function runSetupChecklist(opts: SetupOptions = {}): SetupChecklistReport
   const runDaemon = step === "all" || step === "daemon";
 
   const items: SetupChecklistItem[] = [];
+  if (mode === "apply" && (opts.naradaHome || env.NARADA_HOME)) {
+    try {
+      openStore().registerProject("Narada", path.join(import.meta.dir, ".."));
+    } catch {
+      // A missing store is reported by doctor, not by setup.
+    }
+  }
 
   // ==========================================
   // 1. MCP registration per agent
