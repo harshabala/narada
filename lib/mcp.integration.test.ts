@@ -42,7 +42,7 @@ afterAll(() => {
 async function fullLoop(client: Client, project: string) {
   const { tools } = await client.listTools();
   const names = tools.map((t) => t.name);
-  expect(names.slice(0, 4)).toEqual(["narada_status", "narada_get_context", "narada_get_reference", "narada_get_handoff"]);
+  expect(names.slice(0, 5)).toEqual(["narada_status", "narada_route", "narada_get_context", "narada_get_reference", "narada_get_handoff"]);
   expect(tools.find((t) => t.name === "narada_claim")!.outputSchema).toBeDefined();
 
   const call = async (name: string, args: Record<string, unknown>) => {

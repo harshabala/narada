@@ -2,6 +2,10 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { getBrief } from "./lib/brief.ts";
+import { getCapacity } from "./lib/capacity.ts";
+import { readPlans } from "./lib/plans.ts";
+import { suggestRoute } from "./lib/route.ts";
+import { postAssignment } from "./lib/assignments.ts";
 import { resolveBunBin } from "./lib/config.ts";
 import { importVault } from "./lib/importer.ts";
 import { initRepoProject, looksLikePath, readProjectToml, writeProjectToml } from "./lib/project.ts";
@@ -85,6 +89,8 @@ Commands:
   narada list [--archived]                                  List tracked projects
   narada init <name> [goal]                                 Create new project structure
   narada context <name> [--full]                            Print the project brief (or the full files with --full)
+  narada route <task> --project <name> [--weight] [--paths] [--yes]
+                                                            Suggest an agent. --yes creates the assignment
   narada latest-handoff <name>                              Print active handoff note
   narada progress <name> --status <status> --agent <name> --summary <text> [--focus <text>]
                                                             Log milestone and update dashboard
@@ -136,6 +142,49 @@ function handleInit(rawArgs: string[]): void {
   console.log(`Project "${projectName}" initialized.`);
   console.log(`Path: ${result.path}`);
   console.log(`Next: narada adopt <repo-path> ${projectName}`);
+}
+
+function handleRoute(rawArgs: string[]): void {
+  const { positional, flags } = parseFlags(rawArgs.slice(1));
+  const task = positional[0];
+  const project = flags.project;
+  if (!task || !project) {
+    console.error("Usage: narada route <task> --project <name> [--weight light|standard|heavy] [--paths a,b] [--yes]");
+    process.exitCode = 1;
+    return;
+  }
+  const weight = flags.weight === "heavy" || flags.weight === "light" ? flags.weight : "standard";
+  const paths = flags.paths ? flags.paths.split(",").filter(Boolean) : [];
+  const store = openStore();
+  try {
+    const suggestion = suggestRoute({
+      weight,
+      capacity: getCapacity(store),
+      plans: readPlans(),
+      busyPaths: [],
+      paths,
+    });
+    console.log(suggestion.agent ?? "no agent");
+    console.log(suggestion.reason);
+    for (const warning of suggestion.warnings) console.log(warning);
+    if (!rawArgs.includes("--yes") || !suggestion.agent) return;
+    postAssignment(store, {
+      project,
+      from: "Narada",
+      to: suggestion.agent,
+      spec: {
+        goal: task,
+        scope: paths.join(", ") || "No file scope given",
+        steps: [suggestion.reason],
+        done_when: "The assigned agent reports back.",
+        constraints: suggestion.warnings,
+        report_back: "Report what changed and what remains.",
+      },
+    });
+    console.log(`Narada-Assignment: ${project} → ${suggestion.agent}: ${task}`);
+  } finally {
+    store.close();
+  }
 }
 
 function handleContext(rawArgs: string[]): void {
@@ -560,6 +609,8 @@ async function main() {
       handleInit(rawArgs);
     } else if (command === "context") {
       handleContext(rawArgs);
+    } else if (command === "route") {
+      handleRoute(rawArgs);
     } else if (command === "latest-handoff") {
       handleLatestHandoff(rawArgs);
     } else if (command === "progress") {

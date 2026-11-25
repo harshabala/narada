@@ -1,5 +1,8 @@
 import { z } from "zod";
 import { BRIEF_BUDGET_TOKENS, getBrief } from "./brief.ts";
+import { getCapacity } from "./capacity.ts";
+import { readPlans } from "./plans.ts";
+import { suggestRoute } from "./route.ts";
 import { readProjectReference } from "./references.ts";
 import { ASSIGNMENT_STATES, TIERS, listAssignments, listRoster, pickUpAssignment, postAssignment, renderPendingInstructions, reportAssignment, updateRoster, type Assignment } from "./assignments.ts";
 import { HumanTokenVerifier, PROJECT_NAME_RE } from "./security.ts";
@@ -11,6 +14,7 @@ import {
   MAX_LEASE_SECONDS,
   type EventRow,
   type Store,
+  openStore,
 } from "./store.ts";
 import {
   addSnapshot,
@@ -136,6 +140,36 @@ const narada: ToolDefinition[] = [
     output: z.object({ projects: z.array(z.record(z.string(), z.unknown())), attention: attentionOut }),
     annotations: RO,
     run: (_a, { store }) => ({ projects: listProjects() as unknown as Record<string, unknown>[], attention: store.attention() }),
+  }),
+  tool({
+    name: "narada_route",
+    title: "Suggest a route",
+    description: "Read-only. Suggest which agent should take a task from current capacity and plans. Never creates a task or an assignment.",
+    input: z.object({
+      project,
+      weight: z.enum(["heavy", "standard", "light"]).optional(),
+      paths: z.array(z.string()).optional(),
+    }),
+    output: z.object({
+      agent: z.string().nullable(),
+      reason: z.string(),
+      warnings: z.array(z.string()),
+    }),
+    annotations: RO,
+    run: (args) => {
+      const store = openStore();
+      try {
+        return suggestRoute({
+          weight: args.weight ?? "standard",
+          capacity: getCapacity(store),
+          plans: readPlans(),
+          busyPaths: [],
+          paths: args.paths ?? [],
+        });
+      } finally {
+        store.close();
+      }
+    },
   }),
   tool({
     name: "narada_get_context",
