@@ -11,7 +11,7 @@ const plans: Record<string, PlanSpec> = {
 };
 
 function row(agent: string, usedPct: number | null, source: CapacityView["source"] = "live"): CapacityView {
-  return { agent, window: "plan", source, usedPct, stale: source === "unknown", note: source === "unknown" ? "No reading yet" : "" };
+  return { agent, window: "plan", source, usedPct, resetsAt: null, stale: source === "unknown", ageMinutes: null, note: source === "unknown" ? "No reading yet" : "" };
 }
 
 test("a heavy task stays with the only heavy agent", () => {

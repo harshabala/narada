@@ -579,6 +579,11 @@ final class BridgeClient {
         return try JSONDecoder().decode(AuditResponse.self, from: data).entries
     }
 
+    func capacity() async throws -> CapacityPayload {
+        let data = try await send(path: "/api/capacity")
+        return try JSONDecoder().decode(CapacityPayload.self, from: data)
+    }
+
     func ownerView(project: String) async throws -> OwnerViewDTO {
         let data = try await send(path: "/api/owner-view", query: [URLQueryItem(name: "project", value: project)])
         return try JSONDecoder().decode(OwnerViewDTO.self, from: data)

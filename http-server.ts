@@ -1,4 +1,5 @@
 import { capacityRequest, getCapacity } from "./lib/capacity.ts";
+import { suggestRoute } from "./lib/route.ts";
 import { readPlans, refreshEstimates } from "./lib/plans.ts";
 import { scanSessions } from "./lib/tokens.ts";
 import { tokenRowsNow } from "./lib/tokens.ts";
@@ -370,7 +371,17 @@ type RouteFn = (req: Request, url: URL) => Response | Promise<Response>;
 const GET_ROUTES: Record<string, RouteFn> = {
   "/api/attention": () => json({ attention: openStore().attention() }),
   "/api/tokens": () => json(tokenRowsNow()),
-  "/api/capacity": () => json({ rows: getCapacity(openStore(), Date.now()) }),
+  "/api/capacity": () => {
+    const now = Date.now();
+    const store = openStore();
+    const plans = readPlans();
+    const rows = getCapacity(store, now).map((row) => ({ ...row, plan: plans[row.agent]?.plan ?? "" }));
+    return json({
+      rows,
+      heavy: suggestRoute({ weight: "heavy", capacity: rows, plans, busyPaths: [], paths: [] }).agent,
+      standard: suggestRoute({ weight: "standard", capacity: rows, plans, busyPaths: [], paths: [] }).agent,
+    });
+  },
   "/api/owner-view": (_req, url) => {
     const project = url.searchParams.get("project") || "";
     if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid or missing 'project' query parameter" }, 400);

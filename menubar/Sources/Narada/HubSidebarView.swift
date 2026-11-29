@@ -445,7 +445,7 @@ struct HubTabBar: View {
             let pendingApprovals = hubStore.approvals.filter { $0.status == "pending" || $0.status.isEmpty }.count
             let openIssues = hubStore.issues.filter { $0.status == "open" && $0.severity != "info" }.count
             return pendingApprovals + openIssues
-        case .overview:
+        case .overview, .capacity:
             return 0
         }
     }

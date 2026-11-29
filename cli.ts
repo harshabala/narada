@@ -91,6 +91,7 @@ Commands:
   narada context <name> [--full]                            Print the project brief (or the full files with --full)
   narada route <task> --project <name> [--weight] [--paths] [--yes]
                                                             Suggest an agent. --yes creates the assignment
+  narada capacity                                           Print plan headroom and who should take work now
   narada latest-handoff <name>                              Print active handoff note
   narada progress <name> --status <status> --agent <name> --summary <text> [--focus <text>]
                                                             Log milestone and update dashboard
@@ -142,6 +143,77 @@ function handleInit(rawArgs: string[]): void {
   console.log(`Project "${projectName}" initialized.`);
   console.log(`Path: ${result.path}`);
   console.log(`Next: narada adopt <repo-path> ${projectName}`);
+}
+
+export function formatCapacityLines(
+  rows: Array<{
+    agent: string;
+    window: string;
+    usedPct: number | null;
+    source: string;
+    stale: boolean;
+    note: string;
+    plan?: string;
+    resetsAt?: string | null;
+    ageMinutes?: number | null;
+  }>,
+  suggestions?: { heavy: string | null; standard: string | null },
+  now = Date.now(),
+): string {
+  if (rows.length === 0 && !suggestions) return "No capacity readings.";
+  const lines: string[] = [];
+  if (suggestions) {
+    lines.push(`Best for heavy work now: ${suggestions.heavy ?? "none"}`);
+    lines.push(`Best for standard work now: ${suggestions.standard ?? "none"}`);
+  }
+  const agents: string[] = [];
+  for (const row of rows) if (!agents.includes(row.agent)) agents.push(row.agent);
+  for (const agent of agents) {
+    const group = rows.filter((row) => row.agent === agent);
+    const plan = group.find((row) => row.plan)?.plan;
+    lines.push(plan ? `${agent} ${plan}` : agent);
+    for (const row of group) {
+      const value = capacityValue(row);
+      const source = row.source === "live" || row.source === "estimated" ? row.source : "";
+      const note = row.note && row.note !== "Reading is stale" && !value.includes(row.note) ? row.note : "";
+      lines.push([row.window, value, source, note].filter(Boolean).join(" "));
+      const reset = capacityResetLine(row.resetsAt, now);
+      if (reset) lines.push(reset);
+    }
+  }
+  return lines.join("\n");
+}
+
+function capacityValue(row: { usedPct: number | null; source: string; stale: boolean; ageMinutes?: number | null }): string {
+  if (row.source !== "unknown" && row.stale && typeof row.ageMinutes === "number") return `stale, ${row.ageMinutes} min old`;
+  if (row.usedPct == null || row.source === "unknown") return "unknown";
+  return `${row.usedPct}%`;
+}
+
+function capacityResetLine(resetsAt: string | null | undefined, now: number): string | null {
+  if (!resetsAt) return null;
+  const at = Date.parse(resetsAt);
+  if (!Number.isFinite(at)) return null;
+  const delta = at - now;
+  if (delta <= 0) return "reset passed";
+  const minutes = Math.round(delta / 60_000);
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return hours > 0 ? `resets in ${hours} h ${rest} m` : `resets in ${rest} m`;
+}
+
+function handleCapacity(): void {
+  const store = openStore();
+  try {
+    const now = Date.now();
+    const plans = readPlans();
+    const rows = getCapacity(store, now).map((row) => ({ ...row, plan: plans[row.agent]?.plan ?? "" }));
+    const heavy = suggestRoute({ weight: "heavy", capacity: rows, plans, busyPaths: [], paths: [] });
+    const standard = suggestRoute({ weight: "standard", capacity: rows, plans, busyPaths: [], paths: [] });
+    console.log(formatCapacityLines(rows, { heavy: heavy.agent, standard: standard.agent }, now));
+  } finally {
+    store.close();
+  }
 }
 
 function handleRoute(rawArgs: string[]): void {
@@ -611,6 +683,8 @@ async function main() {
       handleContext(rawArgs);
     } else if (command === "route") {
       handleRoute(rawArgs);
+    } else if (command === "capacity") {
+      handleCapacity();
     } else if (command === "latest-handoff") {
       handleLatestHandoff(rawArgs);
     } else if (command === "progress") {

@@ -379,6 +379,8 @@ struct HubProjectDetailView: View {
                         AttentionTab(hubStore: hubStore)
                     case .overview:
                         OwnerOverviewTab(hubStore: hubStore)
+                    case .capacity:
+                        CapacityTabView(hubStore: hubStore)
                     }
                 }
             }

@@ -168,6 +168,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             item.tag = idx
             viewMenu.addItem(item)
         }
+        let capacityItem = NSMenuItem(title: "Capacity", action: #selector(switchTabAction(_:)), keyEquivalent: "4")
+        capacityItem.tag = HubTab.allCases.firstIndex(of: .capacity) ?? 3
+        viewMenu.addItem(capacityItem)
         viewMenu.addItem(NSMenuItem.separator())
         let refreshItem = NSMenuItem(title: "Refresh", action: #selector(refreshAction), keyEquivalent: "r")
         refreshItem.keyEquivalentModifierMask = .command

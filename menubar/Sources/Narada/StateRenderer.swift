@@ -761,6 +761,8 @@ struct RenderableHubDetail: View {
                     RenderableAttentionTab(hubStore: hubStore)
                 case .overview:
                     OwnerOverviewTab(hubStore: hubStore, preset: .loading, scrollable: false)
+                case .capacity:
+                    CapacityTabView(preset: CapacityCopy.screenshotFixture, scrollable: false, now: CapacityCopy.screenshotNow, reduceMotion: true)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -788,6 +790,37 @@ struct RenderableHubRootView: View {
 }
 
 public enum StateRenderer {
+    @MainActor
+    public static func renderCapacityTab(to path: String) -> URL? {
+        let view = CapacityTabView(
+            preset: CapacityCopy.screenshotFixture,
+            scrollable: false,
+            now: CapacityCopy.screenshotNow,
+            reduceMotion: true
+        )
+        .environment(\.colorScheme, .dark)
+        .frame(width: 700, height: 560, alignment: .topLeading)
+        .background(NaradaTheme.canvas)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        guard let nsImage = renderer.nsImage,
+              let tiffData = nsImage.tiffRepresentation,
+              let bitmap = NSBitmapImageRep(data: tiffData),
+              let pngData = bitmap.representation(using: .png, properties: [:]) else {
+            return nil
+        }
+        let fileURL = URL(fileURLWithPath: path)
+        try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        do {
+            try pngData.write(to: fileURL)
+            print("StateRenderer wrote \(fileURL.path)")
+            return fileURL
+        } catch {
+            print("Failed to write \(fileURL.path): \(error)")
+            return nil
+        }
+    }
+
     @MainActor
     public static func renderView<V: View>(
         _ view: V,

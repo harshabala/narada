@@ -48,6 +48,7 @@ enum HubTab: String, CaseIterable, Identifiable {
     case activity = "Activity"
     case attention = "Attention"
     case overview = "Overview"
+    case capacity = "Capacity"
     var id: String { rawValue }
 
     var iconName: String {
@@ -55,6 +56,7 @@ enum HubTab: String, CaseIterable, Identifiable {
         case .activity: return "waveform.path.ecg"
         case .attention: return "exclamationmark.shield"
         case .overview: return "text.alignleft"
+        case .capacity: return "gauge.medium"
         }
     }
 
@@ -66,6 +68,8 @@ enum HubTab: String, CaseIterable, Identifiable {
             self = .attention
         case "overview":
             self = .overview
+        case "capacity":
+            self = .capacity
         case "system", "settings", "agents", "audit":
             self = .activity
         default:
@@ -90,7 +94,7 @@ enum HubTab: String, CaseIterable, Identifiable {
 @MainActor
 final class HubStore: ObservableObject {
     @Published var selectedProject: String?
-    /// First open is the plain-language Overview. Tab order stays Activity, Attention, Overview so ⌘1 remains Activity.
+    /// First open is the plain-language Overview. Tab order stays Activity, Attention, Overview, Capacity so ⌘1 remains Activity.
     @Published var selectedTab: HubTab = .overview
     @Published var tasks: [TaskDTO] = []
     @Published var issues: [IssueDTO] = []

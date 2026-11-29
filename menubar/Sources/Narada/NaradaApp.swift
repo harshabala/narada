@@ -15,7 +15,11 @@ enum NaradaMain {
             } else {
                 outDir = "docs/screenshots"
             }
-            _ = StateRenderer.renderAll(to: outDir)
+            if outDir.hasSuffix(".png") {
+                _ = StateRenderer.renderCapacityTab(to: outDir)
+            } else {
+                _ = StateRenderer.renderAll(to: outDir)
+            }
             exit(0)
         }
 

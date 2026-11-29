@@ -1,13 +1,18 @@
 import type { Store } from "./store.ts";
 
-export interface CapacityRow {
+export interface CapacityView {
   agent: string;
   window: string;
   source: "live" | "estimated" | "unknown";
   usedPct: number | null;
+  resetsAt: string | null;
   stale: boolean;
+  ageMinutes: number | null;
   note: string;
+  plan?: string;
 }
+
+export type CapacityRow = CapacityView;
 
 const AGENTS = ["claude-code", "grok", "antigravity"] as const;
 const STALE_MS = 30 * 60 * 1000;
@@ -57,7 +62,7 @@ export function getCapacity(store: Store, now = Date.now()): CapacityRow[] {
     for (const window of windows) {
       const row = byKey.get(`${agent}:${window}`);
       if (!row) {
-        rows.push({ agent, window, source: "unknown", usedPct: null, stale: true, note: "No reading yet" });
+        rows.push({ agent, window, source: "unknown", usedPct: null, resetsAt: null, stale: true, ageMinutes: null, note: "No reading yet" });
         continue;
       }
       const updated = Date.parse(row.updated_ts);
@@ -69,7 +74,9 @@ export function getCapacity(store: Store, now = Date.now()): CapacityRow[] {
         window,
         source: missingPlan ? "unknown" : row.source,
         usedPct: stale || missingPlan ? null : row.used_pct,
+        resetsAt: row.resets_at,
         stale: missingPlan ? true : stale,
+        ageMinutes: Number.isFinite(updated) ? Math.floor((now - updated) / 60_000) : null,
         note: missingPlan ? row.detail : stale ? "Reading is stale" : "",
       });
     }
