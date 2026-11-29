@@ -10,6 +10,7 @@ import { knownProjects, projectProject, projectionMode, renderProject, withoutPr
 import { PROJECT_NAME_RE, prevTokenPath, rateLimitConfig, readPrevToken, tokenPath } from "./security.ts";
 import { claudeStatuslineDetail } from "./capacity.ts";
 import { liveVersionCheck } from "./doctor-live.ts";
+import { AGENTS_VIEW_HOOK_INSTALL, gitHookStatus } from "./doctor-hooks.ts";
 import { SCHEMA_VERSION, type EventType, type Store, openStore } from "./store.ts";
 
 export const DEFAULT_VAULT_PATH = resolveVaultPath();
@@ -1679,6 +1680,24 @@ export async function runDoctor(opts: {
       name: "schema-version",
       ok: version === SCHEMA_VERSION,
       detail: version === SCHEMA_VERSION ? `schema_version ${version}` : `schema_version is ${store.getMeta("schema_version") ?? "missing"}, this build expects ${SCHEMA_VERSION}; upgrade Narada or restore ${store.file} from backup`,
+    });
+    let projects: Array<{ name: string; path: string }> = [];
+    try {
+      projects = store.db.query("SELECT name, path FROM projects").all() as Array<{ name: string; path: string }>;
+    } catch {
+      projects = [];
+    }
+    const hookLines: string[] = [];
+    for (const project of projects) {
+      if (!project.path) continue;
+      const status = gitHookStatus(project.path);
+      if (status === "missing") hookLines.push(`${project.name}: ${AGENTS_VIEW_HOOK_INSTALL}`);
+      if (status === "conflict") hookLines.push(`${project.name}: keep the existing hook; see AgentsView chaining docs`);
+    }
+    checks.push({
+      name: "agentsview-git-hooks",
+      ok: hookLines.length === 0,
+      detail: hookLines.length === 0 ? "agentsview git hooks installed" : hookLines.join("; "),
     });
     const mode = String((store.db.query("PRAGMA journal_mode").get() as { journal_mode: string }).journal_mode).toLowerCase();
     checks.push({
