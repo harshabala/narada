@@ -252,6 +252,23 @@ The owner wants to see how every agent works: tokens per task, what each did, th
 - **Done when:** ingesting twice adds no rows, and per-agent totals match the source files (Grok `usage.json`,
   Codex's last `token_count`, Claude de-duplicated by `message.id`). The owner can answer "what did each agent do
   yesterday, and what did it cost" from the Usage tab in under a minute.
+- 2026-11-29: Not done. No Usage tab, no `agent_sessions` persist, no `pricing.toml`, no trends. Capacity headroom is a
+  different screen. The owner still cannot answer yesterday's cost from a Usage tab. Score stays 4/10. The owner
+  still must add a real docs page and confirm the purpose sentence.
+
+### Spec phases 0–3 (status, 2026-11-29)
+
+These lines are about `docs/superpowers/specs/2026-11-24-agent-operations-design.md`. They are not a claim that the
+north-star score is 10.
+
+- Phase 0: the coordinator already deployed `main` at `313708d` on 2026-11-24. This branch is not deployed. The agent
+  does not update `~/.config/narada`.
+- Phase 1: the AgentsView adapter and the Antigravity transcript parser are on `agent/north-star`. The 2026-11-24
+  coverage note in the spec was not re-checked against a live daemon in this session.
+- Phase 2: capacity rows, Claude live readings, estimates from `plans.toml`, the Hub Capacity tab, and
+  `narada capacity` exist. Today's spend is not shown. The live Hub with real readings was not opened.
+- Phase 3: `narada route` suggests an agent from headroom and rank and can write an assignment with `--yes`. A live
+  owner confirmation was not run.
 
 ### 6. Feel
 - Apply the existing brand in `brand.md` and `DESIGN.md`. Motion and empty states on every Hub
