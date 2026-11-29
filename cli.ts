@@ -163,8 +163,11 @@ export function formatCapacityLines(
   if (rows.length === 0 && !suggestions) return "No capacity readings.";
   const lines: string[] = [];
   if (suggestions) {
-    lines.push(`Best for heavy work now: ${suggestions.heavy ?? "none"}`);
-    lines.push(`Best for standard work now: ${suggestions.standard ?? "none"}`);
+    const missing = rows.some((row) => row.note.includes("Add your plan to ~/.narada/plans.toml"))
+      ? "Add your plan to ~/.narada/plans.toml"
+      : "none";
+    lines.push(`Best for heavy work now: ${suggestions.heavy ?? missing}`);
+    lines.push(`Best for standard work now: ${suggestions.standard ?? missing}`);
   }
   const agents: string[] = [];
   for (const row of rows) if (!agents.includes(row.agent)) agents.push(row.agent);

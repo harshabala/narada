@@ -1,3 +1,5 @@
+import { readTokenFile, tokenPath } from "../lib/security.ts";
+
 const raw = await Bun.stdin.text();
 let model = "Claude";
 let five: number | null = null;
@@ -14,14 +16,18 @@ try {
   model = "Claude";
 }
 const line = five == null || seven == null ? `${model} · limits unknown` : `${model} · 5h ${five}% · 7d ${seven}%`;
+const headers: Record<string, string> = { "content-type": "application/json" };
+const token = readTokenFile(tokenPath(process.env));
+if (token) headers.Authorization = `Bearer ${token}`;
+const port = process.env.PORT || "4040";
 try {
-  fetch("http://127.0.0.1:4040/api/capacity/claude", {
+  await fetch(`http://127.0.0.1:${port}/api/capacity/claude`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers,
     body: raw,
     signal: AbortSignal.timeout(250),
-  }).catch(() => {});
+  });
 } catch {
-  // The status line must print even when the relay is closed.
+  // The status line must print even when the relay is closed or rejects the token.
 }
 console.log(line);

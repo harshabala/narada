@@ -29,12 +29,14 @@ enum CapacityCopy {
     }
 
     static func renderText(_ payload: CapacityPayload, now: Date) -> String {
-        ([bestLine("heavy", payload.heavy), bestLine("standard", payload.standard)] + cards(from: payload) + resetLines(payload, now: now))
+        ([bestLine("heavy", payload.heavy, payload), bestLine("standard", payload.standard, payload)] + cards(from: payload) + resetLines(payload, now: now))
             .joined(separator: "\n")
     }
 
-    static func bestLine(_ weight: String, _ agent: String?) -> String {
-        "Best for \(weight) work now: \(agent ?? "none")"
+    static func bestLine(_ weight: String, _ agent: String?, _ payload: CapacityPayload) -> String {
+        let missing = payload.rows.contains { $0.note.contains("Add your plan to ~/.narada/plans.toml") }
+        let label = agent ?? (missing ? "Add your plan to ~/.narada/plans.toml" : "none")
+        return "Best for \(weight) work now: \(label)"
     }
 
     static func windowValue(_ row: CapacityReading) -> String {
@@ -147,10 +149,10 @@ struct CapacityTabView: View {
 
     private func content(_ payload: CapacityPayload) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(CapacityCopy.bestLine("heavy", payload.heavy))
+            Text(CapacityCopy.bestLine("heavy", payload.heavy, payload))
                 .font(NaradaType.body)
                 .foregroundStyle(NaradaTheme.ink)
-            Text(CapacityCopy.bestLine("standard", payload.standard))
+            Text(CapacityCopy.bestLine("standard", payload.standard, payload))
                 .font(NaradaType.body)
                 .foregroundStyle(NaradaTheme.body)
             ForEach(grouped(payload), id: \.agent) { card in
