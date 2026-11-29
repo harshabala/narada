@@ -129,7 +129,9 @@ async function runAllTests() {
   assert(fs.existsSync(path.join(PROJECTS_DIR, TEST_PROJ_CLI, "02-Handoff.md")), "CLI: init creates 02-Handoff.md");
 
   const contextRes = runCLI(["context", TEST_PROJ_CLI]);
-  assert(contextRes.status === 0 && contextRes.stdout.includes("E2E Test Goal Statement"), "CLI: context outputs PRD contents");
+  assert(contextRes.status === 0 && contextRes.stdout.includes("# Project brief:"), "CLI: context prints the brief");
+  const fullRes = runCLI(["context", TEST_PROJ_CLI, "--full"]);
+  assert(fullRes.status === 0 && fullRes.stdout.includes("E2E Test Goal Statement"), "CLI: context --full outputs PRD contents");
 
   const progRes = runCLI([
     "progress",
