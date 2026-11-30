@@ -1,0 +1,68 @@
+{
+  "$description": "SwiftUI animation tokens and every reduce-motion check in the app sources.",
+  "keyframes": {},
+  "motion_tokens": {
+    "Motion.micro": {
+      "$type": "transition",
+      "$value": ".easeInOut(duration: 0.12 * scale)",
+      "duration": "0.12s",
+      "easing": "easeInOut",
+      "source": "menubar/Sources/Narada/Motion.swift:104"
+    },
+    "Motion.panel": {
+      "$type": "transition",
+      "$value": ".spring(response: 0.28 * scale, dampingFraction: 0.86)",
+      "dampingFraction": "0.86",
+      "duration": "0.28s",
+      "easing": "spring",
+      "response": "0.28s",
+      "source": "menubar/Sources/Narada/Motion.swift:88"
+    },
+    "Motion.press": {
+      "$type": "transition",
+      "$value": ".spring(response: 0.18 * scale, dampingFraction: 0.82)",
+      "dampingFraction": "0.82",
+      "duration": "0.18s",
+      "easing": "spring",
+      "response": "0.18s",
+      "source": "menubar/Sources/Narada/Motion.swift:112"
+    },
+    "Motion.snappy": {
+      "$type": "transition",
+      "$value": ".snappy(duration: 0.22 * scale, extraBounce: 0.0)",
+      "bounce": "0.0",
+      "duration": "0.22s",
+      "easing": "snappy",
+      "source": "menubar/Sources/Narada/Motion.swift:80"
+    },
+    "Motion.state": {
+      "$type": "transition",
+      "$value": ".easeInOut(duration: 0.16 * scale)",
+      "duration": "0.16s",
+      "easing": "easeInOut",
+      "source": "menubar/Sources/Narada/Motion.swift:96"
+    }
+  },
+  "reduced_motion_sources": [
+    "menubar/Sources/Narada/CapacityTabView.swift:23",
+    "menubar/Sources/Narada/CapacityTabView.swift:24",
+    "menubar/Sources/Narada/CapacityTabView.swift:106",
+    "menubar/Sources/Narada/CapacityTabView.swift:230",
+    "menubar/Sources/Narada/Components.swift:539",
+    "menubar/Sources/Narada/Components.swift:548",
+    "menubar/Sources/Narada/Components.swift:558",
+    "menubar/Sources/Narada/Components.swift:653",
+    "menubar/Sources/Narada/Components.swift:666",
+    "menubar/Sources/Narada/Components.swift:685",
+    "menubar/Sources/Narada/Motion.swift:34",
+    "menubar/Sources/Narada/Motion.swift:58",
+    "menubar/Sources/Narada/Motion.swift:61",
+    "menubar/Sources/Narada/Motion.swift:66",
+    "menubar/Sources/Narada/Motion.swift:69",
+    "menubar/Sources/Narada/Motion.swift:228",
+    "menubar/Sources/Narada/Motion.swift:239",
+    "menubar/Sources/Narada/StateRenderer.swift:765",
+    "menubar/Sources/Narada/StateRenderer.swift:799",
+    "menubar/Sources/Narada/WelcomeWizard.swift:401"
+  ]
+}
