@@ -2,32 +2,46 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Answer "how was this built?" for any file, commit or feature; turn past work into repeatable recipes with
-measured runs; and show where tokens are wasted, including Narada's North Star baseline.
+**Goal:** Answer "how was this built?" for a file, commit or feature; turn past work into repeatable recipes with
+measured runs; and report each agent's cache-hit ratio and tokens before the first edit, including Narada's North Star
+baseline: the median tokens before the first edit for sessions that received a Narada brief, against sessions that
+did not, grouped by the brief's prefix id.
 
 **Architecture:**
 - Provenance joins AgentsView (`why`, sessions, transcript links) with Narada's own records (assignments, events,
   learnings, instruction packages).
 - Recipes are Markdown files under `~/.narada/recipes/`. Each run is an assignment carrying a `Narada-Run:` marker,
   matched back to its session.
-- A tiny local OpenTelemetry receiver takes Claude Code's live events (numbers only) for exact cache figures. The
-  cache report and the North Star baseline read from it and from the session parsers.
+- The cache report and the North Star baseline read from Narada's own session parsers (`scanSessions` in
+  `lib/tokens.ts`, which already reads per-call cache figures for Claude). The OpenTelemetry receiver is deferred
+  (see Review decisions).
 
 **Tech Stack:** Bun + TypeScript, `bun:sqlite`, `bun test`; SwiftUI for the Hub.
 
 **Spec:** `docs/superpowers/specs/2026-11-24-agent-operations-design.md` (G1 Provenance, G4 Recipes, G5 Cache, owner
-views). Plan 1 (`2026-11-24-capacity-and-routing.md`) is built and its interfaces are used here.
+views; scope, non-goals and rejected approaches are in the spec's "Non-goals" and "Approaches considered"). Plan 1
+(`docs/superpowers/plans/2026-11-24-capacity-and-routing.md`) is built, but not exactly as written: see "Plan 1 as
+built".
 
 ## Global Constraints
 
-- Every Global Constraint of plan 1 applies unchanged: local only, read-only agent folders, no message text stored,
-  agent configs changed only by the owner, `unknown` never shown as 0, no Codex routing, one commit per task, never
-  push to `main`.
-- `SCHEMA_VERSION` becomes 6.
+- Plan 1's Global Constraints apply word for word (read them there). The only change: `SCHEMA_VERSION` becomes 6
+  (`lib/store.ts:186`, migrations in `Store.migrate()`), bumped in Task 4.
+- **Who owns the shared store (from the 2026-11-30 closed-store bug).** `openStore()` returns one shared `Store` per
+  process.
+  - Library functions take `store: Store` as a parameter and never call `openStore()` or `close()`.
+  - Only CLI entry points (`cli.ts`, `cli-commands/*`) open and close, closing in `finally`.
+  - The relay (`http-server.ts`), MCP tools (`lib/tools.ts`) and the scheduler tick call `openStore()` and never
+    close.
+  - Every new HTTP route and MCP tool gets a test: a store reference taken before the call still answers `SELECT 1`
+    after it.
+  - Hand-over check: `grep -n "close()" http-server.ts lib/tools.ts lib/scheduler.ts` shows no new hit.
+- **One periodic loop.** New periodic work (`settleRuns`) runs in `runSchedulerTick` in `lib/scheduler.ts`, which
+  runs in every daemon mode. It does not go in an `http-server.ts` interval.
+- **Reports never scan sessions on the request thread.** They use the `tokenRowsNow` worker pattern
+  (`lib/tokens.ts`).
 - **AgentsView is optional.** Every feature degrades to Narada's own data with the line "AgentsView not running:
   showing Narada's records only".
-- The OpenTelemetry receiver listens on `127.0.0.1:4318` only. It accepts OTLP/HTTP JSON at `/v1/logs` and
-  `/v1/metrics`, and drops every attribute except those in its allow-list (Task 5).
 - Recipe files are the owner's. Narada creates a draft only when asked (`recipe capture`) and never overwrites an
   existing recipe.
 
@@ -39,11 +53,64 @@ views). Plan 1 (`2026-11-24-capacity-and-routing.md`) is built and its interface
    first. (Task 2)
 3. **A recipe run whose agent never reports back.** After 24 h the run shows "no report; matched by time" if a
    session matches, else "unfinished". It never counts as a success. (Task 4)
-4. **The OpenTelemetry receiver gets a body with prompt text**, because the owner turned on prompt logging. Text
-   attributes are dropped before storage, and a test proves no string longer than 200 characters is stored.
-   (Task 5)
+4. **A parser reads a session's first context result or first user turn** to find `prefix-id:` or `Narada-Run:`.
+   Only the id is kept: a test feeds a fixture with surrounding text and asserts that no stored field contains any
+   of it. (Tasks 4, 6)
 5. **A week with no data for one agent.** The cache report shows that agent as "no sessions this week" and never as
    0% cache. (Task 6)
+
+## Plan 1 as built (checked 2026-11-30)
+
+- `suggestRoute` (`lib/route.ts`) is pure. `cli.ts` and `http-server.ts` pass `busyPaths: []`, so path safety is not
+  enforced. That is a known gap and out of scope here.
+- There are no `tasks.tier` or `tasks.paths` columns. `SCHEMA_VERSION` is 5.
+- `narada route --yes` prints `Narada-Assignment: project → agent: task` with no assignment id and no brief. Task 4
+  builds the recipe hand-off itself.
+- The AgentsView adapter (`lib/agentsview.ts`) has `agentsviewStatus` and `agentsviewSessions` only. It has no
+  search and no `why`, and `AvSession` has no title or first lines.
+
+## Review decisions (EGM review, 2026-11-30)
+
+Report: `docs/reviews/egm/2026-11-30-plan2/consolidated_review_report.md`. Where a task below conflicts with this
+section, this section wins. Settle that task's checklist items from the report in the task's first commit, before
+its code.
+
+1. **Task 1 is "fix and extend".**
+   - The check exists in `lib/doctor-hooks.ts` and `lib/vault.ts` `runDoctor`.
+   - It queries `path`, not `root_path` (`lib/vault.ts:1686`), so doctor always reports "installed". Use
+     `store.listProjects()`.
+   - Add failing tests for:
+     - doctor on a seeded store with a missing hook;
+     - a mixed AgentsView plus foreign hook (`conflict`);
+     - a worktree whose `.git` is a file;
+     - a global `core.hooksPath`.
+   - Resolve the hooks folder with `git rev-parse --git-path hooks`. The match string is `agentsview git-hook`.
+2. **Task 2:**
+   - First, record the real `agentsview why` command and its JSON fields in `docs/agentsview.md`. If it does not
+     exist, Task 2 uses trailers, git and Narada records only.
+   - The adapter reports missing token fields as null, never 0.
+   - `decisions` and `deadEnds` come from `labeledLines()` on commit bodies, never from `activeLearnings`, which
+     deletes rows.
+3. **Task 4:**
+   - Runs settle by report, then by parser marker, then by time from the pick-up time (labelled "matched by time").
+     There is no AgentsView search.
+   - The session parsers find `Narada-Run: <id>` in the first user turn and keep only the id.
+   - The outcome is read from the assignment.
+   - `recipe_runs` holds `id, recipe, assignment_id, session_id, match, tokens, started_ts`; drop `checks_passed`.
+   - Share `handleRoute` instead of changing `suggestRoute`.
+   - Use "tier", not "weight".
+   - Bump the schema to 6, and update `lib/approvals.test.ts` and `lib/store-migration.test.ts`.
+4. **Task 5 is deferred.** No receiver, port, `model_calls` table or retention job. Reason: the parsers already read
+   Claude's per-call cache figures, and a listener is a new service. Revisit only when a report needs a figure the
+   parsers cannot give.
+5. **Task 6:**
+   - The parsers find `prefix-id: <12 hex>` in the first `narada_get_context` result and keep only the id. The
+     baseline groups sessions by it. A session without it is `unknown`, and there is no audit time-window join.
+   - Ship the waste flags `low-cache` and `cold-restart`; defer `heavy-reading` and `duplicate-reading`.
+   - `morning` reuses `buildOwnerView` plus `getCapacity`.
+   - `/api/usage/cache` merges into `/api/usage/summary`.
+6. **Task 7** also touches `HubDetailView.swift`, `StateRenderer.swift`, `AppDelegate.swift` and `Models.swift`, and
+   updates `HubTabTests.swift` (which asserts 4 tabs).
 
 ---
 
@@ -121,7 +188,7 @@ views). Plan 1 (`2026-11-24-capacity-and-routing.md`) is built and its interface
 
 **Interfaces:**
 - Produces: `readRecipes(dir = ~/.narada/recipes): Recipe[]`, where `Recipe = { name: string; purpose: string;
-  weight: "heavy" | "standard" | "light"; scope: string[]; inputs: string[]; steps: string[]; skills: string[];
+  tier: "heavy" | "standard" | "light"; scope: string[]; inputs: string[]; steps: string[]; skills: string[];
   checks: string[]; doneWhen: string; file: string }`.
   - Parsed from YAML front matter (`Bun.YAML` if present, otherwise a minimal key parser) plus `## Steps` and
     `## Checks` lists.
@@ -159,7 +226,7 @@ views). Plan 1 (`2026-11-24-capacity-and-routing.md`) is built and its interface
   tokens INTEGER, outcome TEXT CHECK(outcome IN ('done','declined','unfinished','unknown')), checks_passed TEXT)`.
 - Produces: `narada recipe list`, `narada recipe run <name> --project P [--agent A] [--yes]`, and
   `narada recipe capture --from-session <id>`.
-  - **run:** it calls `suggestRoute` with the recipe's weight and scope. On confirmation it posts an assignment
+  - **run:** it calls `suggestRoute` with the recipe's tier and scope. On confirmation it posts an assignment
     whose spec is the recipe (steps, checks, done-when), and prints the hand-off: brief prefix, recipe steps, and a
     last line `Narada-Run: <id>`.
   - **capture:** it writes `~/.narada/recipes/drafts/<session>.md` from the session's tool mix, files and checks run
@@ -182,7 +249,7 @@ views). Plan 1 (`2026-11-24-capacity-and-routing.md`) is built and its interface
 - [ ] **Step 4: Run** `bun test lib/recipe-runs.test.ts lib/store-migration.test.ts lib/`. Expected: PASS.
 - [ ] **Step 5: Commit.** `feat(recipes): run recipes through routing and measure each run`
 
-### Task 5: Local OpenTelemetry receiver (Claude Code live events)
+### Task 5 (DEFERRED by the 2026-11-30 review; do not build): Local OpenTelemetry receiver (Claude Code live events)
 
 **Files:**
 - Create: `lib/otel.ts`
@@ -286,5 +353,5 @@ views). Plan 1 (`2026-11-24-capacity-and-routing.md`) is built and its interface
     - the hooks command from doctor;
     - the Claude OpenTelemetry env block;
     - copy `docs/recipes/*.md` to `~/.narada/recipes/`.
-  - What is not verified: live AgentsView `why` on a real repo, live OpenTelemetry from Claude Code.
+  - What is not verified: live AgentsView `why` on a real repo.
 - [ ] **Step 3: Push** `agent/north-star` and run `narada handoff --to owner`. The coordinator merges and deploys.
