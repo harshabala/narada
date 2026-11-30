@@ -6,6 +6,7 @@ import { getCapacity } from "./lib/capacity.ts";
 import { readPlans } from "./lib/plans.ts";
 import { suggestRoute } from "./lib/route.ts";
 import { buildStory } from "./lib/why.ts";
+import { readRecipes } from "./lib/recipes.ts";
 import { postAssignment } from "./lib/assignments.ts";
 import { resolveBunBin } from "./lib/config.ts";
 import { importVault } from "./lib/importer.ts";
@@ -94,6 +95,7 @@ Commands:
                                                             Suggest an agent. --yes creates the assignment
   narada capacity                                           Print plan headroom and who should take work now
   narada why <file|commit|feature>                          Tell the story behind a change
+  narada recipe list                                        List recipe files without copying them
   narada latest-handoff <name>                              Print active handoff note
   narada progress <name> --status <status> --agent <name> --summary <text> [--focus <text>]
                                                             Log milestone and update dashboard
@@ -710,6 +712,8 @@ async function main() {
       handleCapacity();
     } else if (command === "why") {
       handleWhy(rawArgs);
+    } else if (command === "recipe" && rawArgs[1] === "list") {
+      for (const recipe of readRecipes()) console.log(`${recipe.name} [${recipe.tier}] ${recipe.purpose}`);
     } else if (command === "latest-handoff") {
       handleLatestHandoff(rawArgs);
     } else if (command === "progress") {

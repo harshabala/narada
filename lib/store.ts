@@ -183,7 +183,7 @@ export interface WaitForApprovalOptions {
   signal?: AbortSignal;
 }
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export function storePath(): string {
   return process.env.NARADA_DB_PATH || path.join(naradaHome(), "narada.db");
@@ -346,6 +346,20 @@ export class Store {
         detail TEXT NOT NULL DEFAULT '',
         updated_ts TEXT NOT NULL,
         PRIMARY KEY (agent, window)
+      );
+      CREATE TABLE IF NOT EXISTS recipe_runs (
+        id TEXT PRIMARY KEY,
+        recipe TEXT NOT NULL,
+        project TEXT NOT NULL,
+        agent TEXT NOT NULL,
+        assignment_id TEXT,
+        started_ts TEXT NOT NULL,
+        ended_ts TEXT,
+        session_id TEXT,
+        match TEXT NOT NULL DEFAULT 'none' CHECK (match IN ('marker', 'report', 'time', 'none')),
+        tokens INTEGER,
+        outcome TEXT NOT NULL DEFAULT 'unknown' CHECK (outcome IN ('done', 'declined', 'unfinished', 'unknown')),
+        checks_passed TEXT
       );
       INSERT INTO meta (key, value) VALUES ('schema_version', '${SCHEMA_VERSION}')
         ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE CAST(value AS INTEGER) < ${SCHEMA_VERSION};

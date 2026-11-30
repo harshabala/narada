@@ -4,6 +4,7 @@ import { getCapacity } from "./capacity.ts";
 import { readPlans } from "./plans.ts";
 import { suggestRoute } from "./route.ts";
 import { buildStory } from "./why.ts";
+import { readRecipes } from "./recipes.ts";
 import { readProjectReference } from "./references.ts";
 import { ASSIGNMENT_STATES, TIERS, listAssignments, listRoster, pickUpAssignment, postAssignment, renderPendingInstructions, reportAssignment, updateRoster, type Assignment } from "./assignments.ts";
 import { HumanTokenVerifier, PROJECT_NAME_RE } from "./security.ts";
@@ -168,6 +169,15 @@ const narada: ToolDefinition[] = [
         paths: args.paths ?? [],
       });
     },
+  }),
+  tool({
+    name: "narada_recipe_list",
+    title: "List recipes",
+    description: "Read-only. List recipe files. Does not copy them and does not start a run.",
+    input: z.object({}),
+    output: z.object({ recipes: z.array(z.object({ name: z.string(), tier: z.string(), purpose: z.string() })) }),
+    annotations: RO,
+    run: () => ({ recipes: readRecipes().map((recipe) => ({ name: recipe.name, tier: recipe.tier, purpose: recipe.purpose })) }),
   }),
   tool({
     name: "narada_why",
