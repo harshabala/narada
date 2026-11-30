@@ -32,4 +32,11 @@ test("missing hooks, an AgentsView hook, a foreign hook, and hooksPath", () => {
   fs.writeFileSync(path.join(custom, ".git", "config"), "[core]\n\thooksPath = custom-hooks\n");
   fs.writeFileSync(path.join(customHooks, "prepare-commit-msg"), "#!/bin/sh\n# agentsview git-hook\n");
   expect(gitHookStatus(custom)).toBe("installed");
+
+  const mixed = repo();
+  const mixedHooks = path.join(mixed, ".git", "hooks");
+  fs.mkdirSync(mixedHooks, { recursive: true });
+  fs.writeFileSync(path.join(mixedHooks, "prepare-commit-msg"), "#!/bin/sh\n# agentsview git-hook\n");
+  fs.writeFileSync(path.join(mixedHooks, "commit-msg"), "#!/bin/sh\necho keep-me\n");
+  expect(gitHookStatus(mixed)).toBe("conflict");
 });

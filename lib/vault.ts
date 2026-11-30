@@ -1681,16 +1681,11 @@ export async function runDoctor(opts: {
       ok: version === SCHEMA_VERSION,
       detail: version === SCHEMA_VERSION ? `schema_version ${version}` : `schema_version is ${store.getMeta("schema_version") ?? "missing"}, this build expects ${SCHEMA_VERSION}; upgrade Narada or restore ${store.file} from backup`,
     });
-    let projects: Array<{ name: string; path: string }> = [];
-    try {
-      projects = store.db.query("SELECT name, path FROM projects").all() as Array<{ name: string; path: string }>;
-    } catch {
-      projects = [];
-    }
+    const projects = store.listProjects();
     const hookLines: string[] = [];
     for (const project of projects) {
-      if (!project.path) continue;
-      const status = gitHookStatus(project.path);
+      if (!project.rootPath) continue;
+      const status = gitHookStatus(project.rootPath);
       if (status === "missing") hookLines.push(`${project.name}: ${AGENTS_VIEW_HOOK_INSTALL}`);
       if (status === "conflict") hookLines.push(`${project.name}: keep the existing hook; see AgentsView chaining docs`);
     }
