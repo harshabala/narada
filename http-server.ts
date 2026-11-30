@@ -96,7 +96,7 @@ setInterval(() => {
   try {
     const store = openStore();
     refreshEstimates(store, readPlans(), scanSessions(), Date.now());
-    store.close();
+    // The store is shared by the whole relay: never close it here.
   } catch {
     // A missing plans file or a locked store leaves the last estimate in place.
   }

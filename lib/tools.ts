@@ -157,18 +157,15 @@ const narada: ToolDefinition[] = [
     }),
     annotations: RO,
     run: (args) => {
+      // The store is shared by the MCP server: never close it here.
       const store = openStore();
-      try {
-        return suggestRoute({
-          weight: args.weight ?? "standard",
-          capacity: getCapacity(store),
-          plans: readPlans(),
-          busyPaths: [],
-          paths: args.paths ?? [],
-        });
-      } finally {
-        store.close();
-      }
+      return suggestRoute({
+        weight: args.weight ?? "standard",
+        capacity: getCapacity(store),
+        plans: readPlans(),
+        busyPaths: [],
+        paths: args.paths ?? [],
+      });
     },
   }),
   tool({

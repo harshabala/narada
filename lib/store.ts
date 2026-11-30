@@ -1187,7 +1187,10 @@ export class Store {
     })();
   }
 
+  closed = false;
+
   close(): void {
+    this.closed = true;
     this.db.close();
   }
 }
@@ -1195,7 +1198,7 @@ export class Store {
 let cached: Store | null = null;
 
 export function openStore(file: string = storePath()): Store {
-  if (cached && cached.file === file) return cached;
+  if (cached && cached.file === file && !cached.closed) return cached;
   cached?.close();
   cached = new Store(file);
   return cached;
