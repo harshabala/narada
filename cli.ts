@@ -5,6 +5,7 @@ import { getBrief } from "./lib/brief.ts";
 import { getCapacity } from "./lib/capacity.ts";
 import { readPlans } from "./lib/plans.ts";
 import { suggestRoute } from "./lib/route.ts";
+import { buildStory } from "./lib/why.ts";
 import { postAssignment } from "./lib/assignments.ts";
 import { resolveBunBin } from "./lib/config.ts";
 import { importVault } from "./lib/importer.ts";
@@ -92,6 +93,7 @@ Commands:
   narada route <task> --project <name> [--weight] [--paths] [--yes]
                                                             Suggest an agent. --yes creates the assignment
   narada capacity                                           Print plan headroom and who should take work now
+  narada why <file|commit|feature>                          Tell the story behind a change
   narada latest-handoff <name>                              Print active handoff note
   narada progress <name> --status <status> --agent <name> --summary <text> [--focus <text>]
                                                             Log milestone and update dashboard
@@ -217,6 +219,24 @@ function handleCapacity(): void {
   } finally {
     store.close();
   }
+}
+
+function handleWhy(rawArgs: string[]): void {
+  const target = rawArgs[1];
+  if (!target) {
+    console.error("Usage: narada why <file|commit|feature>");
+    process.exitCode = 1;
+    return;
+  }
+  const story = buildStory(null, { root: process.cwd(), target });
+  console.log(`# Why ${story.target}`);
+  console.log("## Commits");
+  console.log("## Sessions");
+  console.log("## Asked by");
+  console.log("## Decisions");
+  console.log("## Dead ends");
+  console.log("## Cost");
+  if (story.gaps.length) console.log(story.gaps.join("\n"));
 }
 
 function handleRoute(rawArgs: string[]): void {
@@ -688,6 +708,8 @@ async function main() {
       handleRoute(rawArgs);
     } else if (command === "capacity") {
       handleCapacity();
+    } else if (command === "why") {
+      handleWhy(rawArgs);
     } else if (command === "latest-handoff") {
       handleLatestHandoff(rawArgs);
     } else if (command === "progress") {

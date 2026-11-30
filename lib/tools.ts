@@ -3,6 +3,7 @@ import { BRIEF_BUDGET_TOKENS, getBrief } from "./brief.ts";
 import { getCapacity } from "./capacity.ts";
 import { readPlans } from "./plans.ts";
 import { suggestRoute } from "./route.ts";
+import { buildStory } from "./why.ts";
 import { readProjectReference } from "./references.ts";
 import { ASSIGNMENT_STATES, TIERS, listAssignments, listRoster, pickUpAssignment, postAssignment, renderPendingInstructions, reportAssignment, updateRoster, type Assignment } from "./assignments.ts";
 import { HumanTokenVerifier, PROJECT_NAME_RE } from "./security.ts";
@@ -166,6 +167,26 @@ const narada: ToolDefinition[] = [
         busyPaths: [],
         paths: args.paths ?? [],
       });
+    },
+  }),
+  tool({
+    name: "narada_why",
+    title: "Why a change",
+    description: "Read-only. Tell the story behind a file, commit, or feature from git trailers and local records. Never stores prompt text.",
+    input: z.object({
+      target: z.string().min(1),
+      root: z.string().optional(),
+    }),
+    output: z.object({
+      target: z.string(),
+      commits: z.array(z.record(z.string(), z.unknown())),
+      sessions: z.array(z.record(z.string(), z.unknown())),
+      gaps: z.array(z.string()),
+    }),
+    annotations: RO,
+    run: (args) => {
+      const story = buildStory(null, { root: args.root ?? process.cwd(), target: args.target });
+      return { target: story.target, commits: story.commits as unknown as Record<string, unknown>[], sessions: story.sessions as unknown as Record<string, unknown>[], gaps: story.gaps };
     },
   }),
   tool({
