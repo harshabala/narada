@@ -10,9 +10,8 @@ design/fig.json:
    "screens": [{"title": "Settings", "path": "assets/x.png"}],
    "states":  [{"title": "Empty library", "path": "docs/y.png"}]}
 
-Pages: Tokens (colour and dimension variables, swatches, spacing, radius, type), Motion (an easing curve per motion
-token, start/middle/end poses per @keyframes, reduced-motion coverage), States (button, field, card and toggle in
-eight states drawn from the tokens, plus captured state screenshots) and Screens (captured screens).
+Pages: Tokens, Motion, States, Screens, Components, and Flows. States, Components, and Flows are drawn from tokens
+and named from the code. They are not screenshots of the running app.
 Every token node is named after its token, and its source "file:line" is printed beside it.
 """
 
@@ -469,6 +468,36 @@ header(scb, `${P} design system`, "Key screens",
     : "No screenshots of this product exist yet. The owning agent should capture its key screens and rebuild this file.", W);
 y = scr.length ? placeImages(scb, scr, 184) : 260;
 scb.resize(W, y + 60);
+
+const componentsPage = figma.createPage(); componentsPage.name = "Components";
+const cb = frame(`${P} — Components`, 0, 0, W, 900, R.bg); componentsPage.appendChild(cb);
+header(cb, `${P} design system`, "Components",
+  "Drawn from tokens. The code count is 114 Button calls across 27 Swift files. This page is not a screenshot of the running app.", W);
+y = section(cb, "Named controls", 184, W);
+["Button", "Text field", "Card", "Toggle", "Sidebar action", "Sheet action"].forEach((name, i) => {
+  const card = frame(name, 48 + (i % 3) * 520, y + Math.floor(i / 3) * 160, 480, 140, R.surface, R.border, 10);
+  card.appendChild(text("Name", name, 16, 16, 16, R.ink, "Semi Bold"));
+  card.appendChild(text("Note", "See the States page for hover, focus, disabled, loading, empty, and error.", 16, 48, 12, R.muted, "Regular", 440));
+  cb.appendChild(card);
+});
+cb.resize(W, y + 380);
+
+const flowsPage = figma.createPage(); flowsPage.name = "Flows";
+const fb = frame(`${P} — Flows`, 0, 0, W, 900, R.bg); flowsPage.appendChild(fb);
+header(fb, `${P} design system`, "Flows",
+  "Named from the code, not recorded from a session. The Capacity tab exists on agent/north-star and is not in this branch.", W);
+y = section(fb, "Known flows", 184, W);
+[["Open the Hub", "Menu extra opens the window."],
+ ["Copy context", "Sidebar Copy Context and Copy Handoff stay on this machine."],
+ ["Archive", "Sheets ask before Archive and Quit."],
+ ["Save settings", "System tab Save Settings writes local settings."],
+ ["Capacity", "Not in this branch. On agent/north-star it is a later tab."]].forEach((row, i) => {
+  const card = frame(row[0], 48, y + i * 88, W - 96, 72, R.surface, R.border, 8);
+  card.appendChild(text("Title", row[0], 16, 12, 14, R.ink, "Semi Bold"));
+  card.appendChild(text("Detail", row[1], 16, 36, 12, R.muted, "Regular", W - 140));
+  fb.appendChild(card);
+});
+fb.resize(W, y + 5 * 88 + 40);
 
 return { pages: figma.root.children.map(p => p.name), colours: colorTokens.length, modes: Object.keys(modeIds).length,
   dimensions: dimTokens.length, type: typeTokens.length, motion: mtoks.length, keyframes: kfs.length,

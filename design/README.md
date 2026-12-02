@@ -6,7 +6,7 @@ agent. Everything here except `CHANGES.md` is generated from code; do not edit t
 
 | File | What it holds |
 |---|---|
-| `narada.fig` | Open in OpenPencil. Pages: **Tokens** (colour and dimension variables, with modes), **Motion**, **States**, **Screens**. |
+| `narada.fig` | Open in OpenPencil. Pages: **Tokens**, **Motion**, **States**, **Screens**, **Components**, **Flows**. Components and Flows are named from the code, not captured from the app. |
 | `tokens.json` | Every design token in W3C format, each with `source: "file:line"`. |
 | `motion.json` | Animation tokens, `@keyframes` with steps, and where reduced motion is honoured. |
 | `fig.json` | Which tokens play which role (accent, surface…) and which screenshots go on the States and Screens pages. |
