@@ -212,6 +212,68 @@ const ALLOWED_TEST_OR_INTERNAL_EXPORTS = new Set([
 
   // lib/web-console.ts
   "WebConsoleOptions",
+
+  // lib/assignments.ts
+  "INSTRUCTIONS_BUDGET_TOKENS",
+  "AssignmentSpec",
+  "RosterEntry",
+  "agentKey",
+  "normalizeSpec",
+  "getAssignment",
+
+  // lib/tokens.ts
+  "TokenAgent",
+  "SessionTokens",
+  "projectFromCwd",
+  "ProjectSource",
+  "Aliases",
+  "resolveProject",
+  "parseClaudeSession",
+  "parseCodexSession",
+  "parseAntigravitySession",
+  "loadAntigravityWorkspaces",
+  "parseGrokSession",
+
+  // lib/brief.ts
+  "BriefInputs",
+  "buildBrief",
+  "layoutNotes",
+  "gatherBriefInputs",
+
+  // lib/ownerview.ts
+  "OwnerView",
+
+  // lib/route.ts
+  "RouteSuggestion",
+
+  // lib/learnings.ts
+  "Learning",
+  "labeledLines",
+  "decisionLines",
+
+  // lib/connect.ts
+  "defaultWhich",
+
+  // lib/references.ts
+  "missingBinaryMessage",
+  "firecrawlSpawnEnv",
+  "acceptFetchResult",
+  "storeReference",
+  "readReference",
+
+  // lib/paths.ts
+  "DEFAULT_BRIDGE_PROBE_MS",
+  "ProbeBridgeOpts",
+  "BridgeProbe",
+
+  // lib/capacity.ts
+  "CapacityRow",
+  "recordClaudeStatus",
+
+  // lib/agentsview.ts
+  "AvSession",
+  "agentsviewStatus",
+  "agentsviewSessions",
 ]);
 
 // 1. Collect all non-test TypeScript source files (potential consumers)

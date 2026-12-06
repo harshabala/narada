@@ -93,9 +93,10 @@ describe("resolveVault & paths.ts", () => {
   test("probeBridge is ok only when JSON name is narada-bridge", async () => {
     const json = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    const fakeFetch = (fn: (...args: any[]) => Promise<Response>) => fn as unknown as typeof fetch;
 
     const ok = await probeBridge(4040, {
-      fetch: async () => json({ name: "narada-bridge", status: "active", pid: 12, exportAccess: "ok" }),
+      fetch: fakeFetch(async () => json({ name: "narada-bridge", status: "active", pid: 12, exportAccess: "ok" })),
     });
     expect(ok).toEqual({
       ok: true,
@@ -108,16 +109,16 @@ describe("resolveVault & paths.ts", () => {
     });
 
     const foreign = await probeBridge(4040, {
-      fetch: async () => json({ name: "nginx" }),
+      fetch: fakeFetch(async () => json({ name: "nginx" })),
     });
     expect(foreign.ok).toBe(false);
     expect(foreign.foreign).toBe(true);
     expect(foreign.name).toBe("nginx");
 
     const down = await probeBridge(9, {
-      fetch: async () => {
+      fetch: fakeFetch(async () => {
         throw new Error("ECONNREFUSED");
-      },
+      }),
     });
     expect(down.ok).toBe(false);
     expect(down.foreign).toBe(false);
@@ -128,15 +129,16 @@ describe("resolveVault & paths.ts", () => {
     const h = home();
     writeConfig({ port: 5150 }, {}, h);
     let requested = "";
+    const fakeFetch = (fn: (...args: any[]) => Promise<Response>) => fn as unknown as typeof fetch;
     const r = await probeBridge(undefined, {
       home: h,
       env: {},
-      fetch: async (url) => {
+      fetch: fakeFetch(async (url) => {
         requested = String(url);
         return new Response(JSON.stringify({ name: "narada-bridge", status: "active" }), {
           headers: { "Content-Type": "application/json" },
         });
-      },
+      }),
     });
     expect(requested).toBe("http://127.0.0.1:5150/health");
     expect(r.ok).toBe(true);
@@ -144,8 +146,9 @@ describe("resolveVault & paths.ts", () => {
   });
 
   test("probeBridge treats HTTP 200 without narada-bridge name as foreign", async () => {
+    const fakeFetch = (fn: (...args: any[]) => Promise<Response>) => fn as unknown as typeof fetch;
     const r = await probeBridge(5150, {
-      fetch: async () => new Response("ok", { status: 200 }),
+      fetch: fakeFetch(async () => new Response("ok", { status: 200 })),
     });
     expect(r.ok).toBe(false);
     expect(r.foreign).toBe(true);

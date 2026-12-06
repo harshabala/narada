@@ -31,6 +31,7 @@ job_test() {
   step test "typecheck" bunx tsc --noEmit
   step test "check-obsidian" bun run scripts/check-obsidian.ts
   step test "dead-exports" bun run scripts/dead-exports.ts
+  step test "lint-invariants" bun run lint:invariants
   step test "check-screenshots" bun run check:screenshots
   step test "unit (bun test lib/)" bun test lib/
   # test_suite.ts isolates itself (scripts/e2e-isolation.ts) and refuses :4040.

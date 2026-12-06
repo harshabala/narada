@@ -129,8 +129,7 @@ export function activeLearnings(store: Store, project: string, repo: string): Le
       continue;
     }
     const fresh = files.every((rel) => fileHash(repo, rel) === hashes[rel]);
-    const known = row.type === "decision" || row.type === "dead_end" || row.type === "gotcha" || row.type === "module_map";
-    if (!fresh || !known) {
+    if (!fresh || (row.type !== "decision" && row.type !== "dead_end" && row.type !== "gotcha" && row.type !== "module_map")) {
       store.db.query("DELETE FROM learnings WHERE id = ?").run(row.id);
       continue;
     }
