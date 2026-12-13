@@ -18,7 +18,7 @@ test("GET /api/tokens serves the baseline (isolated home, own port)", async () =
   process.env.NARADA_HOME = nh;
   const { getBridgeToken } = await import("./security.ts");
   const token = getBridgeToken();
-  const env = { ...process.env, NARADA_HOME: nh, HOME: fake, PORT: String(PORT), NARADA_SKIP_VAULT_GIT: "1", OBSIDIAN_VAULT_PATH: path.join(nh, "vault") } as Record<string, string>;
+  const env = { ...process.env, NARADA_HOME: nh, HOME: fake, PORT: String(PORT), NARADA_SKIP_VAULT_GIT: "1", NARADA_EXPORT_DIR: path.join(nh, "vault") } as Record<string, string>;
   delete env.NARADA_DB_PATH;
   const p = spawn("bun", ["run", "http-server.ts"], { cwd: ROOT, env, stdio: "ignore" });
   try {
