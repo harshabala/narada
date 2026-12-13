@@ -114,6 +114,7 @@ const ALLOWED_TEST_OR_INTERNAL_EXPORTS = new Set([
   "inspectAgentRegistration",
   "readLastMcpCalls",
   "isAgentAuthenticated",
+  "defaultWhich", // exported for its launchd bare-PATH regression test
   "checkAuth",
   "extractJsonFromOutput",
   "AuthStatus",
