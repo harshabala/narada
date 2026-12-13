@@ -44,7 +44,7 @@ bun install
 ./scripts/install.sh               # links ~/.local/bin/narada and builds ~/Applications/Narada.app
 cd ~/code/foo && narada init .     # register a project
 narada adopt ~/code/foo foo        # install git + Claude session hooks
-claude mcp add --scope user narada -- bun run "$OLDPWD/cli.ts" mcp   # or see "MCP" below
+claude mcp add --scope user narada -- narada mcp      # stdio MCP; see "MCP" below for HTTP
 ```
 
 Then ask your agent to call `narada_get_context` with the project name, or run `narada context foo`.
