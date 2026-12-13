@@ -12,7 +12,7 @@ export interface CapacityView {
   plan?: string;
 }
 
-export type CapacityRow = CapacityView;
+type CapacityRow = CapacityView;
 
 const AGENTS = ["claude-code", "grok", "antigravity"] as const;
 const STALE_MS = 30 * 60 * 1000;

@@ -3,7 +3,7 @@ import type { PlanSpec } from "./plans.ts";
 
 const RANK = { light: 1, standard: 2, heavy: 3 } as const;
 
-export interface RouteSuggestion {
+interface RouteSuggestion {
   agent: string | null;
   reason: string;
   ranked: Array<{ agent: string; score: number }>;

@@ -10,7 +10,7 @@ import type { Store } from "./store.ts";
 
 const LINE_MAX = 240;
 
-export interface Learning {
+interface Learning {
   id: string;
   project: string;
   type: "decision" | "dead_end" | "gotcha" | "module_map";
@@ -53,7 +53,7 @@ const LABELS: Record<string, Learning["type"]> = {
 };
 
 /** Explicit labeled lines only. A subject is not one of these. */
-export function labeledLines(commitBody: string): { type: Learning["type"]; text: string }[] {
+function labeledLines(commitBody: string): { type: Learning["type"]; text: string }[] {
   const out: { type: Learning["type"]; text: string }[] = [];
   for (const line of commitBody.split("\n")) {
     const m = /^(Decision|Dead end|Gotcha):\s+(\S.*)$/.exec(line.trim());
@@ -62,11 +62,6 @@ export function labeledLines(commitBody: string): { type: Learning["type"]; text
     if (type) out.push({ type, text: oneLine(m[2]!) });
   }
   return out;
-}
-
-/** Decision lines only. A subject, even one that says "decision", is not one. */
-export function decisionLines(commitBody: string): string[] {
-  return labeledLines(commitBody).filter((l) => l.type === "decision").map((l) => l.text);
 }
 
 function wroteDirs(files: string[]): string {
