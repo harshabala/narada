@@ -1660,7 +1660,7 @@ export async function runDoctor(opts: {
   } catch {
     settingsText = null;
   }
-  const statusline = claudeStatuslineDetail(settingsText, scriptPath);
+  const statusline = claudeStatuslineDetail(settingsText, scriptPath, fs.existsSync(path.join(os.homedir(), ".claude")));
   checks.push({ name: "claude-statusline", ok: statusline.ok, detail: statusline.detail });
 
   const live = liveVersionCheck(path.join(import.meta.dir, ".."));

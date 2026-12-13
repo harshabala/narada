@@ -56,5 +56,10 @@ test("a capacity post records the reading and rejects an oversize body", () => {
   expect(missing.ok).toBe(false);
   expect(missing.detail).toContain("statusLine");
   expect(missing.detail).toContain("narada-statusline.ts");
+  const noClaude = claudeStatuslineDetail(null, "/repo/scripts/narada-statusline.ts", false);
+  expect(noClaude.ok).toBe(true);
+  expect(noClaude.detail).toContain("not set up");
+  const emptySettings = claudeStatuslineDetail("{}", "/repo/scripts/narada-statusline.ts", false);
+  expect(emptySettings.ok).toBe(false);
   db.close();
 });
