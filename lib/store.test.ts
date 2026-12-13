@@ -180,7 +180,8 @@ describe("store: concurrent claimers in separate processes", () => {
     const cli = path.join(import.meta.dir, "..", "cli.ts");
     for (let round = 0; round < 5; round++) {
       const home = tmp("narada-race-");
-      const env = { ...process.env, NARADA_HOME: home, NARADA_SKIP_VAULT_GIT: "1" };
+      // Pin the DB too: other test files leave NARADA_DB_PATH in process.env, which beats NARADA_HOME.
+      const env = { ...process.env, NARADA_HOME: home, NARADA_DB_PATH: path.join(home, "narada.db"), NARADA_SKIP_VAULT_GIT: "1" };
       const run = (args: string[]) =>
         new Promise<{ code: number; out: string }>((resolve) => {
           const c = spawn("bun", ["run", cli, ...args], { env });
