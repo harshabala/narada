@@ -129,12 +129,13 @@ export function activeLearnings(store: Store, project: string, repo: string): Le
       continue;
     }
     const fresh = files.every((rel) => fileHash(repo, rel) === hashes[rel]);
-    const known = row.type === "decision" || row.type === "dead_end" || row.type === "gotcha" || row.type === "module_map";
+    const type = row.type;
+    const known = type === "decision" || type === "dead_end" || type === "gotcha" || type === "module_map";
     if (!fresh || !known) {
       store.db.query("DELETE FROM learnings WHERE id = ?").run(row.id);
       continue;
     }
-    live.push({ id: row.id, project, type: row.type, text: row.text, files, source: row.source });
+    live.push({ id: row.id, project, type, text: row.text, files, source: row.source });
   }
   return live;
 }

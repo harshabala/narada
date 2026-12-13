@@ -56,7 +56,8 @@ export interface ProbeBridgeOpts {
   timeoutMs?: number;
   env?: NodeJS.ProcessEnv;
   home?: string;
-  fetch?: typeof fetch;
+  /** Injected for tests; only the call signature is used (not Bun's `fetch.preconnect`). */
+  fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 }
 
 export interface BridgeProbe {
