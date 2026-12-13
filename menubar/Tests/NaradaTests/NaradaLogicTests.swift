@@ -2,6 +2,16 @@ import Foundation
 import Testing
 @testable import Narada
 
+/// A stand-in `narada` CLI that just waits, so dispatch tests do not depend on an installed CLI
+/// (CI runners have none, and `Process.run()` would throw).
+private func makeWaitingCLIStub() -> String {
+    let url = FileManager.default.temporaryDirectory
+        .appendingPathComponent("narada-cli-stub-\(UUID().uuidString).sh")
+    try? "#!/bin/sh\nexec sleep 30\n".write(to: url, atomically: true, encoding: .utf8)
+    try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+    return url.path
+}
+
 @Suite(.serialized)
 final class NaradaLogicTests {
     deinit {
@@ -707,6 +717,9 @@ final class NaradaLogicTests {
     @MainActor
     @Test func testStoreDispatchWithExecutor() {
         let store = ProjectStore()
+        let stub = makeWaitingCLIStub()
+        defer { try? FileManager.default.removeItem(atPath: stub) }
+        store.cliBinaryPath = { stub }
         let project = ProjectItem(
             id: "handoff-test-proj",
             name: "HandoffTestProj",
@@ -728,6 +741,9 @@ final class NaradaLogicTests {
     @MainActor
     @Test func testStoreDispatchFallsBackToHandoffTargetWhenExecutorIsNil() {
         let store = ProjectStore()
+        let stub = makeWaitingCLIStub()
+        defer { try? FileManager.default.removeItem(atPath: stub) }
+        store.cliBinaryPath = { stub }
         let project = ProjectItem(
             id: "fallback-test-proj",
             name: "FallbackTestProj",
@@ -751,6 +767,9 @@ final class NaradaLogicTests {
     @MainActor
     @Test func testStoreDispatchWithoutExecutorOrHandoffTarget() {
         let store = ProjectStore()
+        let stub = makeWaitingCLIStub()
+        defer { try? FileManager.default.removeItem(atPath: stub) }
+        store.cliBinaryPath = { stub }
         let project = ProjectItem(
             id: "no-target-test-proj",
             name: "NoTargetProj",
