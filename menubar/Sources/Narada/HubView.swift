@@ -3,6 +3,8 @@ import SwiftUI
 
 struct HubView: View {
     @ObservedObject var store: ProjectStore
+    /// Offscreen screenshots (StateRenderer) cannot draw a ScrollView.
+    var scrollable: Bool = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -19,7 +21,7 @@ struct HubView: View {
             case .welcomeWizard, .none:
                 HeaderBar(store: store)
                 FilterBar(store: store)
-                ScrollView(.vertical, showsIndicators: false) {
+                ScrollContainer(scrollable: scrollable, showsIndicators: false) {
                     if !store.hasCompletedInitialLoad {
                         StateView(state: .loadingSkeleton)
                     } else if store.projects.isEmpty {

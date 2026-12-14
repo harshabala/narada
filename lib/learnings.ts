@@ -10,7 +10,7 @@ import type { Store } from "./store.ts";
 
 const LINE_MAX = 240;
 
-export interface Learning {
+interface Learning {
   id: string;
   project: string;
   type: "decision" | "dead_end" | "gotcha" | "module_map";
@@ -53,7 +53,7 @@ const LABELS: Record<string, Learning["type"]> = {
 };
 
 /** Explicit labeled lines only. A subject is not one of these. */
-export function labeledLines(commitBody: string): { type: Learning["type"]; text: string }[] {
+function labeledLines(commitBody: string): { type: Learning["type"]; text: string }[] {
   const out: { type: Learning["type"]; text: string }[] = [];
   for (const line of commitBody.split("\n")) {
     const m = /^(Decision|Dead end|Gotcha):\s+(\S.*)$/.exec(line.trim());
@@ -62,11 +62,6 @@ export function labeledLines(commitBody: string): { type: Learning["type"]; text
     if (type) out.push({ type, text: oneLine(m[2]!) });
   }
   return out;
-}
-
-/** Decision lines only. A subject, even one that says "decision", is not one. */
-export function decisionLines(commitBody: string): string[] {
-  return labeledLines(commitBody).filter((l) => l.type === "decision").map((l) => l.text);
 }
 
 function wroteDirs(files: string[]): string {
@@ -129,12 +124,13 @@ export function activeLearnings(store: Store, project: string, repo: string): Le
       continue;
     }
     const fresh = files.every((rel) => fileHash(repo, rel) === hashes[rel]);
-    const known = row.type === "decision" || row.type === "dead_end" || row.type === "gotcha" || row.type === "module_map";
+    const type = row.type;
+    const known = type === "decision" || type === "dead_end" || type === "gotcha" || type === "module_map";
     if (!fresh || !known) {
       store.db.query("DELETE FROM learnings WHERE id = ?").run(row.id);
       continue;
     }
-    live.push({ id: row.id, project, type: row.type, text: row.text, files, source: row.source });
+    live.push({ id: row.id, project, type, text: row.text, files, source: row.source });
   }
   return live;
 }

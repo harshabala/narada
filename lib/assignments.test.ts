@@ -6,7 +6,7 @@ import * as path from "node:path";
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "narada-assign-home-"));
 process.env.NARADA_HOME = home;
 process.env.NARADA_DB_PATH = path.join(home, "narada.db");
-process.env.OBSIDIAN_VAULT_PATH = fs.mkdtempSync(path.join(os.tmpdir(), "narada-assign-vault-"));
+process.env.NARADA_EXPORT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "narada-assign-vault-"));
 process.env.NARADA_SKIP_VAULT_GIT = "1";
 
 const { callTool } = await import("./tools.ts");
@@ -122,7 +122,7 @@ describe("one huge assignment and the CLI", () => {
 
   test("narada assign / assignments / roster work from the command line (isolated home)", () => {
     const h = fs.mkdtempSync(path.join(os.tmpdir(), "narada-assign-cli-"));
-    const env = { ...process.env, NARADA_HOME: h, NARADA_DB_PATH: path.join(h, "narada.db"), OBSIDIAN_VAULT_PATH: path.join(h, "v"), NARADA_SKIP_VAULT_GIT: "1" };
+    const env = { ...process.env, NARADA_HOME: h, NARADA_DB_PATH: path.join(h, "narada.db"), NARADA_EXPORT_DIR: path.join(h, "v"), NARADA_SKIP_VAULT_GIT: "1" };
     const run = (...a: string[]) => {
       const r = Bun.spawnSync(["bun", "cli.ts", ...a], { cwd: path.resolve(import.meta.dir, ".."), env, stdout: "pipe", stderr: "pipe" });
       expect(r.exitCode).toBe(0);

@@ -82,6 +82,7 @@ const ALLOWLIST = new Set([
   "DESIGN.md",
   "PRODUCT.md",
   "brand.md",
+  "design/tokens.json", // mirrors Theme.swift, incl. the NaradaTheme.obsidian integration colour alias
   "menubar/Sources/Narada/AppDelegate.swift",
   "menubar/Sources/Narada/Components.swift",
   "menubar/Sources/Narada/HubDetailView.swift",

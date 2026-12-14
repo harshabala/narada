@@ -5,7 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { loadConfig } from "./config.ts";
 
-export type TokenAgent = "claude-code" | "codex" | "grok" | "antigravity";
+type TokenAgent = "claude-code" | "codex" | "grok" | "antigravity";
 
 export interface Usage {
   /** Everything the model processed: fresh + cached. */
@@ -16,7 +16,7 @@ export interface Usage {
   output: number;
 }
 
-export interface SessionTokens {
+interface SessionTokens {
   agent: TokenAgent;
   project: string;
   /** False when the folder is gone or not in a git repo, so the name is only the folder name. */
@@ -63,7 +63,7 @@ export function loadAliases(): Aliases {
   }
 }
 
-export type ProjectSource = "git" | "alias" | "folder";
+type ProjectSource = "git" | "alias" | "folder";
 export type Aliases = Record<string, string>;
 
 /** Git identity first; for folders that are gone, an owner-set alias (config `[project_aliases]`); else the folder name. */
@@ -180,7 +180,7 @@ export function parseClaudeSession(file: string, aliases: Aliases = {}): Session
 
 // ---------- Codex ----------
 
-export function parseCodexSession(file: string, aliases: Aliases = {}): SessionTokens | null {
+function parseCodexSession(file: string, aliases: Aliases = {}): SessionTokens | null {
   let meta: any = null;
   let last: Usage | null = null;
   let atEdit: Usage | null = null;
@@ -269,7 +269,7 @@ export function parseAntigravitySession(
   };
 }
 
-export function loadAntigravityWorkspaces(home: string): Map<string, string> {
+function loadAntigravityWorkspaces(home: string): Map<string, string> {
   const map = new Map<string, string>();
   const dbPath = path.join(home, ".gemini", "antigravity", "conversation_summaries.db");
   if (!fs.existsSync(dbPath)) return map;
@@ -287,7 +287,7 @@ export function loadAntigravityWorkspaces(home: string): Map<string, string> {
   return map;
 }
 
-export function parseGrokSession(dir: string, aliases: Aliases = {}): SessionTokens | null {
+function parseGrokSession(dir: string, aliases: Aliases = {}): SessionTokens | null {
   let summary: any;
   try {
     summary = JSON.parse(fs.readFileSync(path.join(dir, "summary.json"), "utf8"));
