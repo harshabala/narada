@@ -125,6 +125,9 @@ final class ProjectStore: ObservableObject {
         }
     }
 
+    /// The `narada` CLI that `dispatch` runs. Tests point it at a stub so they do not need an installed CLI.
+    var cliBinaryPath: () -> String = { NaradaPaths.naradaCLIBinary }
+
     init() {
         refresh()
         hasCompletedInitialLoad = true
@@ -230,7 +233,7 @@ final class ProjectStore: ObservableObject {
         executorStartTimes[project.name] = Date()
         executorActivities[project.name] = "Initializing supervisor cycle…"
 
-        let binary = NaradaPaths.naradaCLIBinary
+        let binary = cliBinaryPath()
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: binary)
         let targetExecutor = executor ?? project.handoffTarget

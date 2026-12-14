@@ -114,6 +114,7 @@ const ALLOWED_TEST_OR_INTERNAL_EXPORTS = new Set([
   "inspectAgentRegistration",
   "readLastMcpCalls",
   "isAgentAuthenticated",
+  "defaultWhich", // exported for its launchd bare-PATH regression test
   "checkAuth",
   "extractJsonFromOutput",
   "AuthStatus",
@@ -212,6 +213,35 @@ const ALLOWED_TEST_OR_INTERNAL_EXPORTS = new Set([
 
   // lib/web-console.ts
   "WebConsoleOptions",
+  // lib/tokens.ts (per-agent parsers and project resolution, exported for unit tests)
+  "projectFromCwd",
+  "Aliases",
+  "resolveProject",
+  "parseClaudeSession",
+  "parseAntigravitySession",
+
+  // lib/brief.ts (brief assembly steps behind getBrief, exported for unit tests)
+  "BriefInputs",
+  "buildBrief",
+  "layoutNotes",
+  "gatherBriefInputs",
+
+  // lib/capacity.ts (status-line ingest behind the capacity reader, exported for unit tests)
+  "recordClaudeStatus",
+
+  // lib/assignments.ts (budget constant asserted by tests)
+  "INSTRUCTIONS_BUDGET_TOKENS",
+
+  // lib/references.ts (reference fetch/store path, pending feature wiring)
+  "missingBinaryMessage",
+  "firecrawlSpawnEnv",
+  "acceptFetchResult",
+  "storeReference",
+  "readReference",
+
+  // lib/agentsview.ts (optional agentsview reader, pending feature wiring)
+  "agentsviewStatus",
+  "agentsviewSessions",
 ]);
 
 // 1. Collect all non-test TypeScript source files (potential consumers)

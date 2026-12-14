@@ -16,7 +16,7 @@ export const AGENTS_VIEW_HOOK_INSTALL = "agentsview git-hook install";
 function resolveHooksDir(repoRoot: string): string {
   const config = readHook(path.join(repoRoot, ".git", "config")) ?? "";
   const match = config.match(/hooksPath\s*=\s*(\S+)/);
-  if (!match) return path.join(repoRoot, ".git", "hooks");
+  if (!match?.[1]) return path.join(repoRoot, ".git", "hooks");
   const value = match[1].replace(/^"|"$/g, "");
   return path.isAbsolute(value) ? value : path.join(repoRoot, value);
 }

@@ -74,6 +74,8 @@ final class SettingsTabState: ObservableObject {
 struct SettingsRootView: View {
     @ObservedObject var projectStore: ProjectStore
     @ObservedObject var tabState: SettingsTabState
+    /// Offscreen screenshots (StateRenderer) cannot draw a ScrollView.
+    var scrollable: Bool = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -99,7 +101,7 @@ struct SettingsRootView: View {
                 .fill(NaradaTheme.hairline)
                 .frame(height: 1)
 
-            ScrollView {
+            ScrollContainer(scrollable: scrollable) {
                 VStack(alignment: .leading, spacing: 24) {
                     switch tabState.current {
                     case .general:

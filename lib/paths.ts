@@ -50,16 +50,17 @@ export function resolvePort(
   return cfg.port || DEFAULT_PORT;
 }
 
-export const DEFAULT_BRIDGE_PROBE_MS = 800;
+const DEFAULT_BRIDGE_PROBE_MS = 800;
 
-export interface ProbeBridgeOpts {
+interface ProbeBridgeOpts {
   timeoutMs?: number;
   env?: NodeJS.ProcessEnv;
   home?: string;
-  fetch?: typeof fetch;
+  /** Injected for tests; only the call signature is used (not Bun's `fetch.preconnect`). */
+  fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 }
 
-export interface BridgeProbe {
+interface BridgeProbe {
   ok: boolean;
   foreign: boolean;
   port: number;

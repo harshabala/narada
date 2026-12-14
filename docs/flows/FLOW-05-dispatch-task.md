@@ -46,8 +46,8 @@ Provide a transparent, responsive dispatch interface where the human developer c
   - `docs/screenshots/flow-dispatch-idle-light@2x.png`
   - `docs/screenshots/flow-dispatch-running-light@2x.png`
   - `docs/screenshots/flow-dispatch-failed-light@2x.png`
-  - `docs/screenshots/full/01-hub-timeline-populated-dark.png`
-  - `docs/screenshots/full/09-hub-agents-tab-dark.png`
+  - `docs/screenshots/full/01-hub-activity-populated-dark.png`
+  - `docs/screenshots/full/20-settings-agents-dark.png`
 
 ## 6. Fixing PRs
 - PR #19 (`45343e9`): Fixed "claude reported success: Not logged in" mislabel bug and added executor auth guards.

@@ -28,7 +28,7 @@ export function readPlans(file = `${process.env.HOME}/.narada/plans.toml`): Reco
 export function refreshEstimates(
   store: Store,
   plans: Record<string, PlanSpec>,
-  sessions: Array<{ agent: string; startedAt: string; usage?: { total?: number } }>,
+  sessions: Array<{ agent: string; startedAt: string | null; usage?: { total?: number } }>,
   now: number,
 ): void {
   for (const agent of ["grok", "antigravity"] as const) {
@@ -43,9 +43,14 @@ export function refreshEstimates(
       continue;
     }
     const windowMs = spec.windowHours * 60 * 60 * 1000;
-    const inWindow = sessions.filter((session) => session.agent === agent && now - Date.parse(session.startedAt) <= windowMs);
-    const total = inWindow.reduce((sum, session) => sum + (session.usage?.total ?? 0), 0);
-    const oldest = inWindow.reduce((min, session) => Math.min(min, Date.parse(session.startedAt)), now);
+    // Sessions without a start time cannot be placed in the window, so they are left out.
+    const inWindow = sessions.flatMap((session) => {
+      if (session.agent !== agent || session.startedAt === null) return [];
+      const started = Date.parse(session.startedAt);
+      return now - started <= windowMs ? [{ started, total: session.usage?.total ?? 0 }] : [];
+    });
+    const total = inWindow.reduce((sum, session) => sum + session.total, 0);
+    const oldest = inWindow.reduce((min, session) => Math.min(min, session.started), now);
     const used = Math.min(100, (total / spec.allowanceTokens) * 100);
     store.db.query(`
       INSERT INTO capacity (agent, window, used_pct, resets_at, source, detail, updated_ts)
@@ -62,15 +67,15 @@ function parsePlans(text: string): Record<string, PlanSpec> {
   for (const raw of text.split("\n")) {
     const line = raw.trim();
     const header = line.match(/^\[([a-z0-9-]+)\]$/);
-    if (header) {
+    if (header?.[1]) {
       current = header[1];
       plans[current] = { plan: "", windowHours: 24, capability: "standard", strengths: [] };
       continue;
     }
     if (!current || !line || line.startsWith("#")) continue;
     const match = line.match(/^([A-Za-z0-9_]+)\s*=\s*(.+)$/);
-    if (!match) throw new Error("malformed");
     const spec = plans[current];
+    if (!match?.[2] || !spec) throw new Error("malformed");
     const value = match[2].trim().replace(/^"|"$/g, "");
     if (match[1] === "plan") spec.plan = value;
     if (match[1] === "windowHours") spec.windowHours = Number(value);

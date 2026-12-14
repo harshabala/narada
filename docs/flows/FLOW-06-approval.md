@@ -42,8 +42,8 @@ Provide secure human-in-the-loop supervision where an autonomous agent encounter
 - **Screenshots:**
   - `docs/screenshots/flow-approval-card-light@2x.png`
   - `docs/screenshots/flow-approval-card-dark@2x.png`
-  - `docs/screenshots/full/07-hub-approvals-tab-populated-dark.png`
-  - `docs/screenshots/full/07-hub-approvals-tab-populated-light.png`
+  - `docs/screenshots/full/03-hub-attention-populated-dark.png`
+  - `docs/screenshots/full/03-hub-attention-populated-light.png`
 
 ## 6. Fixing PRs
 - PR #15 (`0c7d54b`): `approvals` table schema migration v3, `guardHumanRequest` 403 enforcement, and CLI `narada approve`.
