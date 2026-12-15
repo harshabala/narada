@@ -1,16 +1,100 @@
 # Narada
 
-**Narada gives all your coding agents one shared memory of each project, so a new session starts from a short brief instead of re-reading everything.**
+> Narada gives all your coding agents one shared memory of each project, so a new session starts from a short brief instead of re-reading everything.
 
-The measure is tokens an agent spends before its first useful edit in a project Narada already knows; `narada tokens` prints the baseline per agent per project (see [docs/token-sources.md](docs/token-sources.md)). The plan is in [docs/plans/2026-11-10-north-star.md](docs/plans/2026-11-10-north-star.md). Supporting features: a background runner for unattended agents, atomic claims and leases so two agents never take the same task, and approvals that pause an agent until you say yes.
+![Bun](https://img.shields.io/badge/Bun-TypeScript-black?logo=bun)
+![macOS](https://img.shields.io/badge/menubar-macOS_14%2B-lightgrey?logo=apple)
+![License](https://img.shields.io/badge/license-MIT-gray)
 
-Three surfaces share the same 100% local SQLite event store (`~/.narada/narada.db`, WAL mode) and optional markdown projections:
+![Narada Hub window showing projects and an event stream](docs/screenshots/live-hub-window.png)
+<!-- TODO: add a short demo GIF of first run (adopt a project, fetch the brief from an agent). -->
 
-- CLI: `narada`
-- Loopback HTTP + SSE bridge on `127.0.0.1:4040`
-- MCP stdio & HTTP endpoint (Claude Code, Codex, Cursor, Gemini, OpenCode, and anything else that speaks MCP)
+## What it does
 
-When markdown projection is enabled, each project is exported under `My Projects/<name>/` in the export folder (`00-PRD.md`, `01-Dashboard.md`, `02-Handoff.md`, `04-Issues.md`, and optional `03-Timeline.md` for screenshots). `My Projects/` is also a local git repo so any automated write can be rolled back with `git checkout`.
+- Keeps one local record per project (events, tasks, handoffs, decisions) that every agent reads through MCP, the CLI or a loopback HTTP bridge.
+- Serves each agent a fixed-size project brief (`narada_get_context`, 2,000-token budget) so a fresh session does not re-explore the repo.
+- Coordinates several agents on one machine: atomic task claims with leases, handoffs, approvals and instructions left by one agent for another.
+
+The measure is tokens an agent spends before its first useful edit in a project Narada already knows; `narada tokens` prints the baseline per agent per project (see [docs/token-sources.md](docs/token-sources.md)). The plan is in [docs/plans/2026-11-10-north-star.md](docs/plans/2026-11-10-north-star.md).
+
+## Features
+
+| Area | What exists today |
+|---|---|
+| Project brief | Seven fixed sections (purpose, layout, build/test, decisions, dead ends, in-flight work, open questions), byte-stable, hard token budget |
+| Event store | 100% local SQLite (`~/.narada/narada.db`, WAL, mode 600), append-only event log, idempotent writes via `--event-id` / `client_event_id` |
+| Tasks and leases | `claim` is atomic; leases expire on their own and raise an issue |
+| Agent instructions | Roster of agents on the machine, assignments addressed to a named agent, delivered first in its brief |
+| Write-back | Commit hooks record `Decision:`, `Dead end:` and `Gotcha:` lines, tied to the files the commit touched |
+| Token baseline | `narada tokens` reads Claude Code, Codex and Grok transcripts on disk |
+| Background runner | `narada supervise` dispatches tasks to Claude Code, Codex, Grok or Antigravity executors |
+| Surfaces | CLI (`narada`), MCP over stdio and HTTP, loopback HTTP + SSE bridge on `127.0.0.1:4040`, native macOS menu bar app and Hub |
+| Markdown projection | Optional per-project markdown export (`01-Dashboard.md`, `02-Handoff.md`, ...) in a local git repo |
+| Operations | Backup/restore, token rotation, audit log, rate limits, `narada doctor` |
+
+MCP clients: Claude Code, Codex, Cursor, Gemini, OpenCode, and anything else that speaks MCP.
+
+## Quick start
+
+Requires [Bun](https://bun.sh). The menu bar app needs macOS 14+ and a Swift 6 toolchain; the CLI, bridge and MCP server run without it.
+
+```bash
+git clone https://github.com/harshabala/narada.git && cd narada
+bun install
+./scripts/install.sh               # links ~/.local/bin/narada and builds ~/Applications/Narada.app
+cd ~/code/foo && narada init .     # register a project
+narada adopt ~/code/foo foo        # install git + Claude session hooks
+claude mcp add --scope user narada -- narada mcp      # stdio MCP; see "MCP" below for HTTP
+```
+
+Then ask your agent to call `narada_get_context` with the project name, or run `narada context foo`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Agents
+    CC[Claude Code]
+    CX[Codex]
+    GK[Grok]
+    AG[Antigravity / others]
+  end
+  CC & CX & GK & AG -- MCP stdio --> MCP[server.ts / narada mcp]
+  CC & CX & GK & AG -- MCP over HTTP --> HTTP
+  Hooks[git + session hooks] --> CLI
+  User((Owner)) --> CLI[cli.ts / narada]
+  User --> App[macOS menu bar app + Hub]
+  App -- REST + SSE, bearer token --> HTTP[http-server.ts<br/>127.0.0.1:4040]
+  MCP --> Lib[lib/: store, brief, leases,<br/>assignments, tokens, audit]
+  CLI --> Lib
+  HTTP --> Lib
+  Lib --> DB[(SQLite<br/>~/.narada/narada.db)]
+  Lib -. optional projection .-> MD[Markdown export<br/>My Projects/&lt;name&gt;/]
+  Sup[narada supervise] --> Exec[executors: claude, codex,<br/>grok, agy]
+  Sup --> Lib
+```
+
+## Tech stack
+
+| Layer | Choice |
+|---|---|
+| Runtime | Bun, TypeScript |
+| Storage | `bun:sqlite` (WAL) |
+| Agent protocol | `@modelcontextprotocol/sdk`, `zod` |
+| HTTP bridge | `Bun.serve`, Server-Sent Events, loopback only |
+| Desktop app | Swift 6 / SwiftUI + AppKit (SwiftPM, `menubar/`) |
+| Tests | `bun test`, end-to-end `test_suite.ts`, Swift Testing |
+
+## Status / roadmap
+
+Honest status, from [the North Star plan](docs/plans/2026-11-10-north-star.md) (self-scored 4/10 on 2026-11-29):
+
+- Done: local store, CLI, MCP and bridge; tasks, leases, handoffs, approvals; the project brief; agent roster and assignments; token baseline for Claude Code, Codex and Grok; commit-line write-back.
+- Partly done: the Hub "Overview" and Capacity tabs; reference pages fetched with Firecrawl Local (works on a fixture page, not yet on a real project).
+- Not done or not measured: tokens-before-first-edit halved on two agents (not yet measured on real sessions); write-back from transcripts; every agent starting from the brief; skill and design-system indexes; a Usage/trends tab.
+- Known: CI on `main` is currently red (TypeScript strict errors, the clean-home job, and `swift test` on macOS); some process-group and permission tests fail when run as root in a Linux container.
+
+Single-user and local-only by design. Not packaged for release yet.
 
 ## Install
 
@@ -202,3 +286,7 @@ claude mcp add --scope user --transport http narada http://127.0.0.1:4040/mcp --
 - `lib/vault.ts` — path safety, templates, atomic writes, file lock
 - `cli.ts` / `http-server.ts` / `server.ts` — the three entry points
 - `menubar/` — SwiftPM app (`com.harshabalakrishnan.Narada`)
+
+## License
+
+[MIT](LICENSE) (c) 2026 Harsha Balakrishnan
