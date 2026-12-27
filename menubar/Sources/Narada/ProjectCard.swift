@@ -4,105 +4,165 @@ struct ProjectCard: View {
     @Environment(\.colorScheme) private var colorScheme
     let project: ProjectItem
     @ObservedObject var store: ProjectStore
+    var isHoveredExternal: Bool = false
+    var hideLiveText: Bool = false
     @FocusState private var isFocused: Bool
-    @State private var isHovered = false
+    @State private var isHoveredLocal = false
 
-    private var hovered: Bool { isHovered }
+    private var hovered: Bool { isHoveredExternal || isHoveredLocal }
     private var needsAttention: Bool { store.needsAttentionEffective(project) }
+    private var hasPendingApproval: Bool { store.pendingApprovalId(for: project) != nil }
+    private var isRunning: Bool { store.isExecutorRunning(for: project) }
 
     private var primaryAction: CardPrimaryAction {
         CardActionStateMachine.resolve(
             project: project,
             pendingApprovalId: store.pendingApprovalId(for: project),
-            isExecutorRunning: store.isExecutorRunning(for: project)
+            isExecutorRunning: isRunning
         )
     }
 
+    private var formattedLastUpdated: String {
+        if let date = LeaseFormatter.parse(project.lastUpdated) ?? parseTimestamp(project.lastUpdated) {
+            return NaradaTimeFormat.human(date)
+        }
+        return relativeStamp(project.lastUpdated)
+    }
+
+    private var statusDotColor: Color {
+        if hasPendingApproval || project.status == .needsReview || project.staleHandoff {
+            return NaradaTheme.warning
+        }
+        if project.status == .blocked {
+            return NaradaTheme.danger
+        }
+        if isRunning || project.status == .inProgress || project.status == .completed {
+            return NaradaTheme.success
+        }
+        return NaradaTheme.muted.opacity(0.6)
+    }
+
+    private var strokeColor: Color {
+        if isFocused { return NaradaTheme.accent.opacity(0.60) }
+        if hasPendingApproval || (needsAttention && project.status != .blocked) {
+            return hovered ? NaradaTheme.warning.opacity(0.55) : NaradaTheme.warning.opacity(0.35)
+        }
+        if project.status == .blocked {
+            return hovered ? NaradaTheme.danger.opacity(0.55) : NaradaTheme.danger.opacity(0.32)
+        }
+        return hovered ? NaradaTheme.adaptiveHairlineStrong : NaradaTheme.adaptiveHairline
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // Top row: Monospace eyebrow + Status pill
+        VStack(alignment: .leading, spacing: 8) {
+            // Top row: status dot + agent · project + trailing Waiting/status badge
             HStack(alignment: .center, spacing: 8) {
-                Text("PROJECT  ·  \(relativeStamp(project.lastUpdated).uppercased())")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .monospacedDigit()
-                    .tracking(1.4)
-                    .foregroundStyle(NaradaTheme.muted)
-                    .lineLimit(1)
+                HStack(spacing: 7) {
+                    BreathingStatusDot(
+                        color: statusDotColor,
+                        isLive: isRunning || hasPendingApproval
+                    )
+                    Text("\(project.lastAgent) · \(project.name)")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .tracking(-0.1)
+                        .foregroundStyle(NaradaTheme.ink)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
 
                 Spacer(minLength: 6)
 
-                StatusBadge(status: project.status, attention: needsAttention)
+                if hasPendingApproval || project.staleHandoff {
+                    Text(hasPendingApproval ? "Waiting · \(formattedLastUpdated)" : "Waiting")
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(NaradaTheme.warning)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(NaradaTheme.warning.opacity(0.12)))
+                        .overlay(Capsule().strokeBorder(NaradaTheme.warning.opacity(0.32), lineWidth: 1))
+                        .fixedSize(horizontal: true, vertical: false)
+                } else if isRunning {
+                    Text("Working")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(NaradaTheme.success)
+                        .lineLimit(1)
+                } else {
+                    StatusBadge(status: project.status, attention: needsAttention)
+                }
             }
 
-            // Title: Crisp #FFFFFF 14pt medium with subtle negative tracking
-            Text(project.name)
-                .font(.system(size: 14, weight: .medium))
-                .tracking(-0.2)
-                .foregroundStyle(NaradaTheme.ink)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            // Summary, handoff target & tabular timestamp
+            VStack(alignment: .leading, spacing: 4) {
+                if !project.activeFocus.isEmpty {
+                    Text(project.activeFocus)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(hasPendingApproval || needsAttention ? NaradaTheme.ink : NaradaTheme.body)
+                        .lineLimit(2)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .blur(radius: hideLiveText ? 4.5 : 0)
+                        .opacity(hideLiveText ? 0.52 : 1)
+                }
 
-            // Description: #DADBDF 12pt
-            if !project.activeFocus.isEmpty {
-                Text(project.activeFocus)
-                    .font(.system(size: 12))
-                    .foregroundStyle(NaradaTheme.body)
-                    .lineLimit(2)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+                HStack(spacing: 6) {
+                    if let target = project.handoffTarget, !target.isEmpty {
+                        HStack(spacing: 4) {
+                            NaradaIcon(.arrowRight, size: 11)
+                                .foregroundStyle(NaradaTheme.muted)
+                            Text(target)
+                                .font(NaradaType.monoSmall)
+                                .foregroundStyle(NaradaTheme.accent)
+                                .lineLimit(1)
+                        }
+                    } else {
+                        Text(project.status.label)
+                            .font(NaradaType.mono)
+                            .foregroundStyle(NaradaTheme.muted)
+                            .lineLimit(1)
+                    }
 
-            // Meta row: last agent, handoff target, stale indicator
-            HStack(spacing: 6) {
-                Text(project.lastAgent)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(NaradaTheme.muted)
-                    .lineLimit(1)
+                    Spacer(minLength: 4)
 
-                if let target = project.handoffTarget, !target.isEmpty {
-                    Text("→")
-                        .font(.system(size: 11))
+                    Text(formattedLastUpdated)
+                        .font(NaradaType.mono)
+                        .monospacedDigit()
                         .foregroundStyle(NaradaTheme.muted)
-                    Text(target)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(NaradaTheme.reviewInkDark)
                         .lineLimit(1)
                 }
-
-                if project.staleHandoff {
-                    Text("·")
-                        .foregroundStyle(NaradaTheme.muted)
-                    Text("STALE")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .tracking(1.0)
-                        .foregroundStyle(NaradaTheme.muted)
-                }
-
-                Spacer(minLength: 0)
             }
 
-            if store.isExecutorRunning(for: project) {
+            if isRunning {
                 streamingActivityBanner
+                    .blur(radius: hideLiveText ? 3.5 : 0)
+                    .opacity(hideLiveText ? 0.6 : 1)
+            } else if project.status == .completed {
+                GeometryReader { geo in
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                        .fill(NaradaTheme.canvasSoft)
+                        .overlay(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                .fill(NaradaTheme.accent)
+                                .frame(width: geo.size.width)
+                        }
+                }
+                .frame(height: 4)
             }
 
-            // Bottom row: Pill action buttons
             ActionButtonGroup(
                 project: project,
                 primaryAction: primaryAction,
                 store: store
             )
+            .padding(.top, 1)
         }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous)
-                .fill(hovered ? NaradaTheme.canvasSoft : NaradaTheme.canvasCard)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: NaradaTheme.radiusCard, style: .continuous)
-                .stroke(
-                    isFocused ? Color.white.opacity(0.4) : (hovered ? Color.white.opacity(0.2) : NaradaTheme.hairline),
-                    lineWidth: 1
-                )
+        .padding(14)
+        .naradaSquircle(
+            cornerRadius: NaradaTheme.radiusCard,
+            fill: hovered ? NaradaTheme.canvasSoft : NaradaTheme.canvasCard,
+            strokeColor: strokeColor,
+            litTop: true
         )
         .focusable()
         .focused($isFocused)
@@ -112,26 +172,25 @@ struct ProjectCard: View {
             store.openHub(focusOn: project)
             return .handled
         }
-        .onHover { hovering in
-            isHovered = hovering
-        }
+        .onHover { isHoveredLocal = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(cardAccessibilityLabel)
-        .animation(Motion.animation(.micro), value: isFocused)
-        .animation(Motion.animation(.micro), value: hovered)
+        .animation(Motion.hover, value: isFocused)
+        .animation(Motion.hover, value: hovered)
+        .animation(Motion.animation(.micro), value: hideLiveText)
     }
 
     private var cardAccessibilityLabel: String {
         var label = "\(project.name), \(project.status.label)"
         if store.isExecutorRunning(for: project) {
-            let act = store.executorActivities[project.name] ?? "Supervisor running"
-            label += ", running supervisor: \(act)"
+            let act = store.executorActivities[project.name] ?? "Active run"
+            label += ", running: \(act)"
         }
         if project.staleHandoff {
-            label += ", stale handoff"
+            label += ", waiting"
         }
         if needsAttention {
-            label += ", needs attention"
+            label += ", needs review"
         }
         return label
     }
@@ -139,7 +198,7 @@ struct ProjectCard: View {
     private var streamingActivityBanner: some View {
         StreamingActivityBanner(
             projectName: project.name,
-            activityText: store.executorActivities[project.name] ?? "Supervisor running…",
+            activityText: store.executorActivities[project.name] ?? "Running next step…",
             startTime: store.executorStartTimes[project.name]
         ) {
             store.openHub(focusOn: project, tab: .activity)
@@ -174,10 +233,10 @@ struct StreamingActivityBanner: View {
 
             Button(action: onTap) {
                 HStack(spacing: 8) {
-                    BreathingStatusDot(color: NaradaTheme.accentSunset, isLive: true)
+                    BreathingStatusDot(color: NaradaTheme.accent, isLive: true)
 
                     Text(activityText)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .font(NaradaType.mono)
                         .foregroundStyle(NaradaTheme.body)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -185,42 +244,35 @@ struct StreamingActivityBanner: View {
                     Spacer(minLength: 4)
 
                     Text(elapsedTag)
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(NaradaTheme.accentSunset)
+                        .font(NaradaType.monoSmall)
+                        .monospacedDigit()
+                        .foregroundStyle(NaradaTheme.accent)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1.5)
                         .background(
                             RoundedRectangle(cornerRadius: NaradaTheme.radiusSm, style: .continuous)
-                                .fill(NaradaTheme.accentSunset.opacity(isHovered ? 0.22 : 0.14))
+                                .fill(NaradaTheme.accent.opacity(isHovered ? 0.18 : 0.11))
                         )
 
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(NaradaTheme.accentSunset.opacity(isHovered ? 0.9 : 0.5))
+                    NaradaIcon(.caretRight, size: 11)
+                        .foregroundStyle(NaradaTheme.accent.opacity(isHovered ? 0.95 : 0.65))
                         .offset(x: isHovered ? 1.5 : 0)
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(NaradaTheme.canvasSoft)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .stroke(
-                            NaradaTheme.hairline,
-                            lineWidth: 1
-                        )
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .naradaSquircle(
+                    cornerRadius: NaradaTheme.radiusChrome,
+                    fill: NaradaTheme.canvasSoft,
+                    strokeColor: isHovered ? NaradaTheme.accent.opacity(0.45) : NaradaTheme.accentBorder,
+                    litTop: false
                 )
             }
             .buttonStyle(.plain)
-            .onHover { hovering in
-                isHovered = hovering
-            }
-            .help("Open live stream in Hub")
+            .onHover { isHovered = $0 }
+            .help("Open live activity in Hub")
             .accessibilityLabel("Activity: \(activityText), elapsed: \(elapsedTag)")
             .accessibilityAddTraits(.isButton)
-            .animation(Motion.animation(.micro), value: isHovered)
+            .animation(Motion.hover, value: isHovered)
             .transition(Motion.transition(.state))
         }
     }
@@ -230,6 +282,7 @@ struct ActionButtonGroup: View {
     let project: ProjectItem
     let primaryAction: CardPrimaryAction
     @ObservedObject var store: ProjectStore
+    @State private var isMoreHovered = false
 
     private var copiedContext: Bool {
         store.copiedFeedbackId == "context-\(project.id)"
@@ -239,7 +292,7 @@ struct ActionButtonGroup: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             actionControls
 
             Spacer(minLength: 0)
@@ -254,108 +307,82 @@ struct ActionButtonGroup: View {
     private var actionControls: some View {
         switch primaryAction {
         case .approveDeny(let approvalId):
-            ActionButton(
-                title: "Approve",
-                systemName: "checkmark.shield",
-                kind: .primary
-            ) {
+            ActionButton(title: "Approve", icon: .shieldCheck, kind: .primary) {
+                NaradaSound.shared.play(.approve)
                 store.resolveApproval(id: approvalId, approve: true)
             }
             .help("Approve pending permission request")
 
-            ActionButton(
-                title: "Deny",
-                systemName: "xmark.shield",
-                kind: .secondary
-            ) {
+            ActionButton(title: "Deny", icon: .x, kind: .secondary) {
+                NaradaSound.shared.play(.deny)
                 store.resolveApproval(id: approvalId, approve: false)
             }
             .help("Deny pending permission request")
 
-            ActionButton(
-                title: "Inspect",
-                systemName: "checkmark.seal",
-                kind: .secondary
-            ) {
+            ActionButton(title: "Details", icon: .sealCheck, kind: .secondary) {
                 store.openHub(focusOn: project, tab: .attention)
             }
-            .help("Inspect approval in Hub")
+            .help("Review details in Hub")
 
         case .openIssue:
-            ActionButton(
-                title: "Open issues",
-                systemName: "exclamationmark.bubble",
-                kind: .secondary
-            ) {
+            ActionButton(title: "Details", icon: .warningCircle, kind: .secondary) {
                 store.openHub(focusOn: project, tab: .attention)
             }
             .help("Open Hub focused on \(project.name) issues")
 
             ActionButton(
                 title: copiedContext ? "Copied" : "Copy context",
-                systemName: copiedContext ? "checkmark.circle.fill" : "doc.on.doc.fill",
+                icon: copiedContext ? .checkCircle : .copy,
                 kind: .secondary
             ) {
+                NaradaSound.shared.play(.copy)
                 store.copyContext(for: project)
             }
             .contentTransition(.opacity)
-            .help("Copy context to clipboard (manual fallback)")
+            .help("Copy context to clipboard")
 
         case .dispatch:
-            ActionButton(
-                title: "Dispatch",
-                systemName: "play.fill",
-                kind: .primary
-            ) {
+            ActionButton(title: "Send", icon: .play, kind: .primary) {
+                NaradaSound.shared.play(.dispatch)
                 store.dispatch(project: project, executor: project.handoffTarget)
             }
-            .help("Dispatch the next supervisor cycle for \(project.name)")
+            .help("Send the next step for \(project.name)")
 
             ActionButton(
                 title: copiedContext ? "Copied" : "Copy context",
-                systemName: copiedContext ? "checkmark.circle.fill" : "doc.on.doc.fill",
+                icon: copiedContext ? .checkCircle : .copy,
                 kind: .secondary
             ) {
+                NaradaSound.shared.play(.copy)
                 store.copyContext(for: project)
             }
             .contentTransition(.opacity)
-            .help("Copy context to clipboard (manual fallback)")
+            .help("Copy context to clipboard")
 
         case .watch:
-            ActionButton(
-                title: "Watch",
-                systemName: "waveform.path.ecg",
-                kind: .secondary
-            ) {
+            ActionButton(title: "Watch", icon: .pulse, kind: .secondary) {
                 store.openHub(focusOn: project, tab: .activity)
             }
             .help("Watch live activity in Hub")
 
-            ActionButton(
-                title: "Stop",
-                systemName: "stop.fill",
-                kind: .destructive
-            ) {
+            ActionButton(title: "Stop", icon: .stop, kind: .destructive) {
+                NaradaSound.shared.play(.deny)
                 store.stopExecutor(for: project)
             }
-            .help("Stop the running agent")
+            .help("Stop the running AI tool")
 
         case .open:
-            ActionButton(
-                title: "Open Hub",
-                systemName: "macwindow",
-                kind: .secondary
-            ) {
+            ActionButton(title: "Open", icon: .appWindow, kind: .secondary) {
                 store.openHub(focusOn: project)
             }
-            .help("Open \(project.name) in the Narada Hub")
+            .help("Open \(project.name) in Narada")
         }
     }
 
     private var moreActionsMenu: some View {
         Menu {
-            Menu("Handoff to...") {
-                ForEach(DispatchExecutor.allCases) { choice in
+            Menu("Next step to…") {
+                ForEach(DispatchExecutor.activeCases) { choice in
                     Button(choice.label) {
                         store.recordHandoff(for: project, toAgent: choice.rawValue)
                         store.dispatch(project: project, executor: choice.rawValue)
@@ -364,9 +391,11 @@ struct ActionButtonGroup: View {
             }
             Divider()
             Button(copiedHandoff ? "Copied handoff" : "Copy handoff") {
+                NaradaSound.shared.play(.copy)
                 store.copyHandoff(for: project)
             }
             Button(copiedContext ? "Copied context" : "Copy context") {
+                NaradaSound.shared.play(.copy)
                 store.copyContext(for: project)
             }
             Divider()
@@ -374,7 +403,7 @@ struct ActionButtonGroup: View {
                 store.openProjectFolder(project)
             }
             if NaradaPaths.isObsidianConfigured {
-                Button("Open in Obsidian") {
+                Button("Open notes in Obsidian") {
                     store.openProjectInObsidian(project)
                 }
             }
@@ -383,22 +412,24 @@ struct ActionButtonGroup: View {
                 store.pendingArchive = project
             }
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(NaradaTheme.body)
+            Image(nsImage: PhosphorCache.nsImage(.dotsThree, size: NaradaIconSize.regular))
+                .renderingMode(.template)
+                .foregroundStyle(isMoreHovered ? NaradaTheme.ink : NaradaTheme.muted)
                 .frame(width: 28, height: 28)
-                .background(
-                    Circle()
-                        .fill(NaradaTheme.canvasSoft)
-                )
+                .background(Circle().fill(isMoreHovered ? NaradaTheme.canvasHover : Color.clear))
                 .overlay(
-                    Circle()
-                        .stroke(NaradaTheme.hairline, lineWidth: 1)
+                    Circle().strokeBorder(
+                        isMoreHovered ? NaradaTheme.adaptiveHairline : Color.clear,
+                        lineWidth: 1
+                    )
                 )
         }
         .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
         .fixedSize()
+        .onHover { isMoreHovered = $0 }
         .help("More actions for \(project.name)")
         .accessibilityLabel("More actions for \(project.name)")
+        .animation(Motion.hover, value: isMoreHovered)
     }
 }

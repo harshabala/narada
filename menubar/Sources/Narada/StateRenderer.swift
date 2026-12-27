@@ -226,7 +226,7 @@ struct RenderableHubSidebar: View {
             // Header
             HStack(spacing: 8) {
                 Text("PROJECTS (\(projectStore.projects.count))")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .tracking(0.6)
                     .foregroundStyle(.secondary)
                 let attentionCount = projectStore.projects.filter { projectStore.needsAttentionEffective($0) }.count
@@ -288,7 +288,7 @@ struct RenderableHubSidebar: View {
                                 }
                                 if !project.activeFocus.isEmpty {
                                     Text(project.activeFocus)
-                                        .font(.system(size: 10))
+                                        .font(NaradaType.meta)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                 }
@@ -355,12 +355,12 @@ struct RenderableTimelineTab: View {
                                 .lineLimit(3)
                             HStack(spacing: 6) {
                                 Text(event.actor)
-                                    .font(.system(size: 10, weight: .medium))
+                                    .font(.system(size: 11, weight: .medium))
                                     .foregroundStyle(.secondary)
                                 Text("·")
                                     .foregroundStyle(.secondary)
                                 Text(relativeStamp(event.ts))
-                                    .font(.system(size: 10))
+                                    .font(NaradaType.meta)
                                     .foregroundStyle(.secondary)
                                     .monospacedDigit()
                             }
@@ -429,11 +429,11 @@ struct RenderableClaimsTab: View {
                                     .lineLimit(2)
                                 HStack(spacing: 6) {
                                     Text(task.status.capitalized)
-                                        .font(.system(size: 10, weight: .semibold))
+                                        .font(.system(size: 11, weight: .semibold))
                                         .foregroundStyle(.secondary)
                                     if let owner = task.claimOwner {
                                         Text("· \(owner)")
-                                            .font(.system(size: 10))
+                                            .font(NaradaType.meta)
                                             .foregroundStyle(.secondary)
                                     }
                                     if let until = task.claimUntil {
@@ -480,7 +480,7 @@ struct RenderableIssuesTab: View {
                                 .font(.system(size: 12, weight: .medium))
                                 .lineLimit(2)
                             Text("\(issue.severity.capitalized) · \(issue.status.capitalized)")
-                                .font(.system(size: 10))
+                                .font(NaradaType.meta)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
@@ -516,12 +516,12 @@ struct RenderableApprovalsTab: View {
                                 .font(.system(size: 12, weight: .semibold))
                             HStack(spacing: 6) {
                                 Text(approval.agent)
-                                    .font(.system(size: 10, weight: .medium))
+                                    .font(.system(size: 11, weight: .medium))
                                     .foregroundStyle(.secondary)
                                 if let expires = approval.expiresAt {
                                     TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
                                         Text("· expires \(LeaseFormatter.countdown(claimUntil: expires, now: timeline.date))")
-                                            .font(.system(size: 10))
+                                            .font(NaradaType.meta)
                                             .monospacedDigit()
                                             .foregroundStyle(.secondary)
                                     }
@@ -570,7 +570,7 @@ struct RenderableDispatchSection: View {
                     Text(hubStore.selectedExecutor.label)
                         .font(.system(size: 11, weight: .medium))
                     Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 8))
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 8)
@@ -584,7 +584,7 @@ struct RenderableDispatchSection: View {
                             .frame(width: 6, height: 6)
                             .accessibilityHidden(true)
                         Text(status.authStatus == .yes ? "Auth Ready" : (status.authStatus == .no ? "Not logged in" : "Auth Unknown"))
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(status.authStatus == .no ? NaradaTheme.blocked : Color.secondary)
                     }
                     .padding(.horizontal, 6)
@@ -602,7 +602,7 @@ struct RenderableDispatchSection: View {
                 let isDispatchEnabled = (executorStatus?.authStatus == .yes)
                 HStack(spacing: 5) {
                     Image(systemName: "play.fill")
-                        .font(.system(size: 8))
+                        .font(.system(size: 11))
                     Text("Dispatch")
                 }
                 .font(.system(size: 12, weight: .medium))
@@ -615,7 +615,7 @@ struct RenderableDispatchSection: View {
             if let status = executorStatus, status.authStatus == .no {
                 HStack(spacing: 6) {
                     Image(systemName: "exclamationmark.circle.fill")
-                        .font(.system(size: 10))
+                        .font(.system(size: 11))
                         .foregroundStyle(NaradaTheme.blocked)
                     Text("\(status.name) is not logged in: run \(status.fixCommand ?? "\(status.id) /login")")
                         .font(.system(size: 11))
@@ -1263,5 +1263,325 @@ public enum StateRenderer {
         
         print("StateRenderer generated \(generated.count) total screenshot PNGs in \(dirURL.path)")
         return generated
+    }
+
+    @MainActor
+    public static func renderPolish(to directoryPath: String) -> [URL] {
+        let dirURL = URL(fileURLWithPath: directoryPath)
+        try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+        var out: [URL] = []
+
+        let client = BridgeClient()
+        let projects = makeMockProjectStore(empty: false)
+        projects.projects = [
+            ProjectItem(
+                id: "maya",
+                name: "Maya",
+                status: .inProgress,
+                lastAgent: "Antigravity",
+                lastUpdated: ISO8601DateFormatter().string(from: Date().addingTimeInterval(-300)),
+                activeFocus: "Reworked interface on one design system",
+                handoffTarget: "Claude Code",
+                staleHandoff: false
+            ),
+            ProjectItem(
+                id: "narada",
+                name: "Narada",
+                status: .needsReview,
+                lastAgent: "Claude Code",
+                lastUpdated: ISO8601DateFormatter().string(from: Date().addingTimeInterval(-120)),
+                activeFocus: "Refining Hub window chrome, command palette, and cues",
+                handoffTarget: "Codex",
+                staleHandoff: true,
+                pendingApprovalId: "appr-001"
+            ),
+            ProjectItem(
+                id: "subsume",
+                name: "Subsume",
+                status: .inProgress,
+                lastAgent: "Codex",
+                lastUpdated: ISO8601DateFormatter().string(from: Date().addingTimeInterval(-2400)),
+                activeFocus: "Bookshelf jump index and Phosphor icon pass",
+                handoffTarget: nil,
+                staleHandoff: false
+            ),
+        ]
+        let stream = HubStreamBridge(polling: false)
+        stream.overrideStatus = .live(heartbeatAge: 2)
+
+        func save<V: View>(_ name: String, width: CGFloat, height: CGFloat, _ view: V) {
+            let rendered = view
+                .environment(\.colorScheme, .dark)
+                .environment(\.naradaHubChrome, name != "popover")
+                .frame(width: width, height: height)
+                .background(NaradaTheme.canvas)
+            let renderer = ImageRenderer(content: rendered)
+            renderer.scale = 2
+            guard let img = renderer.nsImage,
+                  let tiff = img.tiffRepresentation,
+                  let rep = NSBitmapImageRep(data: tiff),
+                  let data = rep.representation(using: .png, properties: [:]) else {
+                return
+            }
+            let url = dirURL.appendingPathComponent("\(name).png")
+            if (try? data.write(to: url)) != nil {
+                out.append(url)
+                print("renderPolish wrote \(url.path)")
+            }
+        }
+
+        // 1. Popover
+        save("popover", width: NaradaTheme.popoverWidth, height: NaradaTheme.popoverHeight, HubView(store: projects))
+
+        // 2. Hub - Activity tab (with unconfigured goal check + active claim + floating dock)
+        let hubAct = makeMockHubStore(client: client, project: "Narada", tab: .activity)
+        save("hub-activity", width: 1040, height: 680, HubRootView(projectStore: projects, hubStore: hubAct, eventStream: stream))
+
+        // 3. Hub - Attention tab (approval with risky diff cue)
+        let hubAttn = makeMockHubStore(client: client, project: "Narada", tab: .attention)
+        hubAttn.approvals = [
+            ApprovalDTO(
+                id: "appr-001",
+                project: "Narada",
+                agent: "Codex",
+                summary: "Run cleanup script and force-push feature branch",
+                status: "pending",
+                expiresAt: ISO8601DateFormatter().string(from: Date().addingTimeInterval(420)),
+                diff: """
+                @@ -14,3 +14,4 @@
+                 git status -s
+                -git push origin feat/ui-polish
+                +git push --force origin feat/ui-polish
+                +# triggers remote CI rebuild
+                """
+            )
+        ]
+        save("hub-attention", width: 1040, height: 680, HubRootView(projectStore: projects, hubStore: hubAttn, eventStream: stream))
+
+        // 4. Hub - Overview tab (hero readout + quiet sections)
+        let hubOv = makeMockHubStore(client: client, project: "Narada", tab: .overview)
+        let ovDTO = OwnerViewDTO(
+            project: "Narada",
+            tokens: .init(ready: true, rows: [
+                .init(agent: "Claude Code", sessions: 4, withEdit: 3, fresh: 48_210, total: 642_100, exact: true),
+                .init(agent: "Codex", sessions: 12, withEdit: 10, fresh: 61_586, total: 682_386, exact: true),
+                .init(agent: "Grok", sessions: 2, withEdit: 2, fresh: 92_400, total: 1_240_000, exact: false),
+            ]),
+            brief: .init(tokens: 342, budget: 2000),
+            assignments: [
+                .init(id: "a_1", from: "Claude Code", to: "Codex", goal: "Wire floating toast dismiss timer", state: "picked_up", result: ""),
+                .init(id: "a_2", from: "Codex", to: "Antigravity", goal: "Audit dark-surface contrast ratios", state: "done", result: "All text tokens clear 5.0:1."),
+            ],
+            lastReported: [
+                .init(agent: "Claude Code", summary: "Built continuous squircle tokens and Phosphor vector icons.", ts: ISO8601DateFormatter().string(from: Date().addingTimeInterval(-900))),
+                .init(agent: "Codex", summary: "Verified Swift unit suite green.", ts: ISO8601DateFormatter().string(from: Date().addingTimeInterval(-3600))),
+            ]
+        )
+        save("hub-overview", width: 790, height: 640, OwnerOverviewTab(hubStore: hubOv, preset: .loaded(ovDTO), scrollable: false))
+
+        // 5. Hub - Capacity tab (recommended routing + gauge bars + neat annotations)
+        save("hub-capacity", width: 790, height: 620, CapacityTabView(preset: CapacityCopy.screenshotFixture, scrollable: false, now: CapacityCopy.screenshotNow, reduceMotion: true))
+
+        // 6. Hub - Command Palette overlay
+        let hubCmd = makeMockHubStore(client: client, project: "Narada", tab: .activity)
+        hubCmd.isCommandPaletteOpen = true
+        save("hub-command-palette", width: 1040, height: 680, HubRootView(projectStore: projects, hubStore: hubCmd, eventStream: stream))
+
+        // 7. Settings General (including Interface Sound section)
+        let sTab = SettingsTabState()
+        sTab.current = .general
+        save("settings-general", width: 640, height: 520, SettingsRootView(projectStore: projects, tabState: sTab))
+
+        return out
+    }
+
+    /// Captures real AppKit-hosted screenshots (ScrollView, TextField, Menu, Glass all render natively)
+    /// across every Narada surface in Dark (and key Light) mode for direct upload to Google Stitch.
+    @MainActor
+    public static func renderStitchExport(to directoryPath: String) -> [URL] {
+        let dirURL = URL(fileURLWithPath: directoryPath)
+        try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+        var out: [URL] = []
+
+        let client = BridgeClient()
+        let projects = makeMockProjectStore(empty: false)
+        projects.isBridgeRunning = true
+        projects.projects = [
+            ProjectItem(
+                id: "narada",
+                name: "Narada",
+                status: .needsReview,
+                lastAgent: "Claude Code",
+                lastUpdated: ISO8601DateFormatter().string(from: Date().addingTimeInterval(-120)),
+                activeFocus: "Force-push gate pending on feat/hub-polish",
+                handoffTarget: "Codex",
+                staleHandoff: false,
+                pendingApprovalId: "appr-001"
+            ),
+            ProjectItem(
+                id: "maya",
+                name: "Maya",
+                status: .inProgress,
+                lastAgent: "Antigravity",
+                lastUpdated: ISO8601DateFormatter().string(from: Date().addingTimeInterval(-420)),
+                activeFocus: "White 2018 Octavia liftback model complete",
+                handoffTarget: "Claude Code",
+                staleHandoff: false
+            ),
+            ProjectItem(
+                id: "subsume",
+                name: "Subsume",
+                status: .completed,
+                lastAgent: "Codex",
+                lastUpdated: ISO8601DateFormatter().string(from: Date().addingTimeInterval(-2400)),
+                activeFocus: "0.8.0: title-only recognition shipped",
+                handoffTarget: nil,
+                staleHandoff: false
+            ),
+            ProjectItem(
+                id: "kshetranetra",
+                name: "KshetraNetra",
+                status: .blocked,
+                lastAgent: "Grok",
+                lastUpdated: ISO8601DateFormatter().string(from: Date().addingTimeInterval(-10800)),
+                activeFocus: "Handoff waiting 3h without pickup",
+                handoffTarget: "Codex",
+                staleHandoff: true
+            ),
+        ]
+
+        let stream = HubStreamBridge(polling: false)
+        stream.overrideStatus = .live(heartbeatAge: 2)
+
+        func capture<V: View>(_ name: String, width: CGFloat, height: CGFloat, dark: Bool, _ view: V) {
+            projects.appearanceMode = dark ? .dark : .light
+            let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            let wrapped = view
+                .environment(\.colorScheme, dark ? .dark : .light)
+                .environment(\.naradaHubChrome, !name.hasPrefix("popover"))
+                .frame(width: width, height: height)
+                .background(NaradaTheme.canvas)
+
+            let hosting = NSHostingView(rootView: wrapped)
+            hosting.frame = NSRect(x: 0, y: 0, width: width, height: height)
+            hosting.appearance = appearance
+
+            let win = NSWindow(
+                contentRect: NSRect(x: -10000, y: -10000, width: width, height: height),
+                styleMask: [.borderless],
+                backing: .buffered,
+                defer: false
+            )
+            win.appearance = appearance
+            win.backgroundColor = NaradaTheme.nsCanvas
+            win.contentView = hosting
+            win.displayIfNeeded()
+            hosting.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+            win.displayIfNeeded()
+            hosting.layoutSubtreeIfNeeded()
+
+            let bounds = hosting.bounds
+            guard let rep = hosting.bitmapImageRepForCachingDisplay(in: bounds) else {
+                win.close()
+                return
+            }
+            hosting.cacheDisplay(in: bounds, to: rep)
+            win.close()
+
+            guard let jpg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.86]) else { return }
+            let url = dirURL.appendingPathComponent("\(name).jpg")
+            if (try? jpg.write(to: url)) != nil {
+                out.append(url)
+                print("renderStitchExport wrote \(url.path) (\(jpg.count) bytes)")
+            }
+        }
+
+        let now = Date()
+        let iso = ISO8601DateFormatter()
+        let richEvents: [StoreEvent] = [
+            StoreEvent(id: 101, ts: iso.string(from: now.addingTimeInterval(-120)), project: "Narada", actor: "codex", type: "approval_requested", summary: "Requested approval: git push --force origin feat/hub-polish", payload: nil),
+            StoreEvent(id: 102, ts: iso.string(from: now.addingTimeInterval(-660)), project: "Narada", actor: "claude-code", type: "goal_check", summary: "132/132 Swift tests passed and check_design.py green", payload: .object(["passed": .bool(true), "exitCode": .number(0)])),
+            StoreEvent(id: 103, ts: iso.string(from: now.addingTimeInterval(-1400)), project: "Narada", actor: "claude-code", type: "claimed", summary: "Claimed t_8a4f2c (TTL 900s)", payload: nil),
+            StoreEvent(id: 104, ts: iso.string(from: now.addingTimeInterval(-2400)), project: "Maya", actor: "antigravity", type: "progress", summary: "Painted 3D Octavia liftback white to match owner vehicle", payload: nil),
+            StoreEvent(id: 105, ts: iso.string(from: now.addingTimeInterval(-4200)), project: "Subsume", actor: "codex", type: "progress", summary: "Shipped 0.8.0: title-only recognition", payload: nil),
+            StoreEvent(id: 106, ts: iso.string(from: now.addingTimeInterval(-10800)), project: "KshetraNetra", actor: "grok", type: "handoff", summary: "Handed off turn resolution polish to codex", payload: .object(["to": .string("codex")])),
+        ]
+        let sampleApproval = ApprovalDTO(
+            id: "appr-001",
+            project: "Narada",
+            agent: "codex",
+            summary: "Force-push feat/hub-polish to origin",
+            status: "pending",
+            expiresAt: iso.string(from: now.addingTimeInterval(412)),
+            diff: "@@ -12,4 +12,5 @@ scripts/publish.sh\n swift test --package-path menubar\n-git push origin feat/hub-polish\n+git push --force origin feat/hub-polish\n+echo \"CI rebuild triggered\""
+        )
+        let sampleTasks: [TaskDTO] = [
+            TaskDTO(id: "t_8a4f2c", project: "Narada", title: "Render final Hub Retina screenshots", status: "claimed", claimOwner: "claude-code", claimUntil: iso.string(from: now.addingTimeInterval(272))),
+            TaskDTO(id: "t_3d9e1b", project: "Narada", title: "Audit Light Mode contrast across washes", status: "open", claimOwner: nil, claimUntil: nil),
+        ]
+
+        func makeHub(section: HubNavSection = .projects, tab: HubWorkspaceTab = .activity, settings: Bool = false, settingsTab: AppSettingsTab = .general) -> HubStore {
+            let h = HubStore(client: client, polling: false)
+            h.selectedProject = "Narada"
+            h.navSection = section
+            h.selectedWorkspaceTab = tab
+            switch tab {
+            case .activity: h.selectedTab = .activity
+            case .attention: h.selectedTab = .attention
+            case .story, .memory: h.selectedTab = .overview
+            case .capacity: h.selectedTab = .capacity
+            case .live, .recipes, .usage, .settings: break
+            }
+            h.isShowingSettings = settings
+            h.selectedSettingsTab = settingsTab
+            h.events = richEvents.filter { $0.project == "Narada" }
+            h.globalEvents = richEvents
+            h.tasks = sampleTasks
+            h.approvals = [sampleApproval]
+            h.gitStatus = GitRepoStatus(
+                connected: true,
+                repoPath: NaradaPaths.repoRoot,
+                remoteURL: "https://github.com/harshabalakrishnan/narada.git",
+                githubSlug: "harshabalakrishnan/narada",
+                branch: "chore/context-audit-ablation",
+                dirtyCount: 3,
+                ahead: 2,
+                behind: 0,
+                lastSyncedAt: now.addingTimeInterval(-300),
+                commits: [
+                    GitCommitEntry(hash: "f60a5f4abc", shortHash: "f60a5f4", subject: "Apply Stitch Obsidian/Ice Blue & Cobalt Light redesign", author: "Harsha", dateISO: iso.string(from: now.addingTimeInterval(-1800)), pushed: false),
+                    GitCommitEntry(hash: "8ec14b4def", shortHash: "8ec14b4", subject: "Add local ProjectMetaStore and GitRepoService", author: "Harsha", dateISO: iso.string(from: now.addingTimeInterval(-5400)), pushed: false),
+                    GitCommitEntry(hash: "67f2ccfab1", shortHash: "67f2ccf", subject: "Phosphor icons and check_design.py verification", author: "Harsha", dateISO: iso.string(from: now.addingTimeInterval(-14400)), pushed: true),
+                ],
+                error: nil
+            )
+            return h
+        }
+
+        // Capture full Dark suite (Stitch v2) + key Light mirrors
+        capture("popover-dark", width: NaradaTheme.popoverWidth, height: NaradaTheme.popoverHeight, dark: true, HubView(store: projects))
+        capture("hub-live-dark", width: 1280, height: 800, dark: true, HubRootView(projectStore: projects, hubStore: makeHub(tab: .live), eventStream: stream))
+        capture("hub-attention-dark", width: 1280, height: 800, dark: true, HubRootView(projectStore: projects, hubStore: makeHub(tab: .attention), eventStream: stream))
+        capture("hub-activity-dark", width: 1280, height: 800, dark: true, HubRootView(projectStore: projects, hubStore: makeHub(tab: .activity), eventStream: stream))
+        capture("hub-story-dark", width: 1280, height: 800, dark: true, HubRootView(projectStore: projects, hubStore: makeHub(tab: .story), eventStream: stream))
+        capture("hub-recipes-dark", width: 1280, height: 800, dark: true, HubRootView(projectStore: projects, hubStore: makeHub(tab: .recipes), eventStream: stream))
+        capture("hub-memory-dark", width: 1280, height: 800, dark: true, HubRootView(projectStore: projects, hubStore: makeHub(tab: .memory), eventStream: stream))
+        capture("hub-usage-dark", width: 1280, height: 800, dark: true, HubRootView(projectStore: projects, hubStore: makeHub(tab: .usage), eventStream: stream))
+        capture("hub-capacity-dark", width: 1280, height: 800, dark: true, HubRootView(projectStore: projects, hubStore: makeHub(tab: .capacity), eventStream: stream))
+        capture("hub-settings-github-dark", width: 1280, height: 800, dark: true, HubRootView(projectStore: projects, hubStore: makeHub(tab: .settings), eventStream: stream))
+        capture("digest-dark", width: 1280, height: 800, dark: true, HubRootView(projectStore: projects, hubStore: makeHub(section: .digest), eventStream: stream))
+        capture("resonance-map-dark", width: 1280, height: 800, dark: true, ResonanceMapView(projectStore: projects, hubStore: makeHub(section: .digest)))
+        capture("app-settings-shortcuts-dark", width: 1280, height: 800, dark: true, HubRootView(projectStore: projects, hubStore: makeHub(settings: true, settingsTab: .shortcuts), eventStream: stream))
+        capture("app-settings-bridge-dark", width: 1280, height: 800, dark: true, HubRootView(projectStore: projects, hubStore: makeHub(settings: true, settingsTab: .security), eventStream: stream))
+        capture("welcome-wizard-dark", width: 680, height: 540, dark: true, WelcomeWizardSheet(projectStore: projects, hubStore: makeHub()))
+
+        // Key Light mirrors (verify parchment Kartal icon + Crisp Cobalt!)
+        capture("popover-light", width: NaradaTheme.popoverWidth, height: NaradaTheme.popoverHeight, dark: false, HubView(store: projects))
+        capture("hub-live-light", width: 1280, height: 800, dark: false, HubRootView(projectStore: projects, hubStore: makeHub(tab: .live), eventStream: stream))
+        capture("digest-light", width: 1280, height: 800, dark: false, HubRootView(projectStore: projects, hubStore: makeHub(section: .digest), eventStream: stream))
+        capture("app-settings-bridge-light", width: 1280, height: 800, dark: false, HubRootView(projectStore: projects, hubStore: makeHub(settings: true, settingsTab: .security), eventStream: stream))
+
+        return out
     }
 }

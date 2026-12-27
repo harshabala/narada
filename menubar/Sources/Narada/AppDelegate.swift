@@ -43,8 +43,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         setupMainMenu()
         updateActivationPolicy()
 
-        // Enforce x.ai dark theme on all windows globally.
-        NSApp.appearance = NSAppearance(named: .darkAqua)
+        // Apply persisted appearance (Dark / Light / System).
+        store.applyAppearance()
 
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().setNotificationCategories([Self.makeApprovalCategory()])
@@ -218,8 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             store.launchesAtLogin = LoginLaunch.isEnabled
             popover.behavior = store.isPopoverPinned ? .applicationDefined : .transient
             Task { await store.syncBridgeStatus() }
-            // Always enforce x.ai dark appearance on the popover.
-            popover.appearance = NSAppearance(named: .darkAqua)
+            popover.appearance = store.appearanceMode.nsAppearance
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             if let window = popover.contentViewController?.view.window {
                 window.makeKey()

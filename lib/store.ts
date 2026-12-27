@@ -183,7 +183,7 @@ export interface WaitForApprovalOptions {
   signal?: AbortSignal;
 }
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export function storePath(): string {
   return process.env.NARADA_DB_PATH || path.join(naradaHome(), "narada.db");
@@ -347,6 +347,37 @@ export class Store {
         updated_ts TEXT NOT NULL,
         PRIMARY KEY (agent, window)
       );
+      CREATE TABLE IF NOT EXISTS model_calls (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT NOT NULL,
+        agent TEXT NOT NULL,
+        ts TEXT NOT NULL,
+        model TEXT NOT NULL DEFAULT '',
+        input INTEGER NOT NULL DEFAULT 0,
+        output INTEGER NOT NULL DEFAULT 0,
+        cache_read INTEGER NOT NULL DEFAULT 0,
+        cache_write INTEGER NOT NULL DEFAULT 0,
+        cost_usd REAL NOT NULL DEFAULT 0,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        tool TEXT NOT NULL DEFAULT '',
+        kind TEXT NOT NULL DEFAULT ''
+      );
+      CREATE INDEX IF NOT EXISTS model_calls_session_ts ON model_calls (session_id, ts);
+      CREATE TABLE IF NOT EXISTS recipe_runs (
+        id TEXT PRIMARY KEY,
+        recipe TEXT NOT NULL,
+        project TEXT NOT NULL,
+        agent TEXT NOT NULL,
+        assignment_id TEXT,
+        started_ts TEXT NOT NULL,
+        ended_ts TEXT,
+        session_id TEXT,
+        match TEXT NOT NULL DEFAULT 'none' CHECK (match IN ('marker', 'report', 'time', 'none')),
+        tokens INTEGER,
+        outcome TEXT NOT NULL DEFAULT 'unknown' CHECK (outcome IN ('done', 'declined', 'unfinished', 'unknown')),
+        checks_passed TEXT
+      );
+      CREATE INDEX IF NOT EXISTS recipe_runs_project_started ON recipe_runs (project, started_ts DESC);
       INSERT INTO meta (key, value) VALUES ('schema_version', '${SCHEMA_VERSION}')
         ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE CAST(value AS INTEGER) < ${SCHEMA_VERSION};
     `);

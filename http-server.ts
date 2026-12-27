@@ -1,9 +1,15 @@
 import { capacityRequest, getCapacity } from "./lib/capacity.ts";
 import { suggestRoute } from "./lib/route.ts";
 import { readPlans, refreshEstimates } from "./lib/plans.ts";
-import { scanSessions } from "./lib/tokens.ts";
-import { tokenRowsNow } from "./lib/tokens.ts";
+import { scanSessions, tokenRowsNow } from "./lib/tokens.ts";
 import { buildOwnerView } from "./lib/ownerview.ts";
+import { globalLiveHub } from "./lib/live.ts";
+import { getBrief } from "./lib/brief.ts";
+import { activeLearnings } from "./lib/learnings.ts";
+import { listAssignments, listRoster, postAssignment, updateRoster, type AssignmentState, type Tier } from "./lib/assignments.ts";
+import { cacheSummaryNow, scanRecipes } from "./lib/cache-summary.ts";
+import { CLAUDE_OTEL_SETTINGS_SNIPPET, countModelCalls, listModelCalls, startOtelServer } from "./lib/otel.ts";
+import { createRecipeRun, listRecipeRuns, recipeSuccessStats } from "./lib/recipe-runs.ts";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
@@ -286,6 +292,14 @@ const REST_ROUTES = new Set([
   "/api/approvals/request",
   "/api/approvals/resolve",
   "/api/project/supervisor",
+  "/api/tasks",
+  "/api/tasks/complete",
+  "/api/tasks/unclaim",
+  "/api/tasks/heartbeat",
+  "/api/roster",
+  "/api/assignments",
+  "/api/recipes/runs",
+  "/api/goal",
 ]);
 
 async function restProject(req: Request): Promise<{ project: string | null; actor: string | null }> {
@@ -333,7 +347,8 @@ export async function handle(req: Request): Promise<Response> {
     if (wait) return tooMany(wait);
   }
 
-  const auditRest = write && url.pathname !== "/mcp" && url.pathname.startsWith("/api/");
+  // High-frequency in-memory live hook events skip the audit log to keep audit entries readable.
+  const auditRest = write && url.pathname !== "/mcp" && url.pathname !== "/api/live" && url.pathname.startsWith("/api/");
   const { project, actor } = auditRest ? await restProject(req) : { project: null, actor: null };
   const res = await route(req, url);
 
@@ -397,7 +412,102 @@ const GET_ROUTES: Record<string, RouteFn> = {
   "/api/tasks": (_req, url) => {
     const project = url.searchParams.get("project") || "";
     if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid or missing 'project' query parameter" }, 400);
-    return json({ tasks: openStore().listTasks(project) });
+    const store = openStore();
+    const claimByTask = new Map(
+      store.listActiveClaims().filter((c) => c.project === project).map((c) => [c.taskId, c.claimId]),
+    );
+    const tasks = store.listTasks(project).map((t) => ({ ...t, claimId: claimByTask.get(t.id) ?? null }));
+    return json({ tasks });
+  },
+  "/api/live": (_req, url) => {
+    const project = url.searchParams.get("project") || undefined;
+    if (project !== undefined && !PROJECT_NAME_RE.test(project)) return json({ error: "Invalid 'project' query parameter" }, 400);
+    return json({ sessions: globalLiveHub.snapshot({ project }) });
+  },
+  "/api/brief": (_req, url) => {
+    const project = url.searchParams.get("project") || "";
+    if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid or missing 'project' query parameter" }, 400);
+    const rawBudget = url.searchParams.get("budget");
+    const budget = rawBudget ? Number(rawBudget) : undefined;
+    if (budget !== undefined && (!Number.isInteger(budget) || budget < 200 || budget > 16000)) {
+      return json({ error: "budget must be an integer between 200 and 16000" }, 400);
+    }
+    return json(getBrief(project, openStore(), budget));
+  },
+  "/api/learnings": (_req, url) => {
+    const project = url.searchParams.get("project") || "";
+    if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid or missing 'project' query parameter" }, 400);
+    const store = openStore();
+    const p = store.getProject(project);
+    if (!p?.rootPath || !fs.existsSync(p.rootPath)) return json({ project, learnings: [] });
+    return json({ project, learnings: activeLearnings(store, project, p.rootPath) });
+  },
+  "/api/roster": () => json({ roster: listRoster(openStore()) }),
+  "/api/assignments": (_req, url) => {
+    const project = url.searchParams.get("project") || "";
+    if (!PROJECT_NAME_RE.test(project)) return json({ error: "Invalid or missing 'project' query parameter" }, 400);
+    const to = url.searchParams.get("to") || undefined;
+    const state = url.searchParams.get("state") || undefined;
+    if (state !== undefined && !["pending", "picked_up", "done", "declined", "superseded"].includes(state)) {
+      return json({ error: "Invalid 'state' query parameter" }, 400);
+    }
+    return json({ assignments: listAssignments(openStore(), { project, to, state: state as AssignmentState | undefined }) });
+  },
+  "/api/route": (_req, url) => {
+    const rawWeight = url.searchParams.get("weight") || "standard";
+    const weight = rawWeight === "heavy" || rawWeight === "light" ? rawWeight : "standard";
+    const paths = (url.searchParams.get("paths") || "").split(",").map((s) => s.trim()).filter(Boolean);
+    const store = openStore();
+    const plans = readPlans();
+    const rows = getCapacity(store, Date.now()).map((row) => ({ ...row, plan: plans[row.agent]?.plan ?? "" }));
+    return json(suggestRoute({ weight, capacity: rows, plans, busyPaths: [], paths }));
+  },
+  "/api/recipes": (_req, url) => {
+    const project = url.searchParams.get("project") || undefined;
+    if (project !== undefined && !PROJECT_NAME_RE.test(project)) return json({ error: "Invalid 'project' query parameter" }, 400);
+    const root = project ? openStore().getProject(project)?.rootPath : null;
+    return json({ recipes: scanRecipes(root) });
+  },
+  "/api/recipes/runs": (_req, url) => {
+    const project = url.searchParams.get("project") || undefined;
+    if (project !== undefined && !PROJECT_NAME_RE.test(project)) return json({ error: "Invalid 'project' query parameter" }, 400);
+    const recipe = url.searchParams.get("recipe") || undefined;
+    const runs = listRecipeRuns(openStore(), { project, recipe });
+    return json({ runs, stats: recipeSuccessStats(runs) });
+  },
+  "/api/otel/status": () => {
+    const store = openStore();
+    return json({
+      listening: otelState.listening,
+      port: otelState.port,
+      error: otelState.error,
+      calls: countModelCalls(store),
+      snippet: CLAUDE_OTEL_SETTINGS_SNIPPET,
+    });
+  },
+  "/api/otel/calls": (_req, url) => {
+    const sessionId = url.searchParams.get("session_id") || undefined;
+    const rawLimit = url.searchParams.get("limit");
+    const limit = rawLimit ? Number(rawLimit) : 100;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
+      return json({ error: "limit must be an integer from 1 to 1000" }, 400);
+    }
+    return json({ calls: listModelCalls(openStore(), { sessionId, limit }) });
+  },
+  "/api/usage/cache": (_req, url) => {
+    const project = url.searchParams.get("project") || null;
+    if (project !== null && !PROJECT_NAME_RE.test(project)) return json({ error: "Invalid 'project' query parameter" }, 400);
+    const rawDays = url.searchParams.get("days");
+    const windowDays = rawDays ? Number(rawDays) : 7;
+    if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > 90) {
+      return json({ error: "days must be an integer between 1 and 90" }, 400);
+    }
+    const aliases: string[] = [];
+    if (project) {
+      const root = openStore().getProject(project)?.rootPath;
+      if (root) aliases.push(path.basename(root));
+    }
+    return json(cacheSummaryNow({ project, projectAliases: aliases, windowDays }));
   },
   "/api/goal": (_req, url) => {
     const project = url.searchParams.get("project") || "";
@@ -488,6 +598,87 @@ const POST_ROUTES: Record<string, RouteFn> = {
     }
     const taskId = openStore().createTask(project, title.trim());
     return json({ ok: true, taskId, id: taskId });
+  },
+  "/api/live": async (req) => {
+    const body = await readJson(req);
+    const event = globalLiveHub.ingest(body, { store: openStore() });
+    if (!event) return json({ error: "Invalid live event payload" }, 400);
+    return json({ ok: true, session_id: event.session_id, kind: event.kind });
+  },
+  "/api/tasks/unclaim": async (req) => {
+    const body = await readJson(req);
+    const store = openStore();
+    let claimId = typeof body?.claimId === "string" ? body.claimId : (typeof body?.claim_id === "string" ? body.claim_id : "");
+    if (!claimId && body?.taskId) {
+      const project = typeof body?.project === "string" ? body.project : undefined;
+      const match = store.listActiveClaims().find((c) => c.taskId === String(body.taskId) && (!project || c.project === project));
+      if (match) claimId = match.claimId;
+    }
+    if (!claimId) return json({ error: "Missing active claimId or claimed taskId" }, 400);
+    const res = store.releaseClaim(claimId, {
+      done: Boolean(body?.done),
+      actor: typeof body?.actor === "string" ? body.actor : "human",
+    });
+    return json({ ok: true, taskId: res.taskId });
+  },
+  "/api/tasks/heartbeat": async (req) => {
+    const body = await readJson(req);
+    const store = openStore();
+    let claimId = typeof body?.claimId === "string" ? body.claimId : (typeof body?.claim_id === "string" ? body.claim_id : "");
+    if (!claimId && body?.taskId) {
+      const project = typeof body?.project === "string" ? body.project : undefined;
+      const match = store.listActiveClaims().find((c) => c.taskId === String(body.taskId) && (!project || c.project === project));
+      if (match) claimId = match.claimId;
+    }
+    if (!claimId) return json({ error: "Missing active claimId or claimed taskId" }, 400);
+    const ttlSeconds = body?.ttlSeconds !== undefined ? Number(body.ttlSeconds) : undefined;
+    const res = store.heartbeat(claimId, ttlSeconds);
+    return json({ ok: true, expiresAt: res.expiresAt });
+  },
+  "/api/roster": async (req) => {
+    const body = await readJson(req);
+    const name = String(body?.name ?? "").trim();
+    if (!name) return json({ error: "Missing 'name'" }, 400);
+    const entry = updateRoster(openStore(), {
+      name,
+      launch: typeof body?.launch === "string" ? body.launch : undefined,
+      tier: typeof body?.tier === "string" ? (body.tier as Tier) : undefined,
+      suitedTo: typeof body?.suitedTo === "string" ? body.suitedTo : (typeof body?.suited_to === "string" ? body.suited_to : undefined),
+    });
+    return json({ ok: true, entry });
+  },
+  "/api/assignments": async (req) => {
+    const body = await readJson(req);
+    const project = String(body?.project ?? "");
+    const from = String(body?.from ?? "human");
+    const to = String(body?.to ?? "");
+    if (!PROJECT_NAME_RE.test(project) || !to.trim()) {
+      return json({ error: "Missing or invalid 'project' or 'to'" }, 400);
+    }
+    const spec = body?.spec && typeof body.spec === "object" ? body.spec : { goal: String(body?.goal ?? "") };
+    const assignment = postAssignment(openStore(), {
+      project,
+      from,
+      to,
+      spec,
+      supersedes: typeof body?.supersedes === "string" ? body.supersedes : undefined,
+    });
+    return json({ ok: true, assignment });
+  },
+  "/api/recipes/runs": async (req) => {
+    const body = await readJson(req);
+    const recipe = String(body?.recipe ?? "").trim();
+    const project = String(body?.project ?? "").trim();
+    if (!recipe || !PROJECT_NAME_RE.test(project)) {
+      return json({ error: "Missing or invalid 'recipe' or 'project'" }, 400);
+    }
+    const store = openStore();
+    const plans = readPlans();
+    const rows = getCapacity(store, Date.now()).map((row) => ({ ...row, plan: plans[row.agent]?.plan ?? "" }));
+    const suggested = suggestRoute({ weight: "standard", capacity: rows, plans, busyPaths: [], paths: [] }).agent;
+    const agent = String(body?.agent ?? suggested ?? "claude-code").trim();
+    const run = createRecipeRun(store, { recipe, project, agent });
+    return json({ ok: true, run, marker: `Narada-Run: ${run.id}` });
   },
   "/api/tasks/complete": async (req) => {
     const body = await readJson(req);
@@ -687,6 +878,57 @@ function sseResponse(req: Request): Response {
   });
 }
 
+function liveSseResponse(req: Request, url: URL): Response {
+  const projectFilter = url.searchParams.get("project")?.toLowerCase() || null;
+  let unsubscribe: (() => void) | null = null;
+  let keepalive: ReturnType<typeof setInterval> | null = null;
+  let closed = false;
+
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    if (keepalive) {
+      clearInterval(keepalive);
+      keepalive = null;
+    }
+    if (unsubscribe) {
+      unsubscribe();
+      unsubscribe = null;
+    }
+  };
+  req.signal?.addEventListener("abort", cleanup);
+
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const send = (chunk: string) => {
+        if (closed) return;
+        try {
+          controller.enqueue(textEncoder.encode(chunk));
+        } catch {
+          cleanup();
+        }
+      };
+      const snapshot = globalLiveHub.snapshot({ project: projectFilter ?? undefined });
+      send(`: keepalive\n\nevent: snapshot\ndata: ${JSON.stringify({ sessions: snapshot })}\n\n`);
+      unsubscribe = globalLiveHub.subscribe((ev) => {
+        if (projectFilter && ev.project?.toLowerCase() !== projectFilter) return;
+        send(`event: live\ndata: ${JSON.stringify(ev)}\n\n`);
+      });
+      keepalive = setInterval(() => send(`: keepalive\n\n`), KEEPALIVE_MS);
+    },
+    cancel() {
+      cleanup();
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+    },
+  });
+}
+
 export async function route(req: Request, url: URL = new URL(req.url)): Promise<Response> {
   const pathname = url.pathname;
   if (pathname === "/mcp") return handleMcpRequest(req);
@@ -710,6 +952,7 @@ export async function route(req: Request, url: URL = new URL(req.url)): Promise<
     );
   }
   if (pathname === "/api/events" && req.method === "GET") return sseResponse(req);
+  if (pathname === "/api/live/stream" && req.method === "GET") return liveSseResponse(req, url);
   if (pathname === "/" || pathname === "/health") {
     if (req.method === "GET" && req.headers.get("accept")?.includes("text/html")) {
       const consoleOpts: WebConsoleOptions = {
@@ -762,6 +1005,8 @@ export async function route(req: Request, url: URL = new URL(req.url)): Promise<
   }
   return json({ error: "Not found" }, 404);
 }
+
+const otelState = startOtelServer(() => openStore());
 
 const server = Bun.serve({
   port: PORT,

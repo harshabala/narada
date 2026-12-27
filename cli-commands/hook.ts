@@ -6,6 +6,9 @@ import {
   type SessionEndResult,
   type SessionStartResult,
 } from "../lib/hooks.ts";
+import { hookPayloadToLiveEvent } from "../lib/live.ts";
+import { resolvePort } from "../lib/paths.ts";
+import { readTokenFile, tokenPath } from "../lib/security.ts";
 
 function parseHookArgs(rawArgs: string[]): { subcommand: string | undefined; positional: string[]; flags: Record<string, string> } {
   const positional: string[] = [];
@@ -105,14 +108,43 @@ export async function hookMain(rawArgs: string[]): Promise<SessionStartResult | 
     return;
   }
 
+  if (subcommand === "live") {
+    try {
+      const token = readTokenFile(tokenPath());
+      if (!token) return;
+      const chunks: Buffer[] = [];
+      for await (const chunk of process.stdin) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      const rawText = Buffer.concat(chunks).toString("utf8").trim();
+      if (!rawText) return;
+      const parsed = JSON.parse(rawText);
+      const event = hookPayloadToLiveEvent(flags["agent"] || "claude-code", parsed);
+      if (!event) return;
+      const port = resolvePort();
+      await fetch(`http://127.0.0.1:${port}/api/live`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(event),
+        signal: AbortSignal.timeout(200),
+      });
+    } catch {
+      // Hook must never block or fail the calling agent (R1). Silent exit 0.
+    }
+    return;
+  }
+
   if (process.env.NARADA_DEBUG === "1") {
-    console.error("Usage: narada hook <session-start|session-end|install> [--project <name>] [--repo <dir>] [--json] [--log-start] [--run-goal]");
+    console.error("Usage: narada hook <session-start|session-end|install|live> [--project <name>] [--repo <dir>] [--agent <name>] [--json] [--log-start] [--run-goal]");
   }
 }
 
 export const command = {
   name: "hook",
-  help: "narada hook <session-start|session-end|install> [--project <name>] [--repo <dir>] [--json] [--log-start] [--run-goal]",
+  help: "narada hook <session-start|session-end|install|live> [--project <name>] [--repo <dir>] [--agent <name>] [--json] [--log-start] [--run-goal]",
   async run(args: string[]): Promise<void> {
     await hookMain(args);
   },

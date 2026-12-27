@@ -7,10 +7,11 @@ struct LayerHeader: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            IconButton(systemName: "chevron.left", help: "Back", action: back)
+            IconButton(icon: .caretLeft, help: "Back", action: back)
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
-                .tracking(-0.2)
+                .font(NaradaType.windowTitle)
+                .tracking(NaradaType.windowTitleTracking)
+                .foregroundStyle(NaradaTheme.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
         }
@@ -21,7 +22,6 @@ struct LayerHeader: View {
 }
 
 struct NewProjectSheet: View {
-    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var store: ProjectStore
     @FocusState private var isNameFocused: Bool
 
@@ -30,47 +30,56 @@ struct NewProjectSheet: View {
             LayerHeader(title: "New project") {
                 store.isShowingNewProject = false
             }
-            KolamRule()
+            NaradaHairline(subtle: false)
 
             VStack(alignment: .leading, spacing: 16) {
-                Text("Creates a project in your local Narada store and syncs markdown notes.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                Text("Creates a project in your local Narada store and optionally exports markdown notes.")
+                    .font(NaradaType.meta)
+                    .foregroundStyle(NaradaTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Name")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .font(NaradaType.legend)
+                        .foregroundStyle(NaradaTheme.muted)
                     TextField("Subsume", text: $store.newProjectName)
-                        .textFieldStyle(.roundedBorder)
+                        .font(NaradaType.body)
+                        .foregroundStyle(NaradaTheme.ink)
                         .focused($isNameFocused)
+                        .naradaInputField(focused: isNameFocused, height: 32)
                         .accessibilityLabel("Project Name")
                 }
+
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Goal")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    TextField("What should the next agent ship?", text: $store.newProjectGoal)
-                        .textFieldStyle(.roundedBorder)
+                        .font(NaradaType.legend)
+                        .foregroundStyle(NaradaTheme.muted)
+                    TextField("What should the next AI tool ship?", text: $store.newProjectGoal)
+                        .font(NaradaType.body)
+                        .foregroundStyle(NaradaTheme.ink)
+                        .naradaInputField(height: 32)
                         .accessibilityLabel("Project Goal")
                 }
 
                 if let error = store.lastError {
                     Text(error)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk)
+                        .font(NaradaType.meta)
+                        .foregroundStyle(NaradaTheme.danger)
                 }
 
                 Spacer()
 
                 HStack {
-                    Button("Cancel") { store.isShowingNewProject = false }
-                        .keyboardShortcut(.cancelAction)
+                    ActionButton(title: "Cancel", kind: .secondary) {
+                        store.isShowingNewProject = false
+                    }
+                    .keyboardShortcut(.cancelAction)
+
                     Spacer()
+
                     ActionButton(
                         title: "Create project",
-                        systemName: "plus",
+                        icon: .plus,
                         kind: .primary
                     ) {
                         if store.createProject(name: store.newProjectName, goal: store.newProjectGoal) {
@@ -85,6 +94,9 @@ struct NewProjectSheet: View {
             }
             .padding(20)
         }
+        .background(NaradaTheme.canvas)
+        .foregroundStyle(NaradaTheme.body)
+        .environment(\.naradaHubChrome, true)
         .onAppear {
             isNameFocused = true
         }
@@ -95,41 +107,52 @@ struct NewProjectSheet: View {
 }
 
 struct ArchiveConfirmLayer: View {
-    @Environment(\.colorScheme) private var colorScheme
     let project: ProjectItem
     @ObservedObject var store: ProjectStore
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            LayerHeader(title: "Archive") {
+            LayerHeader(title: "Archive project") {
                 store.pendingArchive = nil
             }
-            KolamRule()
+            NaradaHairline(subtle: false)
+
             VStack(alignment: .leading, spacing: 14) {
                 Text(project.name)
-                    .font(.system(size: 14, weight: .semibold))
-                    .tracking(-0.2)
-                Text("Moves this project to the archive and hides it from the Hub. Events and context remain safe in the local store.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                    .font(NaradaType.sectionLarge)
+                    .foregroundStyle(NaradaTheme.ink)
+                Text("Hides this project from your workspace list. Events and history remain safe in your local SQLite store.")
+                    .font(NaradaType.body)
+                    .foregroundStyle(NaradaTheme.body)
                     .fixedSize(horizontal: false, vertical: true)
+
                 if let error = store.lastError {
                     Text(error)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk)
+                        .font(NaradaType.meta)
+                        .foregroundStyle(NaradaTheme.danger)
                 }
+
                 Spacer()
+
                 HStack {
-                    Button("Cancel") { store.pendingArchive = nil }
-                        .keyboardShortcut(.cancelAction)
+                    ActionButton(title: "Cancel", kind: .secondary) {
+                        store.pendingArchive = nil
+                    }
+                    .keyboardShortcut(.cancelAction)
+
                     Spacer()
-                    Button("Archive Project") { store.archive(project) }
-                        .keyboardShortcut(.defaultAction)
+
+                    ActionButton(title: "Archive project", icon: .archive, kind: .destructive) {
+                        store.archive(project)
+                    }
+                    .keyboardShortcut(.defaultAction)
                 }
-                .font(.system(size: 12, weight: .medium))
             }
             .padding(20)
         }
+        .background(NaradaTheme.canvas)
+        .foregroundStyle(NaradaTheme.body)
+        .environment(\.naradaHubChrome, true)
         .onExitCommand {
             store.pendingArchive = nil
         }
@@ -137,7 +160,6 @@ struct ArchiveConfirmLayer: View {
 }
 
 struct SettingsLayer: View {
-    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var store: ProjectStore
 
     var body: some View {
@@ -145,94 +167,106 @@ struct SettingsLayer: View {
             LayerHeader(title: "Settings") {
                 store.isShowingSettings = false
             }
-            KolamRule()
+            NaradaHairline(subtle: false)
 
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 18) {
                     settingsSection("General") {
-                        Toggle("Open Narada at login", isOn: Binding(
+                        Toggle("Launch Narada at login", isOn: Binding(
                             get: { store.launchesAtLogin },
-                            set: { _ in store.toggleLoginItem() }
+                            set: { _ in
+                                NaradaSound.shared.play(.toggle)
+                                store.toggleLoginItem()
+                            }
                         ))
-                        .toggleStyle(.checkbox)
-                        Toggle("Notify when a project needs attention", isOn: Binding(
+                        .toggleStyle(NaradaSwitchToggleStyle(trailingAligned: true))
+                        .font(NaradaType.body)
+                        .foregroundStyle(NaradaTheme.ink)
+
+                        Toggle("Notify when a project needs review", isOn: Binding(
                             get: { store.notifyOnAttention },
-                            set: { store.setNotifyOnAttention($0) }
+                            set: {
+                                NaradaSound.shared.play(.toggle)
+                                store.setNotifyOnAttention($0)
+                            }
                         ))
-                        .toggleStyle(.checkbox)
+                        .toggleStyle(NaradaSwitchToggleStyle(trailingAligned: true))
+                        .font(NaradaType.body)
+                        .foregroundStyle(NaradaTheme.ink)
+
                         if let error = store.loginItemError {
                             Text(error)
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk)
+                                .font(NaradaType.meta)
+                                .foregroundStyle(NaradaTheme.danger)
                         }
                     }
 
                     settingsSection("Appearance") {
                         HStack(spacing: 8) {
-                            Text("Dark")
-                                .font(.system(size: 11, weight: .semibold))
-                                .tracking(0.2)
-                                .foregroundStyle(NaradaTheme.accentSunset)
+                            Text(store.appearanceMode.label)
+                                .font(NaradaType.legend)
+                                .foregroundStyle(NaradaTheme.accent)
                             Rectangle()
                                 .fill(NaradaTheme.accent)
                                 .frame(width: 20, height: 2)
                         }
-                        Text("Sunset accent on a dark canvas.")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
+                        Text("Switch themes, manage AI tools, and run health checks in App Settings.")
+                            .font(NaradaType.meta)
+                            .foregroundStyle(NaradaTheme.muted)
                     }
 
-                    settingsSection("Project Folder") {
+                    settingsSection("Project folder") {
                         Text(NaradaPaths.projects)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            .font(NaradaType.mono)
+                            .foregroundStyle(NaradaTheme.body)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
-                        HStack(spacing: 12) {
-                            Button(action: store.openExportFolder) {
-                                HStack(spacing: 7) {
-                                    Image(systemName: "folder")
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
-                                    Text("Open project folder")
-                                        .font(.system(size: 12, weight: .medium))
-                                }
+
+                        HStack(spacing: 8) {
+                            ActionButton(title: "Open folder", icon: .folderOpen, kind: .secondary) {
+                                store.openExportFolder()
                             }
-                            .buttonStyle(.plain)
 
                             if NaradaPaths.isObsidianConfigured {
-                                Button(action: store.openVaultInObsidian) {
-                                    HStack(spacing: 6) {
-                                        ObsidianShard()
-                                        Text("Open in Obsidian")
-                                            .font(.system(size: 12, weight: .medium))
-                                    }
+                                ActionButton(title: "Open in Obsidian", kind: .secondary) {
+                                    store.openVaultInObsidian()
                                 }
-                                .buttonStyle(.plain)
                             }
                         }
                     }
 
                     settingsSection("About") {
-                        Text("Narada \(store.appVersion)")
-                            .font(.system(size: 12, weight: .medium))
-                        Text("Local. No telemetry.")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
+                        HStack(spacing: 10) {
+                            KartalAppIcon(size: 28, cornerRadius: NaradaTheme.radiusChrome)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Narada v\(store.appVersion)")
+                                    .font(NaradaType.bodyEmphasis)
+                                    .foregroundStyle(NaradaTheme.ink)
+                                Text("Local-first · zero cloud calls")
+                                    .font(NaradaType.meta)
+                                    .foregroundStyle(NaradaTheme.muted)
+                            }
+                        }
                     }
 
-                    Button("Quit Narada") {
-                        NSApplication.shared.terminate(nil)
+                    HStack(spacing: 8) {
+                        ActionButton(title: "Open full Settings…", icon: .gearSix, kind: .secondary) {
+                            store.isShowingSettings = false
+                            store.openSettings()
+                        }
+                        Spacer()
+                        ActionButton(title: "Quit Narada", icon: .power, kind: .ghost) {
+                            NSApplication.shared.terminate(nil)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
                     .padding(.top, 4)
                 }
-                .font(.system(size: 12))
                 .padding(16)
             }
         }
+        .background(NaradaTheme.canvas)
+        .foregroundStyle(NaradaTheme.body)
+        .environment(\.naradaHubChrome, true)
         .onExitCommand {
             store.isShowingSettings = false
         }
@@ -240,11 +274,18 @@ struct SettingsLayer: View {
 
     private func settingsSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased())
-                .font(.system(size: 11, weight: .semibold))
-                .tracking(0.4)
-                .foregroundStyle(.secondary)
+            Text(title)
+                .font(NaradaType.legend)
+                .foregroundStyle(NaradaTheme.muted)
             content()
         }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .naradaSquircle(
+            cornerRadius: NaradaTheme.radiusCard,
+            fill: NaradaTheme.canvasCard,
+            strokeColor: NaradaTheme.adaptiveHairline,
+            litTop: true
+        )
     }
 }

@@ -17,8 +17,11 @@ else
   exit 1
 fi
 
-# Prefer a 1024 PNG drop-in if present (Downloads or Resources).
+# Prefer a 1024/512 PNG drop-in if present (Resources).
 for candidate in \
+  "$ROOT/menubar/Resources/NaradaKartalIconDark.png" \
+  "$ROOT/menubar/Resources/NaradaKartalIconDark-512.png" \
+  "$ROOT/menubar/Resources/NaradaKartalIcon.png" \
   "$ROOT/menubar/Resources/AppIcon.png" \
   "$ROOT/menubar/Resources/Narada-app-icon.png"
 do

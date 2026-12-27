@@ -11,110 +11,140 @@ struct HubDetail: View {
             if hubStore.isShowingSettings {
                 HubSettingsDetailView(projectStore: projectStore, hubStore: hubStore)
             } else {
-                HubProjectDetailView(projectStore: projectStore, hubStore: hubStore, eventStream: eventStream)
+                switch hubStore.navSection {
+                case .projects:
+                    if projectStore.projects.isEmpty {
+                        EmptyProjectsView(projectStore: projectStore, hubStore: hubStore)
+                    } else {
+                        HubProjectDetailView(projectStore: projectStore, hubStore: hubStore, eventStream: eventStream)
+                    }
+                case .digest:
+                    MorningSummaryView(projectStore: projectStore, hubStore: hubStore)
+                        .frame(maxWidth: NaradaLayout.contentMaxWidth + NaradaLayout.contentHorizontalPadding * 2, alignment: .leading)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .background(NaradaTheme.canvas)
+                case .skills:
+                    SkillsLibraryView(hubStore: hubStore)
+                        .frame(maxWidth: NaradaLayout.contentMaxWidth + NaradaLayout.contentHorizontalPadding * 2, alignment: .leading)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .background(NaradaTheme.canvas)
+                case .logs:
+                    GlobalLogsView(projectStore: projectStore, hubStore: hubStore)
+                        .frame(maxWidth: NaradaLayout.contentMaxWidth + NaradaLayout.contentHorizontalPadding * 2, alignment: .leading)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .background(NaradaTheme.canvas)
+                }
             }
         }
         .animation(Motion.animation(.state), value: hubStore.isShowingSettings)
+        .animation(Motion.animation(.state), value: hubStore.navSection)
+        .animation(Motion.animation(.state), value: projectStore.projects.isEmpty)
     }
 }
 
 struct HubSettingsDetailView: View {
     @ObservedObject var projectStore: ProjectStore
     @ObservedObject var hubStore: HubStore
+    @Namespace private var settingsTabNS
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Header bar: Back to Projects button + Title + Settings Tabs
-            HStack(alignment: .center, spacing: 12) {
+            // Row 1: Breadcrumb back button (< Projects / Settings)
+            HStack(alignment: .center, spacing: 10) {
                 Button {
+                    NaradaSound.shared.play(.select)
                     withAnimation(Motion.animation(.state)) {
                         hubStore.closeSettings()
                     }
                 } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 11, weight: .semibold))
-                        Text("Projects")
-                            .font(NaradaType.body)
+                        NaradaIcon(.caretLeft, size: NaradaIconSize.small)
+                        Text(hubStore.navSection.rawValue)
+                            .font(NaradaType.chrome)
                     }
-                    .foregroundStyle(NaradaTheme.ink)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
-                            .fill(Color.white.opacity(0.06))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
-                            .stroke(NaradaTheme.adaptiveHairline, lineWidth: 1)
+                    .foregroundStyle(NaradaTheme.muted)
+                    .padding(.horizontal, 8)
+                    .frame(height: 26)
+                    .naradaSquircle(
+                        cornerRadius: NaradaTheme.radiusChrome,
+                        fill: NaradaTheme.canvasSoft,
+                        litTop: false
                     )
                 }
                 .buttonStyle(TactileButtonStyle(scale: 0.96))
-                .help("Back to Projects (Esc)")
+                .help("Back to \(hubStore.navSection.rawValue) (Esc)")
                 .keyboardShortcut(.cancelAction)
+
+                Text("/")
+                    .font(NaradaType.body)
+                    .foregroundStyle(NaradaTheme.muted.opacity(0.6))
 
                 Text("Settings")
                     .font(NaradaType.windowTitle)
                     .tracking(NaradaType.windowTitleTracking)
                     .foregroundStyle(NaradaTheme.ink)
+                    .lineLimit(1)
 
-                Spacer(minLength: 8)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, NaradaLayout.contentHorizontalPadding)
+            .frame(height: 40)
+            .background(WindowDragArea())
+            .padding(.bottom, 6)
 
-                // Segmented tab picker
-                HStack(spacing: 4) {
+            // Row 2: Horizontal non-wrapping underline tab strip iterating AppSettingsTab.allCases dynamically
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 22) {
                     ForEach(Array(AppSettingsTab.allCases.enumerated()), id: \.element) { index, tab in
                         HubSettingsTabItem(
                             tab: tab,
                             index: index,
-                            isSelected: hubStore.selectedSettingsTab == tab
+                            isSelected: hubStore.selectedSettingsTab == tab,
+                            namespace: settingsTabNS
                         ) {
-                            withAnimation(Motion.animation(.snappy)) {
+                            NaradaSound.shared.play(.select)
+                            withAnimation(Motion.glide) {
                                 hubStore.selectedSettingsTab = tab
                             }
                         }
                     }
                 }
-                .padding(3)
-                .background(
-                    RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
-                        .fill(NaradaTheme.canvasSoft)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome, style: .continuous)
-                        .stroke(NaradaTheme.hairline, lineWidth: 1)
-                )
+                .padding(.horizontal, NaradaLayout.contentHorizontalPadding)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 12)
 
-            Rectangle()
-                .fill(NaradaTheme.adaptiveHairline)
-                .frame(height: 1)
+            NaradaHairline(subtle: false)
 
-            // Settings Content
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    switch hubStore.selectedSettingsTab {
-                    case .general:
-                        GeneralSettingsSection(projectStore: projectStore)
-                    case .agents:
-                        CodingAgentsSettingsSection(projectStore: projectStore)
-                    case .storage:
-                        StorageSettingsSection(projectStore: projectStore)
-                    case .security:
-                        BridgeSecuritySettingsSection(projectStore: projectStore)
-                    }
+                    settingsSectionContent(for: hubStore.selectedSettingsTab)
                 }
                 .id(hubStore.selectedSettingsTab)
                 .transition(Motion.transition(.state))
                 .animation(Motion.animation(.state), value: hubStore.selectedSettingsTab)
-                .padding(24)
+                .padding(.horizontal, NaradaLayout.contentHorizontalPadding)
+                .padding(.vertical, 24)
+                .frame(maxWidth: NaradaLayout.contentMaxWidth, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(NaradaTheme.canvas)
+    }
+
+    @ViewBuilder
+    private func settingsSectionContent(for tab: AppSettingsTab) -> some View {
+        switch tab.rawValue {
+        case "General":
+            GeneralSettingsSection(projectStore: projectStore)
+        case "AI tools", "AI Tools", "Coding Agents":
+            CodingAgentsSettingsSection(projectStore: projectStore)
+        case "Shortcuts":
+            ShortcutsSettingsSection()
+        case "Local sync & Security", "Bridge & Security":
+            BridgeSecuritySettingsSection(projectStore: projectStore)
+        default:
+            AboutSettingsSection(projectStore: projectStore)
+        }
     }
 }
 
@@ -122,50 +152,46 @@ struct HubSettingsTabItem: View {
     let tab: AppSettingsTab
     let index: Int
     let isSelected: Bool
+    var namespace: Namespace.ID
     let action: () -> Void
 
     @State private var isHovered = false
-    @FocusState private var isFocused: Bool
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: tab.icon)
-                    .font(NaradaType.iconChrome)
-                Text(tab.rawValue)
-                    .font(NaradaType.tab)
-            }
-            .foregroundStyle(isSelected ? NaradaTheme.ink : (isHovered ? NaradaTheme.body : NaradaTheme.muted))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(
-                Group {
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    NaradaIcon(tab.phosphorIcon, size: NaradaIconSize.small)
+                        .foregroundStyle(isSelected ? NaradaTheme.accent : (isHovered ? NaradaTheme.ink : NaradaTheme.muted))
+                    Text(tab.rawValue)
+                        .font(NaradaType.tab)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+                .foregroundStyle(isSelected ? NaradaTheme.ink : (isHovered ? NaradaTheme.body : NaradaTheme.muted))
+                .padding(.horizontal, 2)
+                .padding(.vertical, 9)
+
+                ZStack {
+                    Color.clear.frame(height: 2)
                     if isSelected {
-                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome - 1, style: .continuous)
-                            .fill(NaradaTheme.canvasCard)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome - 1, style: .continuous)
-                                    .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                            )
-                    } else if isHovered {
-                        RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome - 1, style: .continuous)
-                            .fill(Color.white.opacity(0.04))
-                    } else {
-                        Color.clear
+                        Rectangle()
+                            .fill(NaradaTheme.accent)
+                            .frame(height: 2)
+                            .matchedGeometryEffect(id: "hubSettingsUnderline", in: namespace)
                     }
                 }
-            )
-            .contentShape(RoundedRectangle(cornerRadius: NaradaTheme.radiusChrome - 1, style: .continuous))
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .focusable()
-        .focused($isFocused)
+        .fixedSize()
         .focusEffectDisabled()
         .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
         .help("\(tab.rawValue) (⌘\(index + 1))")
         .onHover { isHovered = $0 }
-        .animation(Motion.animation(.micro), value: isHovered)
-        .animation(Motion.animation(.state), value: isSelected)
+        .animation(Motion.hover, value: isHovered)
+        .animation(Motion.glide, value: isSelected)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
@@ -181,13 +207,18 @@ struct HubProjectDetailView: View {
         return projectStore.projects.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
     }
 
+    private var currentMeta: NaradaProjectMeta? {
+        guard let name = hubStore.selectedProject else { return nil }
+        return hubStore.metaStore.load(project: name)
+    }
+
     private var projectionIssue: IssueDTO? {
         hubStore.issues.first(where: { $0.status == "open" && ($0.title.contains("Projection") || $0.title.contains("cannot write iCloud")) })
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Header: Project title cleanly truncated if long, layoutPriority(1) on ConnectionPill
+            // Minimal Stitch top header: project title / product type + quiet options menu
             HStack(alignment: .center, spacing: 10) {
                 Text(hubStore.selectedProject ?? "No project selected")
                     .font(NaradaType.windowTitle)
@@ -196,13 +227,29 @@ struct HubProjectDetailView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
 
+                if let meta = currentMeta, meta.productType != .other {
+                    Text("/")
+                        .font(NaradaType.body)
+                        .foregroundStyle(NaradaTheme.muted.opacity(0.6))
+                    Text(meta.productType.rawValue)
+                        .font(NaradaType.chrome)
+                        .foregroundStyle(NaradaTheme.body)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 12)
+
                 if let project = currentProject {
                     Menu {
                         Button("Copy Context") {
                             projectStore.copyContext(for: project)
+                            NaradaSound.shared.play(.copy)
+                            hubStore.showToast("Copied context for \(project.name)", tone: .success)
                         }
                         Button("Copy Handoff") {
                             projectStore.copyHandoff(for: project)
+                            NaradaSound.shared.play(.copy)
+                            hubStore.showToast("Copied handoff for \(project.name)", tone: .success)
                         }
                         Button("Reveal in Finder") {
                             projectStore.openProjectFolder(project)
@@ -217,33 +264,23 @@ struct HubProjectDetailView: View {
                             isShowingArchiveAlert = true
                         }
                     } label: {
-                        Image(systemName: "ellipsis")
-                            .font(NaradaType.iconChrome)
+                        Image(nsImage: PhosphorCache.nsImage(.dotsThree, size: NaradaIconSize.regular))
+                            .renderingMode(.template)
                             .foregroundStyle(NaradaTheme.muted)
                             .frame(width: 28, height: 28)
                             .contentShape(Rectangle())
                     }
                     .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("Project options")
-                    .accessibilityLabel("Project options")
+                    .help("Project actions")
+                    .accessibilityLabel("Project actions")
                 }
-
-                Spacer(minLength: 8)
-
-                TimelineView(.periodic(from: .now, by: 1.0)) { timeline in
-                    ConnectionPill(status: eventStream.status(at: timeline.date)) {
-                        Task {
-                            await projectStore.startBridge()
-                            await hubStore.refreshAll()
-                        }
-                    }
-                }
-                .layoutPriority(1)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
-            .padding(.bottom, 6)
+            .padding(.horizontal, NaradaLayout.contentHorizontalPadding)
+            .frame(height: 40)
+            .background(WindowDragArea())
+            .padding(.bottom, 8)
             .alert("Archive '\(hubStore.selectedProject ?? "")'?", isPresented: $isShowingArchiveAlert) {
                 Button("Archive Project", role: .destructive) {
                     if let project = currentProject {
@@ -256,15 +293,59 @@ struct HubProjectDetailView: View {
                 Text("Archiving removes this project from your active sidebar. Its events and handoff history remain intact in the local store.")
             }
 
-            // Projection issue banner (e.g. iCloud sync issue)
-            if let projectionIssue = projectionIssue {
-                HStack(alignment: .center, spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(NaradaType.iconChrome)
-                        .foregroundStyle(NaradaTheme.accentSunset)
+            // Quiet bridge retry banner shown ONLY when the bridge is down or errored
+            TimelineView(.periodic(from: .now, by: 2.0)) { timeline in
+                let status = eventStream.status(at: timeline.date)
+                let iconName: NaradaIconName = {
+                    if case .reconnecting = status { return .arrowsClockwise }
+                    return .wifiSlash
+                }()
+                if case .live = status {
+                    EmptyView()
+                } else {
+                    HStack(alignment: .center, spacing: 10) {
+                        NaradaIcon(iconName, size: NaradaIconSize.compact)
+                            .foregroundStyle(status.color)
+
+                        Text(status.label)
+                            .font(NaradaType.meta)
+                            .foregroundStyle(NaradaTheme.body)
+
+                        Spacer(minLength: 8)
+
+                        if case .down = status {
+                            Button("Start bridge") {
+                                NaradaSound.shared.play(.dispatch)
+                                Task {
+                                    await projectStore.startBridge()
+                                    await hubStore.refreshAll()
+                                }
+                            }
+                            .buttonStyle(NaradaActionStyle(kind: .secondary))
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .naradaSquircle(
+                        cornerRadius: NaradaTheme.radiusMd,
+                        fill: NaradaTheme.canvasCard,
+                        strokeColor: NaradaTheme.adaptiveHairlineStrong,
+                        litTop: false
+                    )
+                    .padding(.horizontal, NaradaLayout.contentHorizontalPadding)
+                    .padding(.bottom, 10)
+                    .frame(maxWidth: NaradaLayout.contentMaxWidth + NaradaLayout.contentHorizontalPadding * 2, alignment: .leading)
+                }
+            }
+
+            // Projection issue banner (calm continuous squircle)
+            if let projectionIssue {
+                HStack(alignment: .center, spacing: 10) {
+                    NaradaIcon(.warning, size: NaradaIconSize.compact)
+                        .foregroundStyle(NaradaTheme.warning)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(projectionIssue.title)
-                            .font(NaradaType.section)
+                            .font(NaradaType.chrome)
                             .foregroundStyle(NaradaTheme.ink)
                             .lineLimit(1)
                         if let ev = projectionIssue.evidence, !ev.isEmpty {
@@ -274,35 +355,31 @@ struct HubProjectDetailView: View {
                                 .lineLimit(1)
                         }
                     }
-                    Spacer(minLength: 4)
+                    Spacer(minLength: 8)
                     Button("View Issues") {
-                        withAnimation(Motion.animation(.state)) {
-                            hubStore.selectedTab = .attention
-                        }
+                        hubStore.selectWorkspaceTab(.attention)
                     }
                     .buttonStyle(NaradaActionStyle(kind: .secondary))
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
-                        .fill(NaradaTheme.accentSunset.opacity(0.12))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .naradaSquircle(
+                    cornerRadius: NaradaTheme.radiusMd,
+                    fill: NaradaTheme.warning.opacity(0.09),
+                    strokeColor: NaradaTheme.warning.opacity(0.28),
+                    litTop: false
                 )
-                .overlay(
-                    RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
-                        .stroke(NaradaTheme.accentSunset.opacity(0.35), lineWidth: 1)
-                )
-                .padding(.horizontal, 16)
-                .padding(.bottom, 6)
+                .padding(.horizontal, NaradaLayout.contentHorizontalPadding)
+                .padding(.bottom, 10)
+                .frame(maxWidth: NaradaLayout.contentMaxWidth + NaradaLayout.contentHorizontalPadding * 2, alignment: .leading)
                 .transition(.opacity.combined(with: .move(edge: .top)))
                 .animation(Motion.animation(.state), value: projectionIssue.id)
             }
 
-            // Inline error banner: Never wipe the entire workspace with "Bridge Down" for a localized error
+            // Inline error banner: never unmounts the workspace
             if let error = hubStore.lastError {
-                HStack(alignment: .center, spacing: 8) {
-                    Image(systemName: "exclamationmark.circle.fill")
-                        .font(NaradaType.iconChrome)
+                HStack(alignment: .center, spacing: 10) {
+                    NaradaIcon(.xCircle, size: NaradaIconSize.compact)
                         .foregroundStyle(NaradaTheme.danger)
 
                     Text(error)
@@ -335,59 +412,68 @@ struct HubProjectDetailView: View {
                             hubStore.lastError = nil
                         }
                     } label: {
-                        Image(systemName: "xmark")
-                            .font(NaradaType.iconChrome)
+                        NaradaIcon(.x, size: NaradaIconSize.small)
                             .foregroundStyle(NaradaTheme.muted)
-                            .frame(width: 28, height: 28)
+                            .frame(width: 24, height: 24)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Dismiss error")
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
-                        .fill(NaradaTheme.danger.opacity(0.12))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .naradaSquircle(
+                    cornerRadius: NaradaTheme.radiusMd,
+                    fill: NaradaTheme.danger.opacity(0.10),
+                    strokeColor: NaradaTheme.danger.opacity(0.30),
+                    litTop: false
                 )
-                .overlay(
-                    RoundedRectangle(cornerRadius: NaradaTheme.radiusMd, style: .continuous)
-                        .stroke(NaradaTheme.danger.opacity(0.35), lineWidth: 1)
-                )
-                .padding(.horizontal, 16)
-                .padding(.bottom, 6)
+                .padding(.horizontal, NaradaLayout.contentHorizontalPadding)
+                .padding(.bottom, 10)
+                .frame(maxWidth: NaradaLayout.contentMaxWidth + NaradaLayout.contentHorizontalPadding * 2, alignment: .leading)
                 .transition(.opacity.combined(with: .move(edge: .top)))
                 .animation(Motion.animation(.state), value: hubStore.lastError)
             }
 
-            // Segmented tab switcher between Activity and Attention
-            HubTabBar(selectedTab: $hubStore.selectedTab, hubStore: hubStore)
+            HubWorkspaceTabBar(hubStore: hubStore)
 
-            Rectangle()
-                .fill(NaradaTheme.adaptiveHairline)
-                .frame(height: 1)
-                .offset(y: -1)
+            NaradaHairline(subtle: false)
 
+            // Main workspace canvas capped at 980pt + outer horizontal padding (28pt each side)
             Group {
                 if hubStore.isLoading && hubStore.tasks.isEmpty && hubStore.events.isEmpty {
                     StateView(state: .loadingSkeleton)
+                        .padding(.horizontal, NaradaLayout.contentHorizontalPadding)
+                        .padding(.vertical, 16)
                 } else {
-                    switch hubStore.selectedTab {
-                    case .activity:
-                        ActivityTab(hubStore: hubStore, projectStore: projectStore)
+                    switch hubStore.selectedWorkspaceTab {
+                    case .live:
+                        LiveHudView(hubStore: hubStore, projectStore: projectStore)
                     case .attention:
-                        AttentionTab(hubStore: hubStore)
-                    case .overview:
-                        OwnerOverviewTab(hubStore: hubStore)
+                        AttentionTab(hubStore: hubStore, scrollable: true)
+                    case .activity:
+                        ActivityTab(hubStore: hubStore, projectStore: projectStore, eventStream: eventStream, scrollable: true)
+                    case .story:
+                        ProjectStoryView(hubStore: hubStore, projectStore: projectStore)
+                    case .recipes:
+                        ProjectRecipesView(hubStore: hubStore, projectStore: projectStore)
+                    case .memory:
+                        ProjectMemoryView(hubStore: hubStore, projectStore: projectStore)
+                    case .usage:
+                        ProjectUsageView(hubStore: hubStore, projectStore: projectStore)
                     case .capacity:
                         CapacityTabView(hubStore: hubStore)
+                    case .settings:
+                        ProjectSettingsTabView(hubStore: hubStore, projectStore: projectStore)
                     }
                 }
             }
+            .frame(maxWidth: NaradaLayout.contentMaxWidth + NaradaLayout.contentHorizontalPadding * 2, alignment: .leading)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .animation(Motion.animation(.state), value: hubStore.selectedTab)
+            .animation(Motion.animation(.state), value: hubStore.selectedWorkspaceTab)
             .transition(Motion.transition(.state))
         }
+        .background(NaradaTheme.canvas)
         .animation(Motion.animation(.state), value: projectionIssue != nil)
         .task(id: hubStore.selectedProject) {
             await hubStore.refreshAll()
@@ -404,26 +490,24 @@ struct ConnectionPill: View {
         if NaradaTheme.isDifferentiateWithoutColor {
             switch status {
             case .live:
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 8, weight: .bold))
+                NaradaIcon(.checkCircle, size: 11, bold: true)
                     .foregroundStyle(status.color)
                     .accessibilityHidden(true)
             case .reconnecting:
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 8, weight: .bold))
+                NaradaIcon(.arrowsClockwise, size: 11, bold: true)
                     .foregroundStyle(status.color)
                     .accessibilityHidden(true)
             case .down:
-                Image(systemName: "bolt.slash.fill")
-                    .font(.system(size: 8, weight: .bold))
+                NaradaIcon(.wifiSlash, size: 11, bold: true)
                     .foregroundStyle(status.color)
                     .accessibilityHidden(true)
             }
         } else {
-            Circle()
-                .fill(status.color)
-                .frame(width: 6, height: 6)
-                .accessibilityHidden(true)
+            BreathingStatusDot(color: status.color, isLive: {
+                if case .live = status { return true }
+                return false
+            }())
+            .accessibilityHidden(true)
         }
     }
 
@@ -433,12 +517,16 @@ struct ConnectionPill: View {
             Text(status.label)
                 .font(NaradaType.meta)
                 .foregroundStyle(NaradaTheme.muted)
+                .monospacedDigit()
 
             if case .down = status, let onStart = onStartBridge {
                 Button("Start bridge") {
+                    NaradaSound.shared.play(.dispatch)
                     onStart()
                 }
                 .font(NaradaType.chrome)
+                .padding(.horizontal, 10)
+                .frame(height: 24)
                 .buttonStyle(NaradaActionStyle(kind: .primary))
             }
         }

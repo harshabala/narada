@@ -88,7 +88,7 @@ struct AgentsTab: View {
                             )
                             if let lastSeen = agent.lastSeen, !lastSeen.isEmpty {
                                 Text("Last seen \(relativeStamp(lastSeen))")
-                                    .font(.system(size: 10))
+                                    .font(NaradaType.meta)
                                     .foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 0)
@@ -150,7 +150,7 @@ struct AuditTab: View {
                             .foregroundStyle(.secondary)
                     } else {
                         Toggle("Failures only", isOn: $failuresOnly)
-                            .toggleStyle(.checkbox)
+                            .toggleStyle(NaradaSwitchToggleStyle())
                             .font(.system(size: 11))
                             .disabled(failureCount == 0)
                     }
@@ -200,17 +200,17 @@ struct AuditRow: View {
                         .font(.system(size: 12, weight: .medium, design: .monospaced))
                     if let code = entry.errorCode {
                         Text(code)
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(colorScheme == .dark ? NaradaTheme.blockedInkDark : NaradaTheme.blockedInk)
                     }
                 }
                 Text([entry.actor, entry.transport, "\(entry.durationMs) ms"].compactMap { $0 }.joined(separator: " · "))
-                    .font(.system(size: 10))
+                    .font(NaradaType.meta)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
             Text(relativeStamp(entry.ts))
-                .font(.system(size: 10).monospacedDigit())
+                .font(NaradaType.meta.monospacedDigit())
                 .foregroundStyle(.tertiary)
         }
         .padding(.horizontal, 16)
@@ -246,18 +246,17 @@ struct SettingsTab: View {
                     get: { hubStore.supervisorConfig.autostart ?? false },
                     set: { hubStore.supervisorConfig.autostart = $0 }
                 ))
-                .toggleStyle(.checkbox)
+                .toggleStyle(NaradaSwitchToggleStyle(trailingAligned: true))
                 Text("Automatically initiates supervisor cycles when Narada bridge is running.")
-                    .font(.system(size: 10))
+                    .font(NaradaType.meta)
                     .foregroundStyle(.secondary)
             }
 
             // Executor Picker
             VStack(alignment: .leading, spacing: 6) {
-                Text("EXECUTION AGENT")
-                    .font(.system(size: 10, weight: .bold))
-                    .tracking(0.6)
-                    .foregroundStyle(.secondary)
+                Text("Execution agent")
+                    .font(NaradaType.legend)
+                    .foregroundStyle(NaradaTheme.muted)
 
                 Picker("Executor", selection: Binding(
                     get: { hubStore.supervisorConfig.executor ?? "codex" },
@@ -273,26 +272,26 @@ struct SettingsTab: View {
 
             // Limits & Timeouts
             VStack(alignment: .leading, spacing: 12) {
-                Text("LIMITS & TIMEOUTS")
-                    .font(.system(size: 10, weight: .bold))
-                    .tracking(0.6)
-                    .foregroundStyle(.secondary)
+                Text("Limits & timeouts")
+                    .font(NaradaType.legend)
+                    .foregroundStyle(NaradaTheme.muted)
 
                 // Max Cycles
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Max Cycles")
-                            .font(.system(size: 12, weight: .medium))
+                        Text("Max cycles")
+                            .font(NaradaType.bodyEmphasis)
                         Text("Max supervisor turns before pausing")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
+                            .font(NaradaType.meta)
+                            .foregroundStyle(NaradaTheme.muted)
                     }
                     Spacer()
                     TextField("Cycles", value: Binding(
                         get: { hubStore.supervisorConfig.max_cycles ?? 20 },
                         set: { hubStore.supervisorConfig.max_cycles = $0 }
                     ), format: .number)
-                    .textFieldStyle(.roundedBorder)
+                    .font(NaradaType.mono)
+                    .naradaInputField(height: 28)
                     .frame(width: 80)
                     Stepper("", value: Binding(
                         get: { hubStore.supervisorConfig.max_cycles ?? 20 },
@@ -304,18 +303,19 @@ struct SettingsTab: View {
                 // Max Minutes
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Max Minutes")
-                            .font(.system(size: 12, weight: .medium))
+                        Text("Max minutes")
+                            .font(NaradaType.bodyEmphasis)
                         Text("Time budget across supervisor session")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
+                            .font(NaradaType.meta)
+                            .foregroundStyle(NaradaTheme.muted)
                     }
                     Spacer()
                     TextField("Minutes", value: Binding(
                         get: { hubStore.supervisorConfig.max_minutes ?? 240 },
                         set: { hubStore.supervisorConfig.max_minutes = $0 }
                     ), format: .number)
-                    .textFieldStyle(.roundedBorder)
+                    .font(NaradaType.mono)
+                    .naradaInputField(height: 28)
                     .frame(width: 80)
                     Stepper("", value: Binding(
                         get: { hubStore.supervisorConfig.max_minutes ?? 240 },
@@ -328,17 +328,18 @@ struct SettingsTab: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Claim TTL (seconds)")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(NaradaType.bodyEmphasis)
                         Text("Task lease duration before timeout")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
+                            .font(NaradaType.meta)
+                            .foregroundStyle(NaradaTheme.muted)
                     }
                     Spacer()
                     TextField("Seconds", value: Binding(
                         get: { hubStore.supervisorConfig.claim_ttl_s ?? 900 },
                         set: { hubStore.supervisorConfig.claim_ttl_s = $0 }
                     ), format: .number)
-                    .textFieldStyle(.roundedBorder)
+                    .font(NaradaType.mono)
+                    .naradaInputField(height: 28)
                     .frame(width: 80)
                     Stepper("", value: Binding(
                         get: { hubStore.supervisorConfig.claim_ttl_s ?? 900 },

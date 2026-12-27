@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Narada Live Relay",
+  "version": "0.1.0",
+  "description": "Optional local-only relay sending web:claude and web:chatgpt session status to Narada on 127.0.0.1:4040.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "http://127.0.0.1:4040/*",
+    "https://claude.ai/*",
+    "https://chatgpt.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://claude.ai/*"],
+      "js": ["content-relay.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://chatgpt.com/*"],
+      "js": ["content-relay.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Narada Live Relay",
+    "default_popup": "popup.html"
+  }
+}
