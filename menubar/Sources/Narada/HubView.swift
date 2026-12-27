@@ -4,6 +4,8 @@ import SwiftUI
 struct HubView: View {
     @ObservedObject var store: ProjectStore
     @AppStorage("narada.hideLiveText") private var hideLiveText: Bool = false
+    /// Offscreen screenshots (StateRenderer) cannot draw a ScrollView.
+    var scrollable: Bool = true
 
     private var sortedVisibleProjects: [ProjectItem] {
         let base = store.visibleProjects

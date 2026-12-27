@@ -322,6 +322,8 @@ struct SettingsRootView: View {
     @ObservedObject var projectStore: ProjectStore
     @ObservedObject var tabState: SettingsTabState
     var onClose: (() -> Void)? = nil
+    /// Offscreen screenshots (StateRenderer) cannot draw a ScrollView.
+    var scrollable: Bool = true
     @Namespace private var settingsTabNS
 
     private var versionLabel: String {

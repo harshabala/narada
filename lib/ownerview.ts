@@ -5,7 +5,7 @@ import { getBrief } from "./brief.ts";
 import type { BaselineRow } from "./tokens.ts";
 import type { Store } from "./store.ts";
 
-export interface OwnerView {
+interface OwnerView {
   project: string;
   tokens: { ready: boolean; rows: { agent: string; sessions: number; withEdit: number; fresh: number | null; total: number | null; exact: boolean }[] };
   brief: { tokens: number; budget: number } | null;

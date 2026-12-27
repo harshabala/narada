@@ -12,7 +12,7 @@ export interface CapacityView {
   plan?: string;
 }
 
-export type CapacityRow = CapacityView;
+type CapacityRow = CapacityView;
 
 const AGENTS = ["claude-code", "grok", "antigravity"] as const;
 const STALE_MS = 30 * 60 * 1000;
@@ -28,9 +28,17 @@ export function capacityRequest(store: Store, raw: string, now = Date.now()): { 
   return { status: 200, body: { ok: true } };
 }
 
-export function claudeStatuslineDetail(settingsText: string | null, scriptPath: string): { ok: boolean; detail: string } {
+export function claudeStatuslineDetail(
+  settingsText: string | null,
+  scriptPath: string,
+  claudeHomeExists = true,
+): { ok: boolean; detail: string } {
   if (settingsText?.includes("narada-statusline")) {
     return { ok: true, detail: "statusLine command includes narada-statusline" };
+  }
+  // The status line is a Claude Code setting: with no ~/.claude there is nothing to paste it into.
+  if (settingsText === null && !claudeHomeExists) {
+    return { ok: true, detail: "Claude Code is not set up here (no ~/.claude); nothing to configure" };
   }
   return {
     ok: false,

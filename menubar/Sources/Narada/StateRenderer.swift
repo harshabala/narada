@@ -634,9 +634,10 @@ struct RenderableActivityTab: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
+            ScrollContainer(scrollable: false) {
                 VStack(alignment: .leading, spacing: 12) {
                     GoalTab(hubStore: hubStore, event: hubStore.lastGoalCheck)
+                        .fixedSize(horizontal: false, vertical: true)
                     RenderableClaimsTab(hubStore: hubStore)
                     RenderableTimelineTab(
                         events: hubStore.events,
@@ -1003,131 +1004,81 @@ public enum StateRenderer {
         typealias ViewFactory = () -> AnyView
         
         let fullWindowItems: [(String, ViewFactory, CGSize)] = [
-            // Hub Tabs (Populated)
-            ("01-hub-timeline-populated", {
-                let hub = makeMockHubStore(client: client, project: "narada", tab: .timeline)
+            // Hub tabs. One state per HubTab case: legacy aliases (.claims, .goal, .audit…) resolve to
+            // these same tabs and would render byte-identical images.
+            ("01-hub-activity-populated", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .activity)
                 hub.highlightedEventId = 201
                 return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
             }, CGSize(width: 920, height: 600)),
-            
-            ("02-hub-timeline-empty", {
-                let hub = makeMockHubStore(client: client, project: "narada", tab: .timeline, empty: true)
-                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
-            }, CGSize(width: 920, height: 600)),
-            
-            ("03-hub-claims-tab-populated", {
-                let hub = makeMockHubStore(client: client, project: "narada", tab: .claims)
-                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
-            }, CGSize(width: 920, height: 600)),
-            
-            ("04-hub-claims-tab-empty", {
-                let hub = makeMockHubStore(client: client, project: "narada", tab: .claims, empty: true)
-                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
-            }, CGSize(width: 920, height: 600)),
-            
-            ("05-hub-issues-tab-populated", {
-                let hub = makeMockHubStore(client: client, project: "narada", tab: .issues)
-                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
-            }, CGSize(width: 920, height: 600)),
-            
-            ("06-hub-issues-tab-empty", {
-                let hub = makeMockHubStore(client: client, project: "narada", tab: .issues, empty: true)
-                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
-            }, CGSize(width: 920, height: 600)),
-            
-            ("07-hub-approvals-tab-populated", {
-                let hub = makeMockHubStore(client: client, project: "narada", tab: .approvals)
-                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
-            }, CGSize(width: 920, height: 600)),
-            
-            ("08-hub-approvals-tab-empty", {
-                let hub = makeMockHubStore(client: client, project: "narada", tab: .approvals, empty: true)
-                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
-            }, CGSize(width: 920, height: 600)),
-            
-            ("09-hub-agents-tab", {
-                let hub = makeMockHubStore(client: client, project: "narada", tab: .agents)
-                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
-            }, CGSize(width: 920, height: 600)),
-            
-            ("10-hub-goal-tab-populated", {
-                let hub = makeMockHubStore(client: client, project: "narada", tab: .goal)
-                return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
-            }, CGSize(width: 920, height: 600)),
-            
-            ("11-hub-goal-tab-empty", {
-                let hub = makeMockHubStore(client: client, project: "narada", tab: .goal, empty: true)
+
+            ("02-hub-activity-empty", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .activity, empty: true)
                 return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
             }, CGSize(width: 920, height: 600)),
 
-            ("11a-hub-audit-tab-populated", {
-                let hub = makeMockHubStore(client: client, project: "narada", tab: .audit)
+            ("03-hub-attention-populated", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .attention)
                 return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
             }, CGSize(width: 920, height: 600)),
 
-            ("11b-hub-audit-tab-empty", {
-                let hub = makeMockHubStore(client: client, project: "narada", tab: .audit, empty: true)
+            ("04-hub-attention-empty", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .attention, empty: true)
                 return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
             }, CGSize(width: 920, height: 600)),
 
-            ("11c-hub-settings-tab", {
-                let hub = makeMockHubStore(client: client, project: "narada", tab: .settings)
+            ("05-hub-capacity", {
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .capacity)
                 return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
             }, CGSize(width: 920, height: 600)),
-            
+
             // Connection States
             ("12-hub-connection-live", {
-                let hub = makeMockHubStore(client: client, project: "agent-bus", tab: .timeline)
+                let hub = makeMockHubStore(client: client, project: "agent-bus", tab: .activity)
                 hub.highlightedEventId = nil
                 return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: liveStream))
             }, CGSize(width: 920, height: 600)),
             
             ("13-hub-connection-reconnecting", {
-                let hub = makeMockHubStore(client: client, project: "narada", tab: .timeline)
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .activity)
                 hub.highlightedEventId = nil
                 return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: reconnectingStream))
             }, CGSize(width: 920, height: 600)),
             
             ("14-hub-connection-offline", {
-                let hub = makeMockHubStore(client: client, project: "narada", tab: .timeline)
+                let hub = makeMockHubStore(client: client, project: "narada", tab: .activity)
                 hub.highlightedEventId = nil
                 return AnyView(RenderableHubRootView(projectStore: populatedProjectStore, hubStore: hub, eventStream: offlineStream))
             }, CGSize(width: 920, height: 600)),
             
             // Popover Full
-            ("15-popover-populated", { AnyView(HubView(store: populatedProjectStore)) }, CGSize(width: 440, height: 580)),
-            ("16-popover-empty", { AnyView(HubView(store: emptyProjectStore)) }, CGSize(width: 440, height: 580)),
+            ("15-popover-populated", { AnyView(HubView(store: populatedProjectStore, scrollable: false)) }, CGSize(width: 440, height: 580)),
+            ("16-popover-empty", { AnyView(HubView(store: emptyProjectStore, scrollable: false)) }, CGSize(width: 440, height: 580)),
             
             // Settings Tabs
             ("17-settings-general", { AnyView(SettingsRootView(projectStore: populatedProjectStore, tabState: {
                 let s = SettingsTabState()
                 s.current = .general
                 return s
-            }())) }, CGSize(width: 620, height: 500)),
+            }(), scrollable: false)) }, CGSize(width: 620, height: 500)),
             
             ("18-settings-storage", { AnyView(SettingsRootView(projectStore: populatedProjectStore, tabState: {
                 let s = SettingsTabState()
                 s.current = .storage
                 return s
-            }())) }, CGSize(width: 620, height: 500)),
-            
-            ("19-settings-integrations", { AnyView(SettingsRootView(projectStore: populatedProjectStore, tabState: {
-                let s = SettingsTabState()
-                s.current = .integrations
-                return s
-            }())) }, CGSize(width: 620, height: 500)),
+            }(), scrollable: false)) }, CGSize(width: 620, height: 500)),
             
             ("20-settings-agents", { AnyView(SettingsRootView(projectStore: populatedProjectStore, tabState: {
                 let s = SettingsTabState()
                 s.current = .agents
                 return s
-            }())) }, CGSize(width: 620, height: 500)),
+            }(), scrollable: false)) }, CGSize(width: 620, height: 500)),
             
             ("21-settings-security", { AnyView(SettingsRootView(projectStore: populatedProjectStore, tabState: {
                 let s = SettingsTabState()
                 s.current = .security
                 return s
-            }())) }, CGSize(width: 620, height: 500)),
+            }(), scrollable: false)) }, CGSize(width: 620, height: 500)),
             
             ("23-hub-overview-loaded", {
                 let hub = makeMockHubStore(client: client, project: "narada", tab: .overview)
@@ -1164,7 +1115,7 @@ public enum StateRenderer {
             }, CGSize(width: 700, height: 200)),
 
             // First-run checklist full view
-            ("22-first-run-checklist", { AnyView(HubView(store: emptyProjectStore)) }, CGSize(width: 920, height: 600))
+            ("22-first-run-checklist", { AnyView(HubView(store: emptyProjectStore, scrollable: false)) }, CGSize(width: 920, height: 600))
         ]
         
         for (name, factory, size) in fullWindowItems {

@@ -16,7 +16,7 @@ export type AssignmentState = (typeof ASSIGNMENT_STATES)[number];
 /** Token budget for the delivered instruction block at session start. */
 export const INSTRUCTIONS_BUDGET_TOKENS = 700;
 
-export interface AssignmentSpec {
+interface AssignmentSpec {
   goal: string;
   scope: string;
   steps: string[];
@@ -37,7 +37,7 @@ export interface Assignment {
   supersededBy: string | null;
 }
 
-export interface RosterEntry {
+interface RosterEntry {
   name: string;
   launch: string;
   tier: Tier;
@@ -49,7 +49,7 @@ const now = (store: Store) => new Date(store.clock()).toISOString();
 const clean = (s: string, max: number): string => s.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
 /** Same agent, whatever spelling: "claude", "Claude Code" and "claude-code" share a key. */
-export function agentKey(name: string): string {
+function agentKey(name: string): string {
   const id = matchAgentFromActor(name);
   return id ?? canonicalizeAgent(name).toLowerCase();
 }
@@ -106,7 +106,7 @@ const toAssignment = (r: any): Assignment => ({
   supersededBy: r.superseded_by,
 });
 
-export function normalizeSpec(i: Partial<AssignmentSpec>): AssignmentSpec {
+function normalizeSpec(i: Partial<AssignmentSpec>): AssignmentSpec {
   const goal = clean(i.goal ?? "", 500);
   if (!goal) throw new Error("goal cannot be empty");
   const list = (a: string[] | undefined, n: number, max: number) => (a ?? []).slice(0, n).map((x) => clean(x, max)).filter(Boolean);
@@ -142,7 +142,7 @@ export function postAssignment(store: Store, opts: { project: string; from: stri
   return getAssignment(store, opts.project, id)!;
 }
 
-export function getAssignment(store: Store, project: string, id: string): Assignment | null {
+function getAssignment(store: Store, project: string, id: string): Assignment | null {
   const r = store.db.query("SELECT * FROM assignments WHERE id = ? AND project = ?").get(id, store.canonicalProject(project));
   return r ? toAssignment(r) : null;
 }

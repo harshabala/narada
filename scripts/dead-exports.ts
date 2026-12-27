@@ -114,6 +114,7 @@ const ALLOWED_TEST_OR_INTERNAL_EXPORTS = new Set([
   "inspectAgentRegistration",
   "readLastMcpCalls",
   "isAgentAuthenticated",
+  "defaultWhich", // exported for its launchd bare-PATH regression test
   "checkAuth",
   "extractJsonFromOutput",
   "AuthStatus",
@@ -274,6 +275,51 @@ const ALLOWED_TEST_OR_INTERNAL_EXPORTS = new Set([
   "AvSession",
   "agentsviewStatus",
   "agentsviewSessions",
+
+  // lib/otel.ts (local OTLP receiver types/constants/helpers exported for unit tests)
+  "DEFAULT_OTEL_PORT",
+  "OTEL_MAX_BODY_BYTES",
+  "OTEL_RETENTION_DAYS",
+  "ALLOWED_OTEL_EVENTS",
+  "ModelCallRow",
+  "ingestOtlpLogs",
+  "ingestOtlpTraces",
+  "pruneOldModelCalls",
+  "isLoopbackHost",
+  "handleOtlpRequest",
+  "OtelServerState",
+
+  // lib/live.ts (in-memory live event hub types/constants/helpers exported for unit tests)
+  "LIVE_MAX_EVENTS_PER_SESSION",
+  "LIVE_SESSION_TTL_MS",
+  "LIVE_TARGET_MAX_CHARS",
+  "LIVE_TEXT_MAX_CHARS",
+  "LIVE_AGENTS",
+  "LiveAgent",
+  "LIVE_KINDS",
+  "LiveKind",
+  "LivePlanState",
+  "LivePlanItem",
+  "LivePlan",
+  "LiveEvent",
+  "LiveSessionSnapshot",
+  "normalizeLiveEvent",
+  "LiveEventHub",
+
+  // lib/recipe-runs.ts (recipe_runs types/helpers exported for unit tests)
+  "RecipeMatch",
+  "RecipeOutcome",
+  "RecipeRunRow",
+  "RecipeStats",
+  "getRecipeRun",
+  "updateRecipeRun",
+
+  // lib/cache-summary.ts (cache summary types/helpers exported for unit tests)
+  "DailyActivityBucket",
+  "AgentCacheRow",
+  "CacheSummary",
+  "RecipeSummary",
+  "buildCacheSummary",
 ]);
 
 // 1. Collect all non-test TypeScript source files (potential consumers)

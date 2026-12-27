@@ -49,3 +49,20 @@ menubar-app/ObsidianPM.app
 .narada/
 .brand-preview/
 
+.worktrees/
+.worktrees*/
+.aistudio/
+.superpowers/
+
+# public-readiness baseline
+.env.*
+!.env.example
+build/
+*.log
+.vscode/
+*.pem
+*.key
+*.p12
+*.db
+*.db-wal
+*.db-shm

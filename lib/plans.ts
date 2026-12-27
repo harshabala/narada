@@ -43,13 +43,14 @@ export function refreshEstimates(
       continue;
     }
     const windowMs = spec.windowHours * 60 * 60 * 1000;
-    const inWindow = sessions.filter((session) => {
-      if (session.agent !== agent || !session.startedAt) return false;
+    // Sessions without a start time cannot be placed in the window, so they are left out.
+    const inWindow = sessions.flatMap((session) => {
+      if (session.agent !== agent || session.startedAt === null) return [];
       const started = Date.parse(session.startedAt);
-      return Number.isFinite(started) && now - started <= windowMs;
+      return now - started <= windowMs ? [{ started, total: session.usage?.total ?? 0 }] : [];
     });
-    const total = inWindow.reduce((sum, session) => sum + (session.usage?.total ?? 0), 0);
-    const oldest = inWindow.reduce((min, session) => Math.min(min, Date.parse(session.startedAt!)), now);
+    const total = inWindow.reduce((sum, session) => sum + session.total, 0);
+    const oldest = inWindow.reduce((min, session) => Math.min(min, session.started), now);
     const used = Math.min(100, (total / spec.allowanceTokens) * 100);
     store.db.query(`
       INSERT INTO capacity (agent, window, used_pct, resets_at, source, detail, updated_ts)
@@ -74,14 +75,13 @@ function parsePlans(text: string): Record<string, PlanSpec> {
     if (!current || !line || line.startsWith("#")) continue;
     const match = line.match(/^([A-Za-z0-9_]+)\s*=\s*(.+)$/);
     const spec = plans[current];
-    if (!match?.[1] || !match?.[2] || !spec) throw new Error("malformed");
-    const key = match[1];
+    if (!match?.[2] || !spec) throw new Error("malformed");
     const value = match[2].trim().replace(/^"|"$/g, "");
-    if (key === "plan") spec.plan = value;
-    if (key === "windowHours") spec.windowHours = Number(value);
-    if (key === "allowanceTokens") spec.allowanceTokens = Number(value);
-    if (key === "capability" && (value === "heavy" || value === "standard" || value === "light")) spec.capability = value;
-    if (key === "strengths") spec.strengths = value.replace(/^\[|\]$/g, "").split(",").map((item) => item.trim().replace(/^"|"/g, "")).filter(Boolean);
+    if (match[1] === "plan") spec.plan = value;
+    if (match[1] === "windowHours") spec.windowHours = Number(value);
+    if (match[1] === "allowanceTokens") spec.allowanceTokens = Number(value);
+    if (match[1] === "capability" && (value === "heavy" || value === "standard" || value === "light")) spec.capability = value;
+    if (match[1] === "strengths") spec.strengths = value.replace(/^\[|\]$/g, "").split(",").map((item) => item.trim().replace(/^"|"/g, "")).filter(Boolean);
   }
   return plans;
 }

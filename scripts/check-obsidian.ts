@@ -87,6 +87,11 @@ const ALLOWLIST = new Set([
   "docs/archive/DESIGN.md",
   "docs/archive/PRODUCT.md",
   "docs/archive/brand.md",
+  "menubar/DESIGN.md",
+  "DESIGN.md",
+  "PRODUCT.md",
+  "brand.md",
+  "design/tokens.json", // mirrors Theme.swift, incl. the NaradaTheme.obsidian integration colour alias
   "menubar/Sources/Narada/AppDelegate.swift",
   "menubar/Sources/Narada/Components.swift",
   "menubar/Sources/Narada/HubDetailView.swift",
@@ -99,6 +104,15 @@ const ALLOWLIST = new Set([
   "menubar/Sources/Narada/SettingsWindow.swift",
   "menubar/Sources/Narada/HubWindow.swift",
   "menubar/Sources/Narada/Theme.swift",
+  "menubar/Sources/Narada/CommandPalette.swift",
+  "menubar/Sources/Narada/GlassSurface.swift",
+  "menubar/Sources/Narada/SkillLibraryStore.swift",
+  "menubar/Sources/Narada/Squircle.swift",
+  "menubar/Sources/Narada/StateRenderer.swift",
+  "docs/stitch/DESIGN_GAPS_AND_DECISIONS.md",
+  "docs/stitch/INTERACTIONS_AND_RESPONSIVENESS.md",
+  "docs/stitch/SURFACES_AND_SPECS.md",
+  "scripts/check_design.py",
   "menubar/Tests/NaradaTests/NaradaLogicTests.swift",
 ]);
 

@@ -3,7 +3,7 @@ import type { PlanSpec } from "./plans.ts";
 
 const RANK = { light: 1, standard: 2, heavy: 3 } as const;
 
-export interface RouteSuggestion {
+interface RouteSuggestion {
   agent: string | null;
   reason: string;
   ranked: Array<{ agent: string; score: number }>;
@@ -31,8 +31,8 @@ export function suggestRoute(input: {
       return [];
     }
     const reading = input.capacity.find((row) => row.agent === agent);
-    const unknown = !reading || reading.source === "unknown" || reading.usedPct === null;
-    const headroom = unknown || reading.usedPct === null ? 50 : 100 - reading.usedPct;
+    const usedPct = reading && reading.source !== "unknown" ? reading.usedPct : null;
+    const headroom = usedPct === null ? 50 : 100 - usedPct;
     const strengths = input.plans[agent]?.strengths.length ? 1 : 0;
     return [{ agent, score: headroom * 0.6 + strengths * 0.4 }];
   }).sort((a, b) => b.score - a.score || a.agent.localeCompare(b.agent));

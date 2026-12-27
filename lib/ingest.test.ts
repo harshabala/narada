@@ -201,7 +201,10 @@ describe("ingest hooks", () => {
 describe("emit -> ingest via the real CLI", () => {
   test("round trip in an isolated NARADA_HOME", () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "narada-home-"));
-    const env = { ...process.env, NARADA_HOME: home, NARADA_SKIP_VAULT_GIT: "1", GITHUB_RUN_ID: "" };
+    const env: Record<string, string | undefined> = { ...process.env, NARADA_HOME: home, NARADA_SKIP_VAULT_GIT: "1", GITHUB_RUN_ID: "" };
+    // Other test files (e.g. tools.test.ts) set NARADA_DB_PATH on the shared process;
+    // without this the CLI writes to that DB instead of $NARADA_HOME/narada.db.
+    delete env.NARADA_DB_PATH;
     const cli = path.join(import.meta.dir, "..", "cli.ts");
     const bun = (...a: string[]) => spawnSync("bun", ["run", cli, ...a], { cwd: root, env, encoding: "utf-8" });
     spawnSync("git", ["-C", root, "init", "-q"]);

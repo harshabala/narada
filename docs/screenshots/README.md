@@ -5,7 +5,7 @@ Narada generates visual state artifacts to verify UI layouts across themes (ligh
 ## Directory Structure
 
 - `docs/screenshots/`: Individual state cards, connection pills, and flow component previews (180 total images).
-- `docs/screenshots/full/`: 22 full-window states covering all Hub tabs (Timeline, Claims, Issues, Approvals, Goal, Agents), connection states (Live, Reconnecting, Down), popover states, Settings tabs, and first-run checklists (88 full-window PNGs).
+- `docs/screenshots/full/`: 19 full-window states covering the Hub tabs (Activity, Attention, Overview, Capacity), connection states (Live, Reconnecting, Down), popover states, Settings tabs, and the first-run checklist (76 full-window PNGs).
 
 ## SwiftUI `ImageRenderer` Limitations in macOS AppKit
 
@@ -25,6 +25,22 @@ To generate authentic, pixel-faithful screenshots without requiring screen recor
 3. **Pure SwiftUI Tab & Executor Controls**: Renders tab selection bars and executor selectors using styled SwiftUI capsules and buttons instead of AppKit `NSSegmentedControl` and `NSPopUpButton`.
 4. **Eager `VStack` & `ForEach` Containers**: Uses standard `VStack` and `ForEach` for project lists, timeline events, tasks, issues, and approvals so all data rows are rendered offscreen.
 5. **Deterministic Mock Stores (`polling: false`)**: Disables background refresh and lease countdown timers on `HubStore` and `HubStreamBridge` during rendering to ensure deterministic pixel output.
+
+6. **`ScrollContainer` (`scrollable: false`)**: The popover, Settings and Activity views draw their content directly instead of in a `ScrollView`, clipped at the viewport.
+
+Known gap: AppKit-backed toggles, menus, text fields and steppers still draw as small yellow "no entry" placeholders in the popover and Settings images.
+
+## Regenerating
+
+Each state must map to a distinct screen. `HubTab` keeps legacy aliases (`.claims`, `.goal`, `.audit`…) that resolve to current tabs, so listing both an alias and its tab produces duplicates. Use a neutral home and export folder so local paths do not end up in the images:
+
+```bash
+swift build --package-path menubar
+BIN="$(swift build --package-path menubar --show-bin-path)/Narada"
+H="$(mktemp -d)"
+HOME="$H" CFFIXED_USER_HOME="$H" NARADA_HOME="$H/.narada" NARADA_EXPORT_DIR=/Users/you/NaradaExport "$BIN" --render-states docs/screenshots
+bun run check:screenshots
+```
 
 ## CI Verification Guard
 

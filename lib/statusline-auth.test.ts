@@ -24,7 +24,7 @@ test("the real relay rejects a status line without the bridge token and records 
     NARADA_HOME: home,
     PORT: String(PORT),
     NARADA_SKIP_VAULT_GIT: "1",
-    OBSIDIAN_VAULT_PATH: path.join(home, "vault"),
+    NARADA_EXPORT_DIR: path.join(home, "vault"),
   } as Record<string, string>;
   delete env.NARADA_DB_PATH;
   const server = spawn("bun", ["run", "http-server.ts"], { cwd: ROOT, env, stdio: "ignore" });

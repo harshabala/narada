@@ -1,4 +1,4 @@
-export interface AvSession {
+interface AvSession {
   id: string;
   agent: string;
   project: string | null;

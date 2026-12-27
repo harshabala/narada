@@ -48,8 +48,8 @@ Enable an AI coding agent (such as Claude Code) to work in an adopted repository
 - **Screenshots:**
   - `docs/screenshots/flow-dispatch-idle-light@2x.png`
   - `docs/screenshots/03-all-clear-light@2x.png`
-  - `docs/screenshots/full/01-hub-timeline-populated-dark.png`
-  - `docs/screenshots/full/01-hub-timeline-populated-light.png`
+  - `docs/screenshots/full/01-hub-activity-populated-dark.png`
+  - `docs/screenshots/full/01-hub-activity-populated-light.png`
 
 ## 6. Fixing PRs
 - PR #15 (`0c7d54b`): Session start/end hook implementation (`lib/hooks.ts`).
