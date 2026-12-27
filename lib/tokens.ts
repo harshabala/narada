@@ -5,7 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { loadConfig } from "./config.ts";
 
-type TokenAgent = "claude-code" | "codex" | "grok" | "antigravity";
+export type TokenAgent = "claude-code" | "codex" | "grok" | "antigravity";
 
 export interface Usage {
   /** Everything the model processed: fresh + cached. */
@@ -16,7 +16,7 @@ export interface Usage {
   output: number;
 }
 
-interface SessionTokens {
+export interface SessionTokens {
   agent: TokenAgent;
   project: string;
   /** False when the folder is gone or not in a git repo, so the name is only the folder name. */

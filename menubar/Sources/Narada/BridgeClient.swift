@@ -118,6 +118,237 @@ struct TaskDTO: Codable, Identifiable, Equatable {
     let status: String // "open" | "claimed" | "done"
     let claimOwner: String?
     let claimUntil: String?
+    let claimId: String?
+
+    init(
+        id: String,
+        project: String,
+        title: String,
+        status: String,
+        claimOwner: String?,
+        claimUntil: String?,
+        claimId: String? = nil
+    ) {
+        self.id = id
+        self.project = project
+        self.title = title
+        self.status = status
+        self.claimOwner = claimOwner
+        self.claimUntil = claimUntil
+        self.claimId = claimId
+    }
+}
+
+// MARK: - Phase 2 Wire Models (Live HUD, Brief, Learnings, Roster, Assignments, Route, Recipes, Cache)
+
+struct LivePlanItemDTO: Codable, Equatable, Sendable {
+    let text: String
+    let state: String // "pending" | "in_progress" | "done"
+}
+
+struct LivePlanDTO: Codable, Equatable, Sendable {
+    let items: [LivePlanItemDTO]
+}
+
+struct LiveEventDTO: Codable, Equatable, Sendable {
+    let agent: String
+    let session_id: String
+    let model: String?
+    let project: String?
+    let ts: String
+    let kind: String
+    let tool: String?
+    let target: String?
+    let status: String?
+    let duration_ms: Int?
+    let plan: LivePlanDTO?
+    let text: String?
+}
+
+struct LiveSessionSnapshotDTO: Codable, Identifiable, Equatable, Sendable {
+    let session_id: String
+    let agent: String
+    let project: String?
+    let model: String?
+    let started_ts: String
+    let last_ts: String
+    let last_kind: String
+    let waiting: Bool
+    let failed: Bool
+    let ended: Bool
+    let tool: String?
+    let target: String?
+    let plan: LivePlanDTO?
+    let prompt: String?
+    let thinking: String?
+    let seen_paths: [String]
+    let edited_paths: [String]
+    let events: [LiveEventDTO]
+
+    var id: String { session_id }
+}
+
+struct LiveSessionsResponse: Codable { let sessions: [LiveSessionSnapshotDTO] }
+
+struct BriefResponseDTO: Codable, Equatable, Sendable {
+    let brief: String
+    let tokens: Int
+    let budget: Int
+    let prefixId: String
+    let briefId: String
+}
+
+struct LearningDTO: Codable, Identifiable, Equatable, Sendable {
+    let id: String
+    let project: String
+    let type: String // "decision" | "dead_end" | "gotcha" | "module_map"
+    let text: String
+    let files: [String]
+    let source: String
+}
+
+struct LearningsResponse: Codable { let project: String; let learnings: [LearningDTO] }
+
+struct RosterEntryDTO: Codable, Identifiable, Equatable, Sendable {
+    let name: String
+    let launch: String
+    let tier: String
+    let suitedTo: String
+    var id: String { name }
+}
+
+struct RosterResponse: Codable { let roster: [RosterEntryDTO] }
+
+struct AssignmentSpecDTO: Codable, Equatable, Sendable {
+    let goal: String
+    let scope: String
+    let steps: [String]
+    let done_when: String
+    let constraints: [String]
+    let report_back: String
+}
+
+struct AssignmentDTO: Codable, Identifiable, Equatable, Sendable {
+    let id: String
+    let project: String
+    let taskId: String
+    let from: String
+    let to: String
+    let spec: AssignmentSpecDTO
+    let state: String
+    let result: String
+    let supersededBy: String?
+}
+
+struct AssignmentsResponse: Codable { let assignments: [AssignmentDTO] }
+
+struct RouteRankedItemDTO: Codable, Equatable, Sendable {
+    let agent: String
+    let score: Double
+}
+
+struct RouteSuggestionDTO: Codable, Equatable, Sendable {
+    let agent: String?
+    let reason: String
+    let ranked: [RouteRankedItemDTO]
+    let warnings: [String]
+}
+
+struct RecipeSummaryDTO: Codable, Identifiable, Equatable, Sendable {
+    let name: String
+    let title: String
+    let description: String
+    let path: String
+    let source: String
+    var id: String { "\(source):\(name)" }
+}
+
+struct RecipesResponse: Codable { let recipes: [RecipeSummaryDTO] }
+
+struct CacheDailyBucketDTO: Codable, Equatable, Sendable {
+    let day: String
+    let sessions: Int
+    let cached: Int
+    let fresh: Int
+    let total: Int
+}
+
+struct AgentCacheRowDTO: Codable, Equatable, Sendable {
+    let agent: String
+    let sessions: Int
+    let cached: Int
+    let fresh: Int
+    let total: Int
+    let hitRatio: Double?
+}
+
+struct CacheSummaryDTO: Codable, Equatable, Sendable {
+    let ready: Bool
+    let project: String?
+    let windowDays: Int
+    let sessions: Int
+    let cached: Int
+    let fresh: Int
+    let total: Int
+    let hitRatio: Double?
+    let byAgent: [AgentCacheRowDTO]
+    let daily: [CacheDailyBucketDTO]
+}
+
+// MARK: - Phase 3 Wire Models (OTel & recipe_runs)
+
+struct OtelStatusDTO: Codable, Equatable, Sendable {
+    let listening: Bool
+    let port: Int
+    let error: String?
+    let calls: Int
+    let snippet: String
+}
+
+struct ModelCallDTO: Codable, Identifiable, Equatable, Sendable {
+    let id: Int
+    let session_id: String
+    let agent: String
+    let ts: String
+    let model: String
+    let input: Int
+    let output: Int
+    let cache_read: Int
+    let cache_write: Int
+    let cost_usd: Double
+    let duration_ms: Int
+    let tool: String
+    let kind: String
+}
+
+struct ModelCallsResponse: Codable { let calls: [ModelCallDTO] }
+
+struct RecipeRunDTO: Codable, Identifiable, Equatable, Sendable {
+    let id: String
+    let recipe: String
+    let project: String
+    let agent: String
+    let assignment_id: String?
+    let started_ts: String
+    let ended_ts: String?
+    let session_id: String?
+    let match: String
+    let tokens: Int?
+    let outcome: String
+    let checks_passed: String?
+}
+
+struct RecipeStatsDTO: Codable, Equatable, Sendable {
+    let recipe: String
+    let total: Int
+    let verifiedDone: Int
+    let verifiedTotal: Int
+    let successRate: Double?
+}
+
+struct RecipeRunsResponse: Codable {
+    let runs: [RecipeRunDTO]
+    let stats: [RecipeStatsDTO]
 }
 
 struct TasksResponse: Codable { let tasks: [TaskDTO] }
@@ -667,6 +898,113 @@ final class BridgeClient {
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw BridgeError.http((response as? HTTPURLResponse)?.statusCode ?? 500)
         }
+    }
+
+    func unclaimTask(project: String, taskId: String, claimId: String? = nil, done: Bool = false) async throws {
+        guard let token = currentToken() else { throw BridgeError.noToken }
+        var payload: [String: Any] = ["project": project, "taskId": taskId, "done": done, "actor": "human"]
+        if let claimId, !claimId.isEmpty { payload["claimId"] = claimId }
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        let req = makeRequest(path: "/api/tasks/unclaim", method: "POST", body: body, token: token)
+        let (_, response) = try await session.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw BridgeError.http((response as? HTTPURLResponse)?.statusCode ?? 500)
+        }
+    }
+
+    func heartbeatTask(project: String, taskId: String, claimId: String? = nil, ttlSeconds: Int = 900) async throws -> String {
+        guard let token = currentToken() else { throw BridgeError.noToken }
+        var payload: [String: Any] = ["project": project, "taskId": taskId, "ttlSeconds": ttlSeconds]
+        if let claimId, !claimId.isEmpty { payload["claimId"] = claimId }
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        let req = makeRequest(path: "/api/tasks/heartbeat", method: "POST", body: body, token: token)
+        let (data, response) = try await session.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw BridgeError.http((response as? HTTPURLResponse)?.statusCode ?? 500)
+        }
+        struct HeartbeatRes: Codable { let expiresAt: String }
+        return try JSONDecoder().decode(HeartbeatRes.self, from: data).expiresAt
+    }
+
+    func liveSessions(project: String? = nil) async throws -> [LiveSessionSnapshotDTO] {
+        var query: [URLQueryItem] = []
+        if let project, !project.isEmpty { query.append(URLQueryItem(name: "project", value: project)) }
+        let data = try await send(path: "/api/live", query: query)
+        return try JSONDecoder().decode(LiveSessionsResponse.self, from: data).sessions
+    }
+
+    func brief(project: String) async throws -> BriefResponseDTO {
+        let data = try await send(path: "/api/brief", query: [URLQueryItem(name: "project", value: project)])
+        return try JSONDecoder().decode(BriefResponseDTO.self, from: data)
+    }
+
+    func learnings(project: String) async throws -> [LearningDTO] {
+        let data = try await send(path: "/api/learnings", query: [URLQueryItem(name: "project", value: project)])
+        return try JSONDecoder().decode(LearningsResponse.self, from: data).learnings
+    }
+
+    func roster() async throws -> [RosterEntryDTO] {
+        let data = try await send(path: "/api/roster")
+        return try JSONDecoder().decode(RosterResponse.self, from: data).roster
+    }
+
+    func assignments(project: String) async throws -> [AssignmentDTO] {
+        let data = try await send(path: "/api/assignments", query: [URLQueryItem(name: "project", value: project)])
+        return try JSONDecoder().decode(AssignmentsResponse.self, from: data).assignments
+    }
+
+    func routeSuggestion(weight: String = "standard", paths: [String] = []) async throws -> RouteSuggestionDTO {
+        var query = [URLQueryItem(name: "weight", value: weight)]
+        if !paths.isEmpty { query.append(URLQueryItem(name: "paths", value: paths.joined(separator: ","))) }
+        let data = try await send(path: "/api/route", query: query)
+        return try JSONDecoder().decode(RouteSuggestionDTO.self, from: data)
+    }
+
+    func recipes(project: String? = nil) async throws -> [RecipeSummaryDTO] {
+        var query: [URLQueryItem] = []
+        if let project, !project.isEmpty { query.append(URLQueryItem(name: "project", value: project)) }
+        let data = try await send(path: "/api/recipes", query: query)
+        return try JSONDecoder().decode(RecipesResponse.self, from: data).recipes
+    }
+
+    func cacheSummary(project: String? = nil, days: Int = 7) async throws -> CacheSummaryDTO {
+        var query = [URLQueryItem(name: "days", value: String(days))]
+        if let project, !project.isEmpty { query.append(URLQueryItem(name: "project", value: project)) }
+        let data = try await send(path: "/api/usage/cache", query: query)
+        return try JSONDecoder().decode(CacheSummaryDTO.self, from: data)
+    }
+
+    func otelStatus() async throws -> OtelStatusDTO {
+        let data = try await send(path: "/api/otel/status")
+        return try JSONDecoder().decode(OtelStatusDTO.self, from: data)
+    }
+
+    func otelCalls(sessionId: String? = nil, limit: Int = 50) async throws -> [ModelCallDTO] {
+        var query = [URLQueryItem(name: "limit", value: String(limit))]
+        if let sessionId, !sessionId.isEmpty { query.append(URLQueryItem(name: "session_id", value: sessionId)) }
+        let data = try await send(path: "/api/otel/calls", query: query)
+        return try JSONDecoder().decode(ModelCallsResponse.self, from: data).calls
+    }
+
+    func recipeRuns(project: String? = nil) async throws -> RecipeRunsResponse {
+        var query: [URLQueryItem] = []
+        if let project, !project.isEmpty { query.append(URLQueryItem(name: "project", value: project)) }
+        let data = try await send(path: "/api/recipes/runs", query: query)
+        return try JSONDecoder().decode(RecipeRunsResponse.self, from: data)
+    }
+
+    func startRecipeRun(recipe: String, project: String, agent: String? = nil) async throws -> RecipeRunDTO {
+        guard let token = currentToken() else { throw BridgeError.noToken }
+        var payload: [String: Any] = ["recipe": recipe, "project": project]
+        if let agent, !agent.isEmpty { payload["agent"] = agent }
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        let req = makeRequest(path: "/api/recipes/runs", method: "POST", body: body, token: token)
+        let (data, response) = try await session.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw BridgeError.http((response as? HTTPURLResponse)?.statusCode ?? 500)
+        }
+        struct CreateRes: Codable { let run: RecipeRunDTO }
+        return try JSONDecoder().decode(CreateRes.self, from: data).run
     }
 
     func setGoalCheck(project: String, check: String, description: String? = nil, runNow: Bool = false) async throws {

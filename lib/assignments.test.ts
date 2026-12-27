@@ -1,21 +1,34 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
+const ENV_KEYS = ["NARADA_HOME", "NARADA_DB_PATH", "NARADA_EXPORT_DIR", "NARADA_SKIP_VAULT_GIT"] as const;
+const savedEnv: Record<string, string | undefined> = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
+
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "narada-assign-home-"));
+const exportDir = fs.mkdtempSync(path.join(os.tmpdir(), "narada-assign-vault-"));
 process.env.NARADA_HOME = home;
 process.env.NARADA_DB_PATH = path.join(home, "narada.db");
-process.env.NARADA_EXPORT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "narada-assign-vault-"));
+process.env.NARADA_EXPORT_DIR = exportDir;
 process.env.NARADA_SKIP_VAULT_GIT = "1";
 
 const { callTool } = await import("./tools.ts");
-const { openStore } = await import("./store.ts");
+const { closeStore, openStore } = await import("./store.ts");
 const { initProject } = await import("./vault.ts");
 const { estimateTokens } = await import("./brief.ts");
 const { INSTRUCTIONS_BUDGET_TOKENS } = await import("./assignments.ts");
 
 const store = openStore();
+afterAll(() => {
+  closeStore();
+  for (const k of ENV_KEYS) {
+    if (savedEnv[k] === undefined) delete process.env[k];
+    else process.env[k] = savedEnv[k];
+  }
+  fs.rmSync(home, { recursive: true, force: true });
+  fs.rmSync(exportDir, { recursive: true, force: true });
+});
 const call = (name: string, args: unknown) => callTool(name, args, { store, transport: "stdio" });
 const ok = (name: string, args: unknown) => {
   const r = call(name, args);

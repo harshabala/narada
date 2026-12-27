@@ -37,17 +37,18 @@ struct VeenaSwapShape: Shape {
 struct VeenaMark: View {
     var size: CGFloat = 28
     var body: some View {
+        let radius = max(NaradaTheme.radiusSm, size * 0.28)
         ZStack {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .fill(NaradaTheme.canvasCard)
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(NaradaTheme.hairline, lineWidth: 1)
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(NaradaTheme.adaptiveHairline, lineWidth: 1)
             VeenaSwapShape()
-                .stroke(NaradaTheme.ink, style: StrokeStyle(lineWidth: 1.85, lineCap: .round))
-                .frame(width: size * 0.68, height: size * 0.68)
+                .stroke(NaradaTheme.ink, style: StrokeStyle(lineWidth: 1.75, lineCap: .round))
+                .frame(width: size * 0.66, height: size * 0.66)
             Circle()
                 .fill(NaradaTheme.accentSunset)
-                .frame(width: 3.5, height: 3.5)
+                .frame(width: max(3, size * 0.13), height: max(3, size * 0.13))
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
@@ -132,17 +133,25 @@ func menubarMarkImage() -> NSImage {
     return image
 }
 
-private struct NaradaChromeShape: Shape {
+private struct NaradaChromeShape: InsettableShape {
     var hubChrome: Bool
+    var insetAmount: CGFloat = 0
+
+    func inset(by amount: CGFloat) -> NaradaChromeShape {
+        var copy = self
+        copy.insetAmount += amount
+        return copy
+    }
 
     func path(in rect: CGRect) -> Path {
+        let insetRect = rect.insetBy(dx: insetAmount, dy: insetAmount)
         if hubChrome {
             return RoundedRectangle(
-                cornerRadius: NaradaChrome.shapeRadius(hubChrome: true),
+                cornerRadius: max(0, NaradaChrome.shapeRadius(hubChrome: true) - insetAmount),
                 style: .continuous
-            ).path(in: rect)
+            ).path(in: insetRect)
         }
-        return Capsule().path(in: rect)
+        return Capsule().path(in: insetRect)
     }
 }
 
@@ -157,34 +166,34 @@ struct StatusBadge: View {
         if NaradaTheme.isDifferentiateWithoutColor {
             if attention {
                 Image(systemName: "exclamationmark.circle.fill")
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(status.color)
                     .accessibilityHidden(true)
             } else {
                 switch status {
                 case .blocked:
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(status.color)
                         .accessibilityHidden(true)
                 case .needsReview:
                     Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(status.color)
                         .accessibilityHidden(true)
                 case .inProgress:
                     Image(systemName: "play.circle.fill")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(status.color)
                         .accessibilityHidden(true)
                 case .completed:
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(status.color)
                         .accessibilityHidden(true)
                 case .planning:
                     Image(systemName: "circle.dashed")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(status.color)
                         .accessibilityHidden(true)
                 case .unknown:
@@ -238,15 +247,15 @@ struct AttentionBadge: View {
     var body: some View {
         if count > 0 {
             Text("\(count)")
-                .font(.system(size: 10, weight: .semibold))
+                .font(NaradaType.monoSmall)
                 .monospacedDigit()
                 .foregroundStyle(NaradaTheme.accentSunset)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1.5)
-                .background(NaradaChromeShape(hubChrome: hubChrome).fill(NaradaTheme.accentSunset.opacity(0.16)))
+                .background(NaradaChromeShape(hubChrome: hubChrome).fill(NaradaTheme.accentSunset.opacity(0.14)))
                 .overlay(
                     NaradaChromeShape(hubChrome: hubChrome)
-                        .stroke(NaradaTheme.accentSunset.opacity(0.35), lineWidth: 1)
+                        .strokeBorder(NaradaTheme.accentSunset.opacity(0.28), lineWidth: 1)
                 )
                 .contentTransition(.numericText())
                 .animation(Motion.animation(.state), value: count)
@@ -265,17 +274,17 @@ struct MetricChip: View {
     var body: some View {
         HStack(spacing: 5) {
             Text(label)
-                .font(.system(size: 10, weight: .medium))
+                .font(NaradaType.meta)
                 .foregroundStyle(NaradaTheme.muted)
             Text(value)
-                .font(.system(size: 10, weight: .semibold))
+                .font(NaradaType.legend)
                 .monospacedDigit()
                 .foregroundStyle(tint ?? NaradaTheme.body)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(NaradaChromeShape(hubChrome: hubChrome).fill(NaradaTheme.canvasSoft))
-        .overlay(NaradaChromeShape(hubChrome: hubChrome).stroke(NaradaTheme.hairline, lineWidth: 1))
+        .overlay(NaradaChromeShape(hubChrome: hubChrome).strokeBorder(NaradaTheme.adaptiveHairline, lineWidth: 1))
     }
 }
 
@@ -318,12 +327,12 @@ struct FilterPill: View {
             .padding(.vertical, 5)
             .background(
                 NaradaChromeShape(hubChrome: hubChrome)
-                    .fill(isSelected ? NaradaTheme.canvasSoft : (isHovered ? Color.white.opacity(0.04) : Color.clear))
+                    .fill(isSelected ? NaradaTheme.canvasSoft : (isHovered ? NaradaTheme.hoverWash : Color.clear))
             )
             .overlay(
                 NaradaChromeShape(hubChrome: hubChrome)
-                    .stroke(
-                        isSelected ? Color.white.opacity(0.35) : (isHovered ? NaradaTheme.hairline : Color.clear),
+                    .strokeBorder(
+                        isSelected ? NaradaTheme.adaptiveHairlineStrong : (isHovered ? NaradaTheme.adaptiveHairline : Color.clear),
                         lineWidth: 1
                     )
             )
@@ -347,7 +356,8 @@ struct NaradaFocusRing: ViewModifier {
         content
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(isFocused ? Color.white.opacity(0.35) : Color.clear, lineWidth: 1)
+                    .strokeBorder(isFocused ? NaradaTheme.accent.opacity(0.6) : Color.clear, lineWidth: 1.25)
+                    .allowsHitTesting(false)
             )
             .animation(Motion.animation(.micro), value: isFocused)
     }
@@ -364,14 +374,16 @@ enum ActionKind { case primary, secondary, ghost, destructive }
 struct ActionButton: View {
     let title: String
     var systemName: String? = nil
+    var icon: NaradaIconName? = nil
     let kind: ActionKind
     let action: () -> Void
     @Environment(\.naradaHubChrome) private var hubChrome
     @FocusState private var isFocused: Bool
 
-    init(title: String, systemName: String? = nil, kind: ActionKind, action: @escaping () -> Void) {
+    init(title: String, systemName: String? = nil, icon: NaradaIconName? = nil, kind: ActionKind, action: @escaping () -> Void) {
         self.title = title
         self.systemName = systemName
+        self.icon = icon
         self.kind = kind
         self.action = action
     }
@@ -379,16 +391,19 @@ struct ActionButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                if let systemName = systemName, !systemName.isEmpty {
+                if let icon {
+                    NaradaIcon(icon, size: NaradaIconSize.compact)
+                        .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
+                } else if let systemName, !systemName.isEmpty {
                     Image(systemName: systemName)
                         .font(NaradaType.iconChrome)
                         .frame(width: NaradaTheme.iconSlot, height: NaradaTheme.iconSlot)
-                        .offset(y: -0.5)
                         .contentTransition(Motion.reduce ? .identity : .symbolEffect(.replace))
                         .animation(Motion.animation(.micro), value: systemName)
                 }
                 Text(title)
                     .font(NaradaType.chrome)
+                    .lineLimit(1)
             }
             .padding(.horizontal, 12)
             .frame(height: NaradaTheme.buttonHeight)
@@ -403,6 +418,7 @@ struct ActionButton: View {
 
 struct NaradaActionStyle: ButtonStyle {
     let kind: ActionKind
+    @State private var isHovered = false
     @Environment(\.isEnabled) private var isEnabled: Bool
     @Environment(\.isFocused) private var isFocused: Bool
     @Environment(\.naradaHubChrome) private var hubChrome
@@ -417,12 +433,14 @@ struct NaradaActionStyle: ButtonStyle {
             )
             .overlay(
                 NaradaChromeShape(hubChrome: hubChrome)
-                    .stroke(strokeColor(pressed: pressed), lineWidth: 1)
+                    .strokeBorder(strokeStyle(pressed: pressed), lineWidth: 1)
             )
             .scaleEffect((pressed && isEnabled) ? 0.97 : 1.0)
-            .opacity((pressed && isEnabled) ? 0.88 : (!isEnabled ? 0.45 : 1.0))
+            .opacity((pressed && isEnabled) ? 0.9 : (!isEnabled ? 0.45 : 1.0))
+            .onHover { isHovered = $0 }
             .animation(Motion.press, value: pressed)
-            .animation(Motion.animation(.micro), value: isFocused)
+            .animation(Motion.hover, value: isHovered)
+            .animation(Motion.hover, value: isFocused)
             .animation(Motion.animation(.micro), value: isEnabled)
     }
 
@@ -434,38 +452,44 @@ struct NaradaActionStyle: ButtonStyle {
         case .secondary:
             return NaradaTheme.ink
         case .ghost:
-            return NaradaTheme.body
+            return isHovered ? NaradaTheme.ink : NaradaTheme.body
         case .destructive:
-            return NaradaTheme.danger
+            return (isHovered || pressed) ? NaradaTheme.onAccent : NaradaTheme.danger
         }
     }
 
     private func backgroundColor(pressed: Bool) -> Color {
-        guard isEnabled else { return Color.white.opacity(0.02) }
+        guard isEnabled else { return NaradaTheme.canvasSoft.opacity(0.45) }
         switch kind {
         case .primary:
-            return pressed ? Color.white.opacity(0.85) : Color.white
+            return pressed ? NaradaTheme.ink.opacity(0.80) : (isHovered ? NaradaTheme.ink.opacity(0.88) : NaradaTheme.ink)
         case .secondary:
-            return pressed ? Color.white.opacity(0.12) : Color.white.opacity(0.04)
+            return pressed ? NaradaTheme.canvasHover : (isHovered ? NaradaTheme.canvasHover : NaradaTheme.canvasSoft)
         case .ghost:
-            return pressed ? Color.white.opacity(0.08) : Color.clear
+            return pressed ? NaradaTheme.canvasHover : (isHovered ? NaradaTheme.hoverWash : Color.clear)
         case .destructive:
-            return pressed ? NaradaTheme.danger.opacity(0.20) : NaradaTheme.danger.opacity(0.10)
+            return (isHovered || pressed) ? NaradaTheme.danger : NaradaTheme.canvasCard
         }
     }
 
-    private func strokeColor(pressed: Bool) -> Color {
-        guard isEnabled else { return Color.white.opacity(0.06) }
-        if isFocused { return Color.white.opacity(0.6) }
+    private func strokeStyle(pressed: Bool) -> LinearGradient {
+        if !isEnabled {
+            return LinearGradient(colors: [NaradaTheme.adaptiveHairlineSubtle, NaradaTheme.adaptiveHairlineSubtle], startPoint: .top, endPoint: .bottom)
+        }
+        if isFocused {
+            return LinearGradient(colors: [NaradaTheme.accent.opacity(0.75), NaradaTheme.accent.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+        }
         switch kind {
         case .primary:
-            return Color.clear
+            return LinearGradient(colors: [Color.clear, Color.clear], startPoint: .top, endPoint: .bottom)
         case .secondary:
-            return pressed ? Color.white.opacity(0.45) : Color.white.opacity(0.20)
+            let border = isHovered ? NaradaTheme.adaptiveHairlineStrong : NaradaTheme.adaptiveHairline
+            return LinearGradient(colors: [border, border], startPoint: .top, endPoint: .bottom)
         case .ghost:
-            return Color.clear
+            return LinearGradient(colors: [Color.clear, Color.clear], startPoint: .top, endPoint: .bottom)
         case .destructive:
-            return NaradaTheme.danger.opacity(pressed ? 0.6 : 0.3)
+            let color = (isHovered || pressed) ? NaradaTheme.danger : NaradaTheme.danger.opacity(0.32)
+            return LinearGradient(colors: [color, color], startPoint: .top, endPoint: .bottom)
         }
     }
 }
@@ -475,13 +499,14 @@ struct IconButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
         configuration.label
-            .scaleEffect((pressed && isEnabled) ? 0.97 : 1.0)
+            .scaleEffect((pressed && isEnabled) ? 0.94 : 1.0)
             .animation(Motion.press, value: pressed)
     }
 }
 
 struct IconButton: View {
-    let systemName: String
+    var systemName: String = ""
+    var icon: NaradaIconName? = nil
     var help: String?
     let action: () -> Void
     @FocusState private var isFocused: Bool
@@ -489,27 +514,41 @@ struct IconButton: View {
 
     init(systemName: String, help: String? = nil, action: @escaping () -> Void) {
         self.systemName = systemName
+        self.icon = nil
+        self.help = help
+        self.action = action
+    }
+
+    init(icon: NaradaIconName, help: String? = nil, action: @escaping () -> Void) {
+        self.systemName = icon.rawValue
+        self.icon = icon
         self.help = help
         self.action = action
     }
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(isHovered ? NaradaTheme.ink : NaradaTheme.body)
-                .frame(width: 28, height: 28)
-                .background(
-                    Circle()
-                        .fill(isHovered ? NaradaTheme.canvasSoft : Color.white.opacity(0.04))
-                )
-                .overlay(
-                    Circle()
-                        .stroke(
-                            isFocused ? Color.white.opacity(0.6) : (isHovered ? Color.white.opacity(0.35) : NaradaTheme.hairline),
-                            lineWidth: 1
-                        )
-                )
+            Group {
+                if let icon {
+                    NaradaIcon(icon, size: NaradaIconSize.compact)
+                } else {
+                    Image(systemName: systemName)
+                        .font(.system(size: 11, weight: .semibold))
+                }
+            }
+            .foregroundStyle(isHovered ? NaradaTheme.ink : NaradaTheme.body)
+            .frame(width: 28, height: 28)
+            .background(
+                Circle()
+                    .fill(isHovered ? NaradaTheme.canvasHover : NaradaTheme.canvasSoft.opacity(0.65))
+            )
+            .overlay(
+                Circle()
+                    .strokeBorder(
+                        isFocused ? NaradaTheme.accent.opacity(0.65) : (isHovered ? NaradaTheme.adaptiveHairlineStrong : NaradaTheme.adaptiveHairline),
+                        lineWidth: 1
+                    )
+            )
         }
         .buttonStyle(IconButtonStyle())
         .focusable()
@@ -519,8 +558,8 @@ struct IconButton: View {
         .accessibilityLabel(help ?? systemName)
         .accessibilityAddTraits(.isButton)
         .onHover { isHovered = $0 }
-        .animation(Motion.animation(.micro), value: isFocused)
-        .animation(Motion.animation(.micro), value: isHovered)
+        .animation(Motion.hover, value: isFocused)
+        .animation(Motion.hover, value: isHovered)
     }
 }
 
@@ -602,7 +641,7 @@ struct Shimmer: ViewModifier {
                         LinearGradient(
                             stops: [
                                 .init(color: .clear, location: 0),
-                                .init(color: Color.white.opacity(0.07), location: 0.5),
+                                .init(color: NaradaTheme.ink.opacity(0.07), location: 0.5),
                                 .init(color: .clear, location: 1)
                             ],
                             startPoint: .leading,

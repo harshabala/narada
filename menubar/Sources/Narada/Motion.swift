@@ -116,6 +116,38 @@ enum Motion {
         return .spring(response: 0.18 * scale, dampingFraction: 0.82)
     }
 
+    /// Hover feedback: crisp ease-out curve (Emil + Jakub restraint)
+    static var hover: Animation {
+        if reduce {
+            return .linear(duration: reducedBaseDuration * scale)
+        }
+        return .timingCurve(0.23, 1, 0.32, 1, duration: 0.14 * scale)
+    }
+
+    /// Sliding active pill / super-hover highlight glide: critically damped spring
+    static var glide: Animation {
+        if reduce {
+            return .linear(duration: reducedBaseDuration * scale)
+        }
+        return .spring(response: 0.24 * scale, dampingFraction: 0.88)
+    }
+
+    /// Command palette entrance spring
+    static var palette: Animation {
+        if reduce {
+            return .linear(duration: reducedBaseDuration * scale)
+        }
+        return .spring(response: 0.22 * scale, dampingFraction: 0.86)
+    }
+
+    /// Floating toast entrance/exit spring
+    static var toast: Animation {
+        if reduce {
+            return .linear(duration: reducedBaseDuration * scale)
+        }
+        return .spring(response: 0.26 * scale, dampingFraction: 0.84)
+    }
+
     static func animation(_ token: MotionToken) -> Animation {
         let s = scale
         if reduce {

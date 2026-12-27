@@ -10,6 +10,8 @@
     "bridge": "bun run http-server.ts",
     "mcp": "bun run server.ts",
     "check:screenshots": "bun scripts/check-screenshots.ts",
+    "lint:invariants": "bun scripts/lint-invariants.ts",
+    "enforce": "bunx tsc --noEmit && bun run scripts/check-obsidian.ts && bun run scripts/dead-exports.ts && bun run lint:invariants",
     "ci": "scripts/ci-local.sh"
   },
   "devDependencies": {

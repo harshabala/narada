@@ -213,35 +213,113 @@ const ALLOWED_TEST_OR_INTERNAL_EXPORTS = new Set([
 
   // lib/web-console.ts
   "WebConsoleOptions",
-  // lib/tokens.ts (per-agent parsers and project resolution, exported for unit tests)
+
+  // lib/assignments.ts
+  "INSTRUCTIONS_BUDGET_TOKENS",
+  "AssignmentSpec",
+  "RosterEntry",
+  "agentKey",
+  "normalizeSpec",
+  "getAssignment",
+
+  // lib/tokens.ts
+  "TokenAgent",
+  "SessionTokens",
   "projectFromCwd",
+  "ProjectSource",
   "Aliases",
   "resolveProject",
   "parseClaudeSession",
+  "parseCodexSession",
   "parseAntigravitySession",
+  "loadAntigravityWorkspaces",
+  "parseGrokSession",
 
-  // lib/brief.ts (brief assembly steps behind getBrief, exported for unit tests)
+  // lib/brief.ts
   "BriefInputs",
   "buildBrief",
   "layoutNotes",
   "gatherBriefInputs",
 
-  // lib/capacity.ts (status-line ingest behind the capacity reader, exported for unit tests)
-  "recordClaudeStatus",
+  // lib/ownerview.ts
+  "OwnerView",
 
-  // lib/assignments.ts (budget constant asserted by tests)
-  "INSTRUCTIONS_BUDGET_TOKENS",
+  // lib/route.ts
+  "RouteSuggestion",
 
-  // lib/references.ts (reference fetch/store path, pending feature wiring)
+  // lib/learnings.ts
+  "Learning",
+  "labeledLines",
+  "decisionLines",
+
+  // lib/connect.ts
+  "defaultWhich",
+
+  // lib/references.ts
   "missingBinaryMessage",
   "firecrawlSpawnEnv",
   "acceptFetchResult",
   "storeReference",
   "readReference",
 
-  // lib/agentsview.ts (optional agentsview reader, pending feature wiring)
+  // lib/paths.ts
+  "DEFAULT_BRIDGE_PROBE_MS",
+  "ProbeBridgeOpts",
+  "BridgeProbe",
+
+  // lib/capacity.ts
+  "CapacityRow",
+  "recordClaudeStatus",
+
+  // lib/agentsview.ts
+  "AvSession",
   "agentsviewStatus",
   "agentsviewSessions",
+
+  // lib/otel.ts (local OTLP receiver types/constants/helpers exported for unit tests)
+  "DEFAULT_OTEL_PORT",
+  "OTEL_MAX_BODY_BYTES",
+  "OTEL_RETENTION_DAYS",
+  "ALLOWED_OTEL_EVENTS",
+  "ModelCallRow",
+  "ingestOtlpLogs",
+  "ingestOtlpTraces",
+  "pruneOldModelCalls",
+  "isLoopbackHost",
+  "handleOtlpRequest",
+  "OtelServerState",
+
+  // lib/live.ts (in-memory live event hub types/constants/helpers exported for unit tests)
+  "LIVE_MAX_EVENTS_PER_SESSION",
+  "LIVE_SESSION_TTL_MS",
+  "LIVE_TARGET_MAX_CHARS",
+  "LIVE_TEXT_MAX_CHARS",
+  "LIVE_AGENTS",
+  "LiveAgent",
+  "LIVE_KINDS",
+  "LiveKind",
+  "LivePlanState",
+  "LivePlanItem",
+  "LivePlan",
+  "LiveEvent",
+  "LiveSessionSnapshot",
+  "normalizeLiveEvent",
+  "LiveEventHub",
+
+  // lib/recipe-runs.ts (recipe_runs types/helpers exported for unit tests)
+  "RecipeMatch",
+  "RecipeOutcome",
+  "RecipeRunRow",
+  "RecipeStats",
+  "getRecipeRun",
+  "updateRecipeRun",
+
+  // lib/cache-summary.ts (cache summary types/helpers exported for unit tests)
+  "DailyActivityBucket",
+  "AgentCacheRow",
+  "CacheSummary",
+  "RecipeSummary",
+  "buildCacheSummary",
 ]);
 
 // 1. Collect all non-test TypeScript source files (potential consumers)

@@ -207,31 +207,50 @@ struct StateView: View {
         }
     }
 
+    private var phosphorSymbol: NaradaIconName {
+        switch state {
+        case .firstRunNoProjects: return .listChecks
+        case .noProjectsMatchFilter, .noActiveProjects, .noCompletedProjects: return .slidersHorizontal
+        case .allClear: return .checkCircle
+        case .projectNoEvents: return .clockCounterClockwise
+        case .noTasks: return .tray
+        case .noIssues: return .shieldCheck
+        case .noAuditEntries: return .listBullets
+        case .noGoalCheckSet: return .flagCheckered
+        case .bridgeDown: return .wifiSlash
+        case .bridgeAuthFailed: return .key
+        case .storeIntegrityFailed: return .hardDrive
+        case .exportDirMissing: return .folderOpen
+        case .notificationsDenied: return .bellSlash
+        case .executorNotReady: return .terminal
+        case .loadingSkeleton: return .hourglass
+        }
+    }
+
     var body: some View {
         Group {
             if case .loadingSkeleton = state {
                 SkeletonRowsView()
             } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 8) {
-                        Image(systemName: state.symbol)
-                            .font(.system(size: 14, weight: .semibold))
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .top, spacing: 9) {
+                        NaradaIcon(phosphorSymbol, size: NaradaIconSize.regular)
                             .foregroundStyle(symbolColor)
+                            .padding(.top, 1)
                         Text(state.sentence)
-                            .font(.system(size: 12))
+                            .font(NaradaType.chrome)
                             .foregroundStyle(NaradaTheme.body)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
                     if !state.checklistSteps.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 8) {
                             ForEach(state.checklistSteps) { step in
                                 HStack(spacing: 8) {
-                                    Image(systemName: step.completed ? "checkmark.circle.fill" : "circle")
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(step.completed ? NaradaTheme.success : NaradaTheme.muted)
+                                    NaradaIcon(step.completed ? .checkCircle : .circle, size: NaradaIconSize.compact)
+                                        .foregroundStyle(step.completed ? NaradaTheme.success : NaradaTheme.faint)
                                     Text(step.title)
-                                        .font(.system(size: 12, weight: step.completed ? .regular : .medium))
+                                        .font(step.completed ? NaradaType.chrome : NaradaType.bodyEmphasis)
                                         .foregroundStyle(step.completed ? NaradaTheme.muted : NaradaTheme.ink)
                                     Spacer(minLength: 8)
                                     if !step.completed {
@@ -245,7 +264,7 @@ struct StateView: View {
                                             Text(step.actionTitle)
                                                 .font(NaradaType.chrome)
                                                 .padding(.horizontal, 10)
-                                                .padding(.vertical, 4)
+                                                .frame(height: 26)
                                         }
                                         .buttonStyle(NaradaActionStyle(kind: .secondary))
                                     }
@@ -256,7 +275,7 @@ struct StateView: View {
                     } else if let title = actionTitle ?? state.primaryActionTitle, let onPrimaryAction {
                         ActionButton(
                             title: title,
-                            systemName: state.symbol,
+                            icon: phosphorSymbol,
                             kind: .secondary,
                             action: onPrimaryAction
                         )

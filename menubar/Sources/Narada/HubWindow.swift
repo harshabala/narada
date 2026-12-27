@@ -5,6 +5,9 @@ import SwiftUI
 enum DispatchExecutor: String, CaseIterable, Identifiable {
     case claude, codex, grok, agy
     var id: String { rawValue }
+    /// Active agents for new dispatches (Codex retained for historical logs/decoding).
+    static let activeCases: [DispatchExecutor] = [.claude, .grok, .agy]
+    var isHistorical: Bool { self == .codex }
     var label: String {
         switch self {
         case .claude: return "Claude Code"
@@ -12,6 +15,9 @@ enum DispatchExecutor: String, CaseIterable, Identifiable {
         case .grok: return "Grok"
         case .agy: return "Antigravity"
         }
+    }
+    var pickerLabel: String {
+        isHistorical ? "\(label) (Historical)" : label
     }
 }
 
@@ -57,6 +63,15 @@ enum HubTab: String, CaseIterable, Identifiable {
         case .attention: return "exclamationmark.shield"
         case .overview: return "text.alignleft"
         case .capacity: return "gauge.medium"
+        }
+    }
+
+    var phosphorIcon: NaradaIconName {
+        switch self {
+        case .activity: return .pulse
+        case .attention: return .shieldWarning
+        case .overview: return .textAlignLeft
+        case .capacity: return .gauge
         }
     }
 
@@ -121,7 +136,43 @@ final class HubStore: ObservableObject {
     @Published var errorRetry: HubErrorRetry = .startBridge
     @Published var isShowingSettings: Bool = false
     @Published var selectedSettingsTab: AppSettingsTab = .general
+    @Published var isCommandPaletteOpen: Bool = false
+    @Published var activeToast: NaradaToast? = nil
+    // Stitch Redesign navigation & new data stores
+    @Published var navSection: HubNavSection = .projects
+    @Published var selectedWorkspaceTab: HubWorkspaceTab = .live
+    @Published var hideLiveText: Bool = false
+    @Published var globalEvents: [StoreEvent] = []
+    @Published var isLoadingLogs: Bool = false
+    @Published var gitStatus: GitRepoStatus? = nil
+    @Published var isSyncingGit: Bool = false
+    @Published var liveSessions: [LiveSessionSnapshotDTO] = []
+    @Published var assignments: [AssignmentDTO] = []
+    let metaStore = ProjectMetaStore()
+    let skillStore = SkillLibraryStore()
+    private var toastDismissTask: Task<Void, Never>? = nil
     var tick: Date { Date() }
+
+    func showToast(_ message: String, tone: NaradaToastTone = .neutral, actionTitle: String? = nil, duration: TimeInterval = 3.2) {
+        toastDismissTask?.cancel()
+        withAnimation(Motion.toast) {
+            activeToast = NaradaToast(message: message, tone: tone, actionTitle: actionTitle)
+        }
+        toastDismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.toast) {
+                self?.activeToast = nil
+            }
+        }
+    }
+
+    func dismissToast() {
+        toastDismissTask?.cancel()
+        withAnimation(Motion.toast) {
+            activeToast = nil
+        }
+    }
 
     let client: BridgeClient
     private var refreshTimer: Timer?
@@ -209,8 +260,15 @@ final class HubStore: ObservableObject {
         }
         withAnimation(Motion.animation(.state)) {
             isShowingSettings = false
+            navSection = .projects
             if let tab {
                 selectedTab = tab
+                switch tab {
+                case .activity: selectedWorkspaceTab = .activity
+                case .attention: selectedWorkspaceTab = .attention
+                case .overview: selectedWorkspaceTab = .overview
+                case .capacity: selectedWorkspaceTab = .capacity
+                }
             }
             if projectChanged {
                 selectedProject = project
@@ -218,10 +276,67 @@ final class HubStore: ObservableObject {
                 issues = []
                 events = []
                 approvals = []
+                gitStatus = nil
                 supervisorConfig = SupervisorConfigDTO(autostart: false, max_cycles: 20, max_minutes: 240, claim_ttl_s: 900, executor: "codex")
                 settingsSaveSuccess = false
                 isLoading = true
+                NaradaSound.shared.play(.select)
             }
+        }
+        if projectChanged {
+            Task { await refreshGitStatus() }
+        }
+    }
+
+    func selectWorkspaceTab(_ tab: HubWorkspaceTab) {
+        withAnimation(Motion.animation(.state)) {
+            isShowingSettings = false
+            navSection = .projects
+            selectedWorkspaceTab = tab
+            switch tab {
+            case .activity: selectedTab = .activity
+            case .attention: selectedTab = .attention
+            case .story, .memory: selectedTab = .overview
+            case .capacity: selectedTab = .capacity
+            case .live, .recipes, .usage, .settings: break
+            }
+        }
+        NaradaSound.shared.play(.select)
+        if tab == .settings || tab == .story {
+            Task { await refreshGitStatus() }
+        }
+    }
+
+    func refreshGlobalLogs() async {
+        isLoadingLogs = true
+        do {
+            let loaded = try await client.storeEvents(project: nil, since: 0, limit: 250)
+            globalEvents = loaded.sorted { $0.id > $1.id }
+        } catch {
+            // Leave existing cached events visible on transient bridge errors.
+        }
+        isLoadingLogs = false
+    }
+
+    func refreshGitStatus() async {
+        guard let project = selectedProject else { gitStatus = nil; return }
+        let meta = metaStore.load(project: project)
+        let status = await GitRepoService.inspect(project: project, overridePath: meta.repoPath)
+        guard selectedProject == project else { return }
+        gitStatus = status
+    }
+
+    func syncGitNow() async {
+        guard let path = gitStatus?.repoPath else { return }
+        isSyncingGit = true
+        let result = await GitRepoService.syncFetch(repoPath: path)
+        await refreshGitStatus()
+        isSyncingGit = false
+        switch result {
+        case .success:
+            showToast("Synced with remote", tone: .success)
+        case .failure(let err):
+            showToast("Git fetch failed: \(err.localizedDescription)", tone: .danger)
         }
     }
 
@@ -234,7 +349,9 @@ final class HubStore: ObservableObject {
             async let a = try? client.approvals(project: project, status: "pending")
             async let au = try? client.audit(project: project)
             async let cfg = try? client.projectConfig(project: project)
-            let (loadedTasks, loadedIssues, loadedEvents, loadedApprovals, loadedAudit, loadedCfg) = try await (t, i, e, a, au, cfg)
+            async let live = try? client.liveSessions(project: project)
+            async let asg = try? client.assignments(project: project)
+            let (loadedTasks, loadedIssues, loadedEvents, loadedApprovals, loadedAudit, loadedCfg, loadedLive, loadedAssignments) = try await (t, i, e, a, au, cfg, live, asg)
             try Task.checkCancellation()
             guard selectedProject == project else { return }
             tasks = loadedTasks
@@ -242,6 +359,8 @@ final class HubStore: ObservableObject {
             events = loadedEvents.sorted { $0.id > $1.id } // newest first
             approvals = loadedApprovals ?? []
             auditEntries = loadedAudit ?? []
+            liveSessions = loadedLive ?? []
+            assignments = loadedAssignments ?? []
             if let sup = loadedCfg?.supervisor {
                 if selectedTab != .system || supervisorConfig == sup {
                     supervisorConfig = sup
@@ -297,8 +416,11 @@ final class HubStore: ObservableObject {
         Task {
             do {
                 try await client.resolveApproval(id: id, approve: approve)
+                NaradaSound.shared.play(approve ? .approve : .deny)
+                showToast(approve ? "Approval granted" : "Request denied", tone: approve ? .success : .neutral)
                 await refreshAll()
             } catch {
+                NaradaSound.shared.play(.error)
                 lastError = "Failed to resolve approval."
                 lastErrorIsAuth = false
                 errorRetry = .resolveApproval(id: id, approve: approve)
@@ -349,11 +471,44 @@ final class HubStore: ObservableObject {
         Task {
             do {
                 try await client.completeTask(project: project, taskId: taskId)
+                NaradaSound.shared.play(.complete)
+                showToast("Task marked done", tone: .success)
                 await refreshAll()
             } catch {
+                NaradaSound.shared.play(.error)
                 lastError = "Failed to complete task: \(error.localizedDescription)"
                 lastErrorIsAuth = false
                 errorRetry = .startBridge
+            }
+        }
+    }
+
+    func unclaimTask(taskId: String, claimId: String? = nil) {
+        guard let project = selectedProject else { return }
+        Task {
+            do {
+                try await client.unclaimTask(project: project, taskId: taskId, claimId: claimId)
+                NaradaSound.shared.play(.toggle)
+                showToast("Task unlocked", tone: .success)
+                await refreshAll()
+            } catch {
+                NaradaSound.shared.play(.error)
+                showToast("Could not unlock task", tone: .danger)
+            }
+        }
+    }
+
+    func extendTaskClaim(taskId: String, claimId: String? = nil, ttlSeconds: Int = 900) {
+        guard let project = selectedProject else { return }
+        Task {
+            do {
+                _ = try await client.heartbeatTask(project: project, taskId: taskId, claimId: claimId, ttlSeconds: ttlSeconds)
+                NaradaSound.shared.play(.select)
+                showToast("Lease extended by \(ttlSeconds / 60)m", tone: .success)
+                await refreshAll()
+            } catch {
+                NaradaSound.shared.play(.error)
+                showToast("Could not extend lease", tone: .danger)
             }
         }
     }
@@ -391,6 +546,7 @@ final class HubStore: ObservableObject {
             dispatchStartTime = Date()
             dispatchCurrentActivity = "Initializing supervisor cycle…"
         }
+        NaradaSound.shared.play(.dispatch)
         let executor = selectedExecutor.rawValue
         let binary = NaradaPaths.naradaCLIBinary
 
@@ -487,6 +643,7 @@ final class HubStore: ObservableObject {
             self.dispatchOutcome = outcome
             self.dispatchCurrentActivity = nil
         }
+        NaradaSound.shared.play(.deny)
     }
 
     func ingest(storeEvent: StoreEvent) {
@@ -832,40 +989,79 @@ struct HubRootView: View {
     @ObservedObject var eventStream: HubStreamBridge
 
     var body: some View {
-        HStack(spacing: 0) {
-            HubSidebar(projectStore: projectStore, hubStore: hubStore)
-                .frame(width: 250)
-                .frame(maxHeight: .infinity)
-                .clipped()
+        ZStack {
+            HStack(spacing: 0) {
+                HubSidebar(projectStore: projectStore, hubStore: hubStore)
+                    .frame(width: NaradaLayout.sidebarWidth)
+                    .frame(maxHeight: .infinity)
+                    .clipped()
 
-            Rectangle()
-                .fill(NaradaTheme.adaptiveHairline)
-                .frame(width: 1)
-                .frame(maxHeight: .infinity)
-                .ignoresSafeArea()
+                Rectangle()
+                    .fill(NaradaTheme.adaptiveHairline)
+                    .frame(width: 1)
+                    .frame(maxHeight: .infinity)
 
-            HubDetail(projectStore: projectStore, hubStore: hubStore, eventStream: eventStream)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
+                HubDetail(projectStore: projectStore, hubStore: hubStore, eventStream: eventStream)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+            }
+            .ignoresSafeArea(.container, edges: .top)
+
+            // Hidden keyboard trigger for ⌘K Command Palette
+            Button("") {
+                withAnimation(Motion.palette) {
+                    hubStore.isCommandPaletteOpen.toggle()
+                }
+            }
+            .keyboardShortcut("k", modifiers: .command)
+            .opacity(0)
+            .frame(width: 0, height: 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+
+            // Floating Liquid Glass toast
+            if let toast = hubStore.activeToast {
+                NaradaToastOverlay(toast: toast) {
+                    hubStore.dismissToast()
+                }
+                .padding(.top, 14)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .zIndex(50)
+            }
+
+            // Command Palette Overlay (⌘K)
+            if hubStore.isCommandPaletteOpen {
+                CommandPaletteOverlay(projectStore: projectStore, hubStore: hubStore)
+                    .zIndex(100)
+            }
         }
-        .frame(minWidth: 840, minHeight: 540)
+        .animation(Motion.palette, value: hubStore.isCommandPaletteOpen)
+        .animation(Motion.toast, value: hubStore.activeToast)
+        .frame(minWidth: NaradaLayout.hubMinWidth, minHeight: NaradaLayout.hubMinHeight)
+        .frame(maxWidth: NaradaLayout.hubMaxWidth, maxHeight: NaradaLayout.hubMaxHeight)
         .background(NaradaTheme.canvas.ignoresSafeArea())
         .foregroundStyle(NaradaTheme.body)
-        .preferredColorScheme(.dark)
+        .tint(NaradaTheme.accent)
+        .preferredColorScheme(projectStore.appearanceMode.colorScheme)
         .environment(\.naradaHubChrome, true)
         .sheet(item: $projectStore.activeSheet) { sheet in
             switch sheet {
             case .welcomeWizard:
                 WelcomeWizardSheet(projectStore: projectStore, hubStore: hubStore)
+                    .frame(width: NaradaLayout.welcomeCardWidth, height: 540)
+                    .presentationBackground(NaradaTheme.canvasCard)
             case .newProject:
                 NewProjectSheet(store: projectStore)
                     .frame(width: 440, height: 320)
+                    .presentationBackground(NaradaTheme.canvasCard)
             case .settings:
                 SettingsLayer(store: projectStore)
                     .frame(width: 580, height: 460)
+                    .presentationBackground(NaradaTheme.canvasCard)
             case .archiveConfirm(let project):
                 ArchiveConfirmLayer(project: project, store: projectStore)
                     .frame(width: 400, height: 260)
+                    .presentationBackground(NaradaTheme.canvasCard)
             }
         }
     }
@@ -938,6 +1134,35 @@ final class HubStreamBridge: ObservableObject {
 }
 
 
+/// Transparent AppKit background view that enables native window dragging and
+/// titlebar double-click action on empty header areas without blocking SwiftUI controls.
+struct WindowDragArea: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        DraggableTitlebarNSView()
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class DraggableTitlebarNSView: NSView {
+        override var mouseDownCanMoveWindow: Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func mouseDown(with event: NSEvent) {
+            guard let window else { return }
+            if event.clickCount == 2 {
+                let action = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") ?? "Maximize"
+                if action == "Minimize" {
+                    window.performMiniaturize(nil)
+                } else if action != "None" {
+                    window.performZoom(nil)
+                }
+            } else {
+                window.performDrag(with: event)
+            }
+        }
+    }
+}
+
 /// Hosts HubRootView in its own NSWindow so it can be detached from the
 /// popover; owns one HubStore (and the SSE bridge) per app run.
 @MainActor
@@ -950,7 +1175,7 @@ final class HubWindowController: NSWindowController, NSWindowDelegate {
         self.hubStore = store
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 920, height: 600),
+            contentRect: NSRect(x: 0, y: 0, width: NaradaLayout.hubDefaultWidth, height: NaradaLayout.hubDefaultHeight),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -958,12 +1183,19 @@ final class HubWindowController: NSWindowController, NSWindowDelegate {
         window.title = "Narada Hub"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.minSize = NSSize(width: 840, height: 540)
+        window.titlebarSeparatorStyle = .none
+        let toolbar = NSToolbar(identifier: "NaradaHubToolbar")
+        toolbar.displayMode = .iconOnly
+        window.toolbar = toolbar
+        window.toolbarStyle = .unifiedCompact
+        window.isMovableByWindowBackground = false
+        window.minSize = NSSize(width: NaradaLayout.hubMinWidth, height: NaradaLayout.hubMinHeight)
+        window.maxSize = NSSize(width: NaradaLayout.hubMaxWidth, height: NaradaLayout.hubMaxHeight)
+        window.backgroundColor = NaradaTheme.nsCanvas
         window.setFrameAutosaveName("NaradaHubWindow")
         window.isReleasedWhenClosed = false
         window.center()
-        // Enforce x.ai dark theme.
-        window.appearance = NSAppearance(named: .darkAqua)
+        window.appearance = projectStore.appearanceMode.nsAppearance
 
         super.init(window: window)
         window.delegate = self

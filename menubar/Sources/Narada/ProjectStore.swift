@@ -984,7 +984,11 @@ final class ProjectStore: ObservableObject {
 
     func applyAppearance() {
         guard let app = NSApp else { return }
-        // Always enforce x.ai dark theme — all legacy modes resolve to .darkAqua.
-        app.appearance = NSAppearance(named: .darkAqua)
+        let target = appearanceMode.nsAppearance
+        app.appearance = target
+        AppDelegate.shared?.popover?.appearance = target
+        for window in app.windows {
+            window.appearance = target
+        }
     }
 }

@@ -68,6 +68,19 @@ mkdir -p "$MACOS" "$RESOURCES"
 
 bash "$ROOT/scripts/make-app-icon.sh"
 cp "$ROOT/menubar/Resources/AppIcon.icns" "$RESOURCES/AppIcon.icns"
+if [[ -f "$ROOT/menubar/Resources/NaradaKartalIconDark.png" ]]; then
+  sips -z 512 512 "$ROOT/menubar/Resources/NaradaKartalIconDark.png" --out "$RESOURCES/NaradaKartalIconDark.png" >/dev/null
+elif [[ -f "$ROOT/menubar/Resources/NaradaKartalIconDark-512.png" ]]; then
+  cp "$ROOT/menubar/Resources/NaradaKartalIconDark-512.png" "$RESOURCES/NaradaKartalIconDark.png"
+fi
+if [[ -f "$ROOT/menubar/Resources/NaradaKartalIconLight.png" ]]; then
+  sips -z 512 512 "$ROOT/menubar/Resources/NaradaKartalIconLight.png" --out "$RESOURCES/NaradaKartalIconLight.png" >/dev/null
+elif [[ -f "$ROOT/menubar/Resources/NaradaKartalIconLight-512.png" ]]; then
+  cp "$ROOT/menubar/Resources/NaradaKartalIconLight-512.png" "$RESOURCES/NaradaKartalIconLight.png"
+fi
+if [[ -f "$ROOT/menubar/Resources/NaradaKartalIcon.png" ]]; then
+  sips -z 512 512 "$ROOT/menubar/Resources/NaradaKartalIcon.png" --out "$RESOURCES/NaradaKartalIcon.png" >/dev/null
+fi
 
 cat > "$CONTENTS/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
