@@ -1,26 +1,58 @@
 # Narada
 
-**One local context layer for all your coding agents — Claude Code, Grok, and Antigravity.**  
+**One local-first macOS context hub for all your coding agents — Claude Code, Grok, and Antigravity.**  
 Every session starts from a short, byte-stable project brief instead of re-reading the repo from scratch. Everything stays on your Mac (`~/.narada/narada.db`, `127.0.0.1:4040` bridge, optional `127.0.0.1:4318` OTLP receiver).
 
 ![Narada macOS Hub — Light mode with inline titlebar, pinned 9-tab workspace, and Live HUD](docs/screenshots/hero-light.png)
 
-## Screenshots
+## Problems Narada Solves
 
-| Surface | Preview | What it does |
+Working across multiple coding agents usually breaks down in five predictable ways:
+
+| Problem | How Narada Fixes It |
+|---|---|
+| **Cold starts waste tokens** | Every new session reads a byte-stable 2,000-token project brief (`prefixId` / `briefId`) instead of re-scanning the entire repo. |
+| **Lost context between tools** | Handoffs, decisions, dead ends, and commit provenance live in one local SQLite store shared across Claude Code, Grok, and Antigravity. |
+| **Agents overwrite each other** | Atomic task claims and timed leases lock work until finished, released (**Unlock**), or extended (**Extend +15m**). |
+| **No visibility into what's running** | **Live HUD**, **Digest**, and **Resonance Map** show active plans, touched files, stale `>48h` handoffs, and waiting approvals in one glance. |
+| **Hidden token & cache waste** | **Usage & OTel** tracks tokens before first edit, 7-day cache-hit ratio, waste flags, and local `127.0.0.1:4318` telemetry (numbers only, zero prompt text saved). |
+
+## Screenshots (Dark & Light)
+
+### Live HUD
+Real-time agent state, active plan, and Fog-of-War file map (RAM-only — prompt text is never stored to disk).
+
+| Dark Mode (Obsidian & Ice Blue) | Light Mode (Crisp Cobalt) |
+|---|---|
+| ![Live HUD Dark](docs/screenshots/live-dark.jpg) | ![Live HUD Light](docs/screenshots/live-light.jpg) |
+
+### Digest
+Calm 24h/7d cross-project summary, waiting approvals, stale handoffs, and embedded constellation map.
+
+| Dark Mode | Light Mode |
+|---|---|
+| ![Digest Dark](docs/screenshots/digest-dark.jpg) | ![Digest Light](docs/screenshots/digest-light.jpg) |
+
+### Settings & Observability Doctor
+Local sync health (`127.0.0.1:4040`), bearer token controls, append-only audit log, and 8-check Observability Doctor.
+
+| Dark Mode | Light Mode |
+|---|---|
+| ![Settings and Doctor Dark](docs/screenshots/settings-doctor-dark.jpg) | ![Settings and Doctor Light](docs/screenshots/settings-doctor-light.jpg) |
+
+### Menu Bar Popover (420×600)
+Glanceable active work, waiting gates, and quick dispatch from your macOS menu bar.
+
+| Dark Mode | Light Mode |
+|---|---|
+| <img src="docs/screenshots/popover-dark.jpg" alt="Popover Dark" width="360" /> | <img src="docs/screenshots/popover-light.jpg" alt="Popover Light" width="360" /> |
+
+### More Views
+
+| Resonance Map | Memory | Usage & OTel |
 |---|---|---|
-| **Live HUD** | ![Live HUD dark mode](docs/screenshots/live-dark.jpg) | Real-time agent state, active plan, and Fog-of-War file map (RAM-only — prompt text is never stored). |
-| **Digest** | ![Digest dark mode](docs/screenshots/digest-dark.jpg) | Calm 24h/7d cross-project summary, waiting approvals, stale handoffs, and embedded constellation map. |
-| **Resonance Map** | ![Resonance Map dark mode](docs/screenshots/resonance-map-dark.jpg) | Visual map linking AI tools ↔ projects, active relays, stale `>48h` threads, and approval gates. |
-| **Memory** | ![Memory dark mode](docs/screenshots/memory-dark.jpg) | Byte-stable 2,000-token project brief (`prefixId` / `briefId`), SHA-256 validated learnings, and local refs. |
-| **Usage & OTel** | ![Usage dark mode](docs/screenshots/usage-dark.jpg) | First-edit token efficiency, 7-day cache-hit ratio, waste flags, and local `127.0.0.1:4318` OTLP calls. |
-| **Settings & Doctor** | ![Settings and Observability Doctor dark mode](docs/screenshots/settings-doctor-dark.jpg) | Local sync health, bearer token controls, append-only audit log, and 8-check Observability Doctor. |
-
-<p align="center">
-  <img src="docs/screenshots/popover-light.jpg" alt="Narada menu bar popover" width="380" />
-  <br />
-  <sub>Menu bar popover (420×600) — glanceable active work, waiting gates, and quick dispatch.</sub>
-</p>
+| ![Resonance Map](docs/screenshots/resonance-map-dark.jpg) | ![Memory](docs/screenshots/memory-dark.jpg) | ![Usage & OTel](docs/screenshots/usage-dark.jpg) |
+| AI tool ↔ project relays & approval gates | 2,000-token brief & SHA-256 learnings | First-edit cost, cache ratio & OTLP calls |
 
 ## How It Works
 
@@ -41,7 +73,7 @@ Every session starts from a short, byte-stable project brief instead of re-readi
 
 1. **Register a project** (`narada adopt .`) — installs lightweight git and session hooks.
 2. **Share one brief** — agents read a byte-stable 2,000-token brief instead of scanning the repo cold.
-3. **Coordinate safely** — atomic task claims/leases prevent two agents from editing the same work, and approvals pause risky actions until you click **Approve**.
+3. **Coordinate safely** — atomic task claims/leases prevent conflicting edits, and approvals pause risky actions until you click **Approve**.
 4. **Stay in the loop** — inspect live sessions, morning digest, resonance map, recipes, memory, and usage from `Narada.app` or the CLI.
 
 ## Install
